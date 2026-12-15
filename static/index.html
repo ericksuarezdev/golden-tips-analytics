@@ -1,21 +1,44 @@
-<!DOCTYPE html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Golden Tips Pro</title>
-<style>body{background:#111;color:#fff;font-family:sans-serif;text-align:center;padding:20px}input,select{width:100%;padding:15px;margin:10px 0;border-radius:10px;border:0;font-size:18px}button{background:#00e676;color:#000;padding:15px;width:100%;border:0;border-radius:10px;font-weight:bold;font-size:18px}</style>
+<style>body{background:#111;color:#fff;font-family:sans-serif;padding:15px}input{width:100%;padding:14px;margin:6px 0;border-radius:10px;border:0;font-size:16px}button{background:#00e676;padding:14px;width:100%;border:0;border-radius:10px;font-weight:bold}.card{background:#1e1e1e;padding:15px;border-radius:12px;margin-top:12px}</style>
 </head><body>
-<h1>Golden Tips Pro</h1><p>NBA Real + Valor + Poisson + Bank</p>
-<h2>NBA Props - Datos Reales</h2>
-<input id="q" value="Jayson Tatum" placeholder="Jugador">
+<h1>🏀 Golden Tips Pro</h1>
+<p>NBA + Stats + Cuotas Betano / Rushbet + Valor</p>
+<input id="q" value="Jayson Tatum" placeholder="Jugador NBA">
 <button onclick="buscar()">BUSCAR JUGADOR</button>
-<div id="res" style="margin:15px;font-size:20px"></div>
+<div id="jug"></div>
+<div class="card">
+<h3>💰 Comparar Cuotas - Betano / Rushbet</h3>
+<input id="cuotaBetano" type="number" step="0.01" placeholder="Cuota Betano ej: 1.85">
+<input id="cuotaRush" type="number" step="0.01" placeholder="Cuota Rushbet ej: 1.90">
+<input id="prob" type="number" step="0.01" placeholder="Tu probabilidad ej: 0.60">
+<input id="bank" type="number" placeholder="Tu Bank ej: 100000">
+<button onclick="valor()">CALCULAR VALOR + KELLY</button>
+<div id="val"></div>
+</div>
+<div class="card"><h3>📊 Cuotas Reales NBA Hoy</h3><button onclick="odds()">CARGAR CUOTAS REALES</button><div id="odds"></div></div>
 <script>
 async function buscar(){
-  let q=document.getElementById('q').value;
-  let r=await fetch('/api/nba/search?q='+encodeURIComponent(q));
-  let d=await r.json();
-  console.log(d);
-  if(!d || d.length==0){document.getElementById('res').innerHTML='No encontrado';return;}
-  document.getElementById('res').innerHTML='✅ '+d[0].nombre+' - '+d[0].equipo+' - '+d[0].posicion;
+ let q=document.getElementById('q').value;
+ let r=await fetch('/api/nba/search?q='+encodeURIComponent(q));
+ let d=await r.json();
+ if(!d.length){document.getElementById('jug').innerHTML='No encontrado';return;}
+ let j=d[0];
+ let s=await (await fetch('/api/nba/stats?id='+j.id)).json();
+ document.getElementById('jug').innerHTML='<div class="card"><b>'+j.nombre+'</b><br>'+j.equipo+' - '+j.posicion+'<br>Stats: '+JSON.stringify(s.stats||s)+'</div>';
 }
-</script>
-</body></html>
+async function valor(){
+ let c1=parseFloat(document.getElementById('cuotaBetano').value||0);
+ let c2=parseFloat(document.getElementById('cuotaRush').value||0);
+ let cuota=Math.max(c1,c2);
+ let casa=c1>=c2?'Betano':'Rushbet';
+ let prob=parseFloat(document.getElementById('prob').value||0.5);
+ let bank=parseFloat(document.getElementById('bank').value||100000);
+ let r=await (await fetch('/api/valor?prob='+prob+'&cuota='+cuota+'&bank='+bank)).json();
+ document.getElementById('val').innerHTML='Mejor cuota: '+cuota+' en '+casa+'<br>Valor: '+r.valor_pct+'%<br>Kelly: '+r.kelly_pct+'%<br>Apostar: $'+r.apuesta_sugerida+'<br><b>'+r.recomendacion+'</b>';
+}
+async function odds(){
+ let r=await (await fetch('/api/odds')).json();
+ document.getElementById('odds').innerHTML='<pre style="white-space:pre-wrap;font-size:12px">'+JSON.stringify(r).slice(0,2000)+'</pre>';
+}
+</script></body></html>
