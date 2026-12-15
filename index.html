@@ -1,0 +1,33 @@
+
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111827"><link rel="manifest" href="/manifest.json">
+<link rel="stylesheet" href="/style.css"><title>Sports Analytics Pro</title>
+</head>
+<body>
+<header><div><b>SPORTS <span>ANALYTICS PRO</span></b><small>INTELIGENCIA DEPORTIVA CUANTITATIVA</small></div><i id="status">Conectando…</i></header>
+<nav><button class="active" data-tab="scanner">Escáner</button><button data-tab="ev">Calculadora EV</button><button data-tab="history">Historial / ROI</button><button data-tab="models">Modelos</button></nav>
+<main>
+<section id="scanner" class="tab">
+ <div class="heading"><div><h1>Smart Picks Scanner</h1><p>Ranking por valor esperado matemático</p></div><span class="pill">MODO DEMO</span></div>
+ <div class="notice">Los picks que aparecen abajo son datos ficticios para probar la aplicación. No son partidos, cuotas ni pronósticos actuales.</div>
+ <div class="filters"><label>Deporte<select id="sport"><option>Todos</option><option>NBA</option><option>Fútbol</option><option>Tenis</option><option>NFL</option></select></label><label>Mercado<select id="market"><option>Todos</option><option>Jugador · puntos</option><option>Total goles</option><option>Ganador</option><option>Hándicap</option></select></label><button id="scan">Actualizar ranking</button></div>
+ <div id="picks" class="cards"></div>
+</section>
+<section id="ev" class="tab hidden">
+ <h1>Calculadora de valor esperado</h1><p>Introduce una probabilidad estimada por un modelo validado y una cuota disponible.</p>
+ <div class="panel form"><label>Probabilidad estimada (%)<input id="prob" type="number" min=".1" max="99.9" value="60"></label><label>Cuota decimal<input id="odds" type="number" min="1.01" step=".01" value="1.90"></label><label>Stake (COP)<input id="stake" type="number" min="1" value="10000"></label><button id="calculate">Calcular EV</button><div id="evresult"></div></div>
+</section>
+<section id="history" class="tab hidden">
+ <h1>Historial y rentabilidad</h1><div id="stats" class="stats"></div>
+ <div class="panel form"><h3>Registrar pronóstico</h3><label>Evento<input id="event" placeholder="Equipo A vs Equipo B"></label><label>Mercado<input id="betmarket" placeholder="Más de 2.5 goles"></label><label>Cuota<input id="betodds" type="number" min="1.01" step=".01"></label><label>Stake COP<input id="betstake" type="number" min="1"></label><label>Probabilidad estimada (%) opcional<input id="betprob" type="number" min=".1" max="99.9"></label><button id="save">Guardar pronóstico pendiente</button></div><div id="bets" class="cards"></div>
+</section>
+<section id="models" class="tab hidden">
+ <h1>Laboratorio estadístico</h1><div class="panel form"><h3>Distribución de Poisson</h3><p>Ejemplo para modelar conteos como goles. La lambda debe calcularse con datos históricos.</p><label>Lambda (media esperada)<input id="lambda" type="number" min=".01" max="10" step=".05" value="1.4"></label><button id="poisson">Calcular distribución</button><div id="poissonout"></div></div>
+ <div class="panel"><h3>Próximos modelos</h3><p>Monte Carlo · Regresión · Elo · Machine Learning · Calibración Brier/Log Loss · Validación temporal.</p></div>
+</section>
+</main><footer>Sports Analytics Pro · MVP local · No hay proveedores de datos en directo conectados.</footer>
+<script src="/app.js"></script>
+</body></html>
