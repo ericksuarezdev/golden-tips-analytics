@@ -2,36 +2,103 @@
 <html>
 <head>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Golden Tips</title>
+<title>Golden Tips Pro</title>
 <style>
-body{font-family:Arial;background:#111;color:#fff;padding:20px;text-align:center}
-input{width:90%;padding:12px;margin:8px;border-radius:10px;border:none;font-size:18px}
-button{width:95%;padding:15px;background:#00ff88;color:#000;font-size:20px;font-weight:bold;border:none;border-radius:10px;margin-top:10px}
-#res{margin-top:20px;font-size:22px;padding:15px;border-radius:10px}
-.verde{background:#00ff88;color:#000}
-.rojo{background:#ff3333;color:#fff}
+body{font-family:Arial;background:#0f0f0f;color:#fff;padding:15px;text-align:center}
+.tabs{display:flex;gap:5px;justify-content:center;flex-wrap:wrap}
+.tab{padding:10px 14px;background:#222;border-radius:10px;cursor:pointer;font-weight:bold}
+.tab.active{background:#00ff88;color:#000}
+.card{background:#1a1a1a;padding:15px;border-radius:15px;margin-top:15px;text-align:left}
+input,select{width:95%;padding:12px;margin:6px 0;border-radius:10px;border:none;font-size:16px}
+button{width:100%;padding:14px;background:#00ff88;color:#000;font-size:18px;font-weight:bold;border:none;border-radius:10px;margin-top:8px}
+.verde{background:#00ff88;color:#000;padding:12px;border-radius:10px;text-align:center;font-weight:bold}
+.rojo{background:#ff3333;color:#fff;padding:12px;border-radius:10px;text-align:center;font-weight:bold}
+.pick{background:#222;padding:10px;margin:8px 0;border-radius:10px;border-left:5px solid #00ff88}
+small{color:#aaa}
 </style>
 </head>
 <body>
-<h1>🏆 Golden Tips</h1>
-<p>Calculadora de Valor</p>
+<h1>🏆 Golden Tips Pro</h1>
+<p>Tu herramienta de análisis deportivo</p>
+<div class="tabs">
+<div class="tab active" onclick="show('calc',this)">💰 Valor</div>
+<div class="tab" onclick="show('poisson',this)">⚽ Poisson</div>
+<div class="tab" onclick="show('scan',this)">🔍 Scanner</div>
+<div class="tab" onclick="show('bank',this)">📊 Bank</div>
+</div>
+
+<div id="calc" class="card">
+<h3>Calculadora de Valor + Kelly</h3>
 <input id="prob" type="number" placeholder="Probabilidad % Ej: 62.3">
 <input id="odds" type="number" placeholder="Cuota Ej: 1.90">
 <input id="stake" type="number" placeholder="Stake Ej: 500">
-<button onclick="calc()">CALCULAR VALOR</button>
-<div id="res"></div>
+<input id="bank" type="number" placeholder="Tu Bank Total Ej: 3346">
+<button onclick="calc()">CALCULAR VALOR Y KELLY</button>
+<div id="resCalc" style="margin-top:12px"></div>
+</div>
+
+<div id="poisson" class="card" style="display:none">
+<h3>Analizador Poisson - Goles</h3>
+<input id="lam" type="number" placeholder="Goles esperados Ej: 2.8 (suma de los 2 equipos)">
+<button onclick="calcPoisson()">ANALIZAR GOLES</button>
+<div id="resPoisson" style="margin-top:12px"></div>
+<small>Tip: Si el partido promedia 2.8 goles, Over 2.5 tiene buen valor.</small>
+</div>
+
+<div id="scan" class="card" style="display:none">
+<h3>Scanner de Picks Demo</h3>
+<button onclick="loadScan()">ESCANEAR PICKS</button>
+<div id="resScan"></div>
+</div>
+
+<div id="bank" class="card" style="display:none">
+<h3>Tu Bank y Rendimiento</h3>
+<button onclick="loadBank()">VER MI RENDIMIENTO</button>
+<div id="resBank" style="margin-top:12px"></div>
+<h3>Guardar Apuesta</h3>
+<input id="bEvent" placeholder="Partido Ej: Spurs vs Knicks">
+<input id="bMarket" placeholder="Mercado Ej: Spurs -4.5">
+<input id="bOdds" type="number" placeholder="Cuota">
+<input id="bStake" type="number" placeholder="Stake">
+<input id="bBankAntes" type="number" placeholder="Bank antes de apostar">
+<button onclick="saveBet()">GUARDAR APUESTA</button>
+<div id="resSave"></div>
+</div>
+
 <script>
+function show(id,el){document.querySelectorAll('.card').forEach(c=>c.style.display='none');document.getElementById(id).style.display='block';document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));el.classList.add('active')}
 async function calc(){
- let p = document.getElementById('prob').value/100;
- let o = parseFloat(document.getElementById('odds').value);
- let s = parseFloat(document.getElementById('stake').value);
- let r = await fetch('/api/ev',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({probability:p,odds:o,stake:s})});
- let d = await r.json();
- let div = document.getElementById('res');
- div.className = d.color=='verde' ? 'verde' : 'rojo';
- div.innerHTML = d.veredicto + '<br>' + d.recomendacion + '<br>EV: ' + d.ev_percent + '%<br>Ganancia esperada: $' + d.expected_value_money;
+ let p=document.getElementById('prob').value/100;
+ let o=parseFloat(document.getElementById('odds').value);
+ let s=parseFloat(document.getElementById('stake').value);
+ let bank=parseFloat(document.getElementById('bank').value)||3346;
+ let r=await fetch('/api/ev',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({probability:p,odds:o,stake:s})});
+ let d=await r.json();
+ let kelly = ((p*o-1)/(o-1))*100;
+ let kellyStake = bank * (kelly/100) * 0.5;
+ document.getElementById('resCalc').innerHTML = `<div class="${d.color=='verde'?'verde':'rojo'}">${d.veredicto}<br>${d.recomendacion}<br>EV: ${d.ev_percent}%<br>Ganancia esperada: $${d.expected_value_money}</div><p><b>Kelly sugerido:</b> ${kelly.toFixed(1)}% de tu bank<br><b>Apuesta sugerida (medio Kelly):</b> $${kellyStake.toFixed(0)}<br><b>Tu stake:</b> $${s} ${s>kellyStake?'⚠️ Estás apostando de más': '✅ Stake correcto'}</p>`;
+}
+async function calcPoisson(){
+ let lam=parseFloat(document.getElementById('lam').value);
+ let r=await fetch('/api/poisson?lam='+lam); let d=await r.json();
+ let over25 = (1 - (d.probabilities[0]+d.probabilities[1]+d.probabilities[2]))*100;
+ let over15 = (1 - (d.probabilities[0]+d.probabilities[1]))*100;
+ document.getElementById('resPoisson').innerHTML = `<b>Prob Over 1.5:</b> ${over15.toFixed(1)}%<br><b>Prob Over 2.5:</b> ${over25.toFixed(1)}%<br><b>Cuota justa Over 2.5:</b> ${(100/over25).toFixed(2)}<br>${over25>55?'✅ TIENE VALOR Over 2.5':'❌ SIN VALOR Over 2.5'}`;
+}
+async function loadScan(){
+ let r=await fetch('/api/scan'); let d=await r.json();
+ document.getElementById('resScan').innerHTML = d.picks.map(p=>`<div class="pick"><b>${p.event}</b><br>${p.market} - ${p.selection}<br>Cuota: ${p.odds} | Prob: ${p.model_probability*100}% | EV: ${p.ev_percent}%</div>`).join('');
+}
+async function loadBank(){
+ let r=await fetch('/api/performance'); let d=await r.json();
+ document.getElementById('resBank').innerHTML = `Apostadas liquidadas: ${d.settled}<br>Ganadas: ${d.wins}<br>Profit: $${d.profit}<br>ROI: ${d.roi}%`;
+}
+async function saveBet(){
+ let b={event:document.getElementById('bEvent').value,market:document.getElementById('bMarket').value,odds:parseFloat(document.getElementById('bOdds').value),stake:parseFloat(document.getElementById('bStake').value),bank_antes:parseFloat(document.getElementById('bBankAntes').value),result:'pending'};
+ let r=await fetch('/api/bets',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+ let d=await r.json();
+ document.getElementById('resSave').innerHTML = '✅ Guardado: '+d.mensaje;
 }
 </script>
-<br><a href="/docs" style="color:#fff">Ir a /docs</a>
 </body>
 </html>
