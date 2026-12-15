@@ -6,91 +6,148 @@
 <style>
 body{font-family:Arial;background:#0f0f0f;color:#fff;padding:15px;text-align:center}
 .tabs{display:flex;gap:5px;justify-content:center;flex-wrap:wrap}
-.tab{padding:10px 12px;background:#222;border-radius:10px;cursor:pointer;font-weight:bold;font-size:14px}
+.tab{padding:10px 12px;background:#222;border-radius:10px;font-weight:bold;font-size:14px}
 .tab.active{background:#00ff88;color:#000}
 .card{background:#1a1a1a;padding:15px;border-radius:15px;margin-top:15px;text-align:left}
 input,select{width:95%;padding:12px;margin:6px 0;border-radius:10px;border:none;font-size:16px}
 button{width:100%;padding:14px;background:#00ff88;color:#000;font-size:18px;font-weight:bold;border:none;border-radius:10px;margin-top:8px}
 .verde{background:#00ff88;color:#000;padding:12px;border-radius:10px;text-align:center;font-weight:bold}
 .rojo{background:#ff3333;color:#fff;padding:12px;border-radius:10px;text-align:center;font-weight:bold}
-.pick{background:#222;padding:10px;margin:8px 0;border-radius:10px;border-left:5px solid #00ff88;cursor:pointer}
+.pick{background:#222;padding:10px;margin:8px 0;border-radius:10px;border-left:5px solid #00ff88}
 small{color:#aaa}
 </style>
 </head>
 <body>
-<h1>🏆 Golden Tips Pro</h1>
+<h1>Golden Tips Pro</h1>
 <p>NBA Real + Valor + Poisson + Bank</p>
 <div class="tabs">
-<div class="tab active" onclick="show('calc',this)">💰 Valor</div>
-<div class="tab" onclick="show('nba',this)">🏀 NBA</div>
-<div class="tab" onclick="show('poisson',this)">⚽ Poisson</div>
-<div class="tab" onclick="show('scan',this)">🔍 Scanner</div>
-<div class="tab" onclick="show('bank',this)">📊 Bank</div>
+<div class="tab active" id="t1">Valor</div>
+<div class="tab" id="t2">NBA</div>
+<div class="tab" id="t3">Poisson</div>
+<div class="tab" id="t4">Bank</div>
 </div>
 
 <div id="calc" class="card">
-<h3>Calculadora de Valor + Kelly</h3>
+<h3>Calculadora de Valor</h3>
 <input id="prob" type="number" placeholder="Probabilidad % Ej: 62.3">
 <input id="odds" type="number" placeholder="Cuota Ej: 1.90">
 <input id="stake" type="number" placeholder="Stake Ej: 500">
-<input id="bank" type="number" placeholder="Tu Bank Total Ej: 3346">
-<button onclick="calc()">CALCULAR VALOR Y KELLY</button>
+<button id="btnCalc">CALCULAR VALOR</button>
 <div id="resCalc" style="margin-top:12px"></div>
 </div>
 
 <div id="nba" class="card" style="display:none">
-<h3>🏀 NBA Props - Datos Reales</h3>
-<input id="nbaQ" placeholder="Escribe jugador Ej: Tatum, Doncic, Curry">
-<button onclick="searchNBA()">BUSCAR JUGADOR</button>
+<h3>NBA Props - Datos Reales</h3>
+<input id="nbaQ" placeholder="Escribe Tatum, Curry, Doncic">
+<button id="btnSearch">BUSCAR JUGADOR</button>
 <div id="nbaList"></div>
 <div id="nbaDetail" style="margin-top:10px"></div>
-<h3>Analizar Prop</h3>
 <select id="nbaStat"><option value="pts">Puntos</option><option value="reb">Rebotes</option><option value="ast">Asistencias</option><option value="triples">Triples</option></select>
-<input id="nbaLinea" type="number" placeholder="Linea de la casa Ej: 25.5">
+<input id="nbaLinea" type="number" placeholder="Linea Ej: 25.5">
 <input id="nbaOdds" type="number" placeholder="Cuota Ej: 1.90">
-<button onclick="analyzeProp()">¿TIENE VALOR ESTE PROP?</button>
+<button id="btnProp">TIENE VALOR ESTE PROP?</button>
 <div id="resProp" style="margin-top:12px"></div>
-<small>Usa datos reales de temporada 2025. Promedio real + modelo normal.</small>
 </div>
 
 <div id="poisson" class="card" style="display:none">
-<h3>Analizador Poisson - Goles</h3>
+<h3>Poisson - Goles</h3>
 <input id="lam" type="number" placeholder="Goles esperados Ej: 2.8">
-<button onclick="calcPoisson()">ANALIZAR GOLES</button>
+<button id="btnPoisson">ANALIZAR GOLES</button>
 <div id="resPoisson" style="margin-top:12px"></div>
-</div>
-
-<div id="scan" class="card" style="display:none">
-<h3>Scanner Demo</h3>
-<button onclick="loadScan()">ESCANEAR PICKS</button>
-<div id="resScan"></div>
 </div>
 
 <div id="bank" class="card" style="display:none">
 <h3>Tu Bank</h3>
-<button onclick="loadBank()">VER MI RENDIMIENTO</button>
+<button id="btnBank">VER MI RENDIMIENTO</button>
 <div id="resBank" style="margin-top:12px"></div>
-<h3>Guardar Apuesta</h3>
 <input id="bEvent" placeholder="Partido Ej: Celtics vs Lakers">
 <input id="bMarket" placeholder="Mercado Ej: Tatum Over 25.5">
 <input id="bOdds" type="number" placeholder="Cuota">
 <input id="bStake" type="number" placeholder="Stake">
 <input id="bBankAntes" type="number" placeholder="Bank antes">
-<button onclick="saveBet()">GUARDAR APUESTA</button>
+<button id="btnSave">GUARDAR APUESTA</button>
 <div id="resSave"></div>
 </div>
 
 <script>
-let selectedId=null;
-function show(id,el){document.querySelectorAll('.card').forEach(c=>c.style.display='none');document.getElementById(id).style.display='block';document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));el.classList.add('active')}
-async function calc(){
- let p=document.getElementById('prob').value/100;
- let o=parseFloat(document.getElementById('odds').value);
- let s=parseFloat(document.getElementById('stake').value);
- let bank=parseFloat(document.getElementById('bank').value)||3346;
- let r=await fetch('/api/ev',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({probability:p,odds:o,stake:s})});
- let d=await r.json();
- let kelly=((p*o-1)/(o-1))*100; let kellyStake=bank*(kelly/100)*0.5;
- document.getElementById('resCalc').innerHTML=`<div class="${d.color=='verde'?'verde':'rojo'}">${d.veredicto}<br>${d.recomendacion}<br>EV: ${d.ev_percent}%<br>Ganancia: $${d.expected_value_money}</div><p><b>Kelly:</b> ${kelly.toFixed(1)}%<br><b>Sugerido (medio Kelly):</b> $${kellyStake.toFixed(0)}<br><b>Tu stake:</b> $${s}</p>`;
+var selectedId = 0;
+function showTab(id){
+  var cards = document.querySelectorAll('.card');
+  for(var i=0;i<cards.length;i++){cards[i].style.display='none';}
+  document.getElementById(id).style.display='block';
+  var tabs = document.querySelectorAll('.tab');
+  for(var j=0;j<tabs.length;j++){tabs[j].classList.remove('active');}
 }
-async function searchNBA(){
+document.getElementById('t1').onclick = function(){showTab('calc'); this.classList.add('active');};
+document.getElementById('t2').onclick = function(){showTab('nba'); this.classList.add('active');};
+document.getElementById('t3').onclick = function(){showTab('poisson'); this.classList.add('active');};
+document.getElementById('t4').onclick = function(){showTab('bank'); this.classList.add('active');};
+
+document.getElementById('btnCalc').onclick = async function(){
+  var p = parseFloat(document.getElementById('prob').value)/100;
+  var o = parseFloat(document.getElementById('odds').value);
+  var s = parseFloat(document.getElementById('stake').value);
+  var r = await fetch('/api/ev',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({probability:p,odds:o,stake:s})});
+  var d = await r.json();
+  var cls = d.color=='verde' ? 'verde' : 'rojo';
+  document.getElementById('resCalc').innerHTML = '<div class="'+cls+'">'+d.veredicto+'<br>'+d.recomendacion+'<br>EV: '+d.ev_percent+'%<br>Ganancia: $'+d.expected_value_money+'</div>';
+};
+
+document.getElementById('btnSearch').onclick = async function(){
+  var q = document.getElementById('nbaQ').value;
+  document.getElementById('nbaList').innerHTML = 'Buscando...';
+  var r = await fetch('/api/nba/search?q='+encodeURIComponent(q));
+  var d = await r.json();
+  if(!d.jugadores || d.jugadores.length==0){document.getElementById('nbaList').innerHTML='No encontrado';return;}
+  var html = '';
+  for(var i=0;i<d.jugadores.length;i++){
+    var p = d.jugadores[i];
+    html += '<div class="pick" data-id="'+p.id+'" data-nombre="'+p.nombre+'"><b>'+p.nombre+'</b><br>'+p.equipo+' - '+p.posicion+'<br><small>Toca para seleccionar</small></div>';
+  }
+  document.getElementById('nbaList').innerHTML = html;
+  var picks = document.querySelectorAll('.pick');
+  for(var j=0;j<picks.length;j++){
+    picks[j].onclick = async function(){
+      selectedId = this.getAttribute('data-id');
+      var nombre = this.getAttribute('data-nombre');
+      var rr = await fetch('/api/nba/stats?player_id='+selectedId+'&season=2025');
+      var dd = await rr.json();
+      document.getElementById('nbaDetail').innerHTML = '<div class="pick"><b>'+nombre+' SELECCIONADO</b><br>Puntos: '+dd.puntos+' | Rebotes: '+dd.rebotes+' | Asist: '+dd.asistencias+' | Triples: '+dd.triples+'<br>Partidos: '+dd.partidos+'</div>';
+    };
+  }
+};
+
+document.getElementById('btnProp').onclick = async function(){
+  if(!selectedId){alert('Primero busca y selecciona un jugador');return;}
+  var stat = document.getElementById('nbaStat').value;
+  var linea = document.getElementById('nbaLinea').value;
+  var odds = document.getElementById('nbaOdds').value;
+  var r = await fetch('/api/nba/props?player_id='+selectedId+'&stat='+stat+'&linea='+linea+'&odds='+odds+'&season=2025');
+  var d = await r.json();
+  var cls = d.color=='verde' ? 'verde' : 'rojo';
+  document.getElementById('resProp').innerHTML = '<div class="'+cls+'">'+d.veredicto+'<br>'+d.recomendacion+'<br>Promedio: '+d.promedio_real+' vs Linea: '+d.linea+'<br>Prob Over: '+d.prob_over+'% | EV: '+d.ev_percent+'%<br>Cuota justa: '+d.cuota_justa_over+'</div>';
+};
+
+document.getElementById('btnPoisson').onclick = async function(){
+  var lam = document.getElementById('lam').value;
+  var r = await fetch('/api/poisson?lam='+lam);
+  var d = await r.json();
+  var over25 = (1-(d.probabilities[0]+d.probabilities[1]+d.probabilities[2]))*100;
+  document.getElementById('resPoisson').innerHTML = '<b>Prob Over 2.5:</b> '+over25.toFixed(1)+'%<br><b>Cuota justa:</b> '+(100/over25).toFixed(2);
+};
+
+document.getElementById('btnBank').onclick = async function(){
+  var r = await fetch('/api/performance');
+  var d = await r.json();
+  document.getElementById('resBank').innerHTML = 'Liquidadas: '+d.settled+'<br>Ganadas: '+d.wins+'<br>Profit: $'+d.profit+'<br>ROI: '+d.roi+'%';
+};
+
+document.getElementById('btnSave').onclick = async function(){
+  var b = {event:document.getElementById('bEvent').value,market:document.getElementById('bMarket').value,odds:parseFloat(document.getElementById('bOdds').value),stake:parseFloat(document.getElementById('bStake').value),bank_antes:parseFloat(document.getElementById('bBankAntes').value),result:'pending'};
+  var r = await fetch('/api/bets',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+  var d = await r.json();
+  document.getElementById('resSave').innerHTML = 'Guardado: '+d.mensaje;
+};
+</script>
+</body>
+</html>
