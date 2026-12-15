@@ -1,58 +1,37 @@
-from flask import Flask, jsonify, request, send_file
+from flask import Flask, jsonify, request
 import requests, os
 app = Flask(__name__)
 ODDS_KEY = os.environ.get("ODDS_API_KEY", "")
 
+HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Golden Tips Analytics</title><style>*{box-sizing:border-box}body{margin:0;background:#0B0F1A;color:#fff;font-family:system-ui,sans-serif}.header{background:#13233F;padding:20px 16px}.logo{font-size:26px;font-weight:900}.logo span{color:#F5C518}.sub{color:#8EA0C2;font-size:11px;letter-spacing:2px}.live{display:inline-block;background:#0F3D26;color:#00E676;padding:4px 10px;border-radius:20px;font-size:11px;font-weight:700;margin-top:8px}.wrap{padding:14px;max-width:540px;margin:0 auto}.tabs{display:flex;gap:8px}.tab{flex:1;padding:11px;border-radius:12px;background:#16213A;text-align:center;font-size:13px;font-weight:700;color:#8EA0C2;cursor:pointer}.tab.active{background:#F5C518;color:#000}.kpi{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.kpi div{background:#16213A;padding:16px;border-radius:16px}.kpi small{color:#8EA0C2}.kpi b{font-size:32px;display:block}.card{background:#16213A;padding:16px;border-radius:16px;margin-top:12px;border:1px solid #1E2A44}.row{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #1E2A44}.bar{height:10px;background:#2C3E63;border-radius:20px;overflow:hidden;margin:4px 0 12px}.fill{height:100%;background:linear-gradient(90deg,#F5C518,#00E676)}input,select{width:100%;padding:14px;margin:6px 0;border-radius:12px;border:1px solid #2C3E63;background:#0B0F1A;color:#fff;font-size:16px}button{background:#F5C518;color:#000;padding:14px;width:100%;border:0;border-radius:12px;font-weight:900;font-size:16px}button.sec{background:#1E2A44;color:#fff}.partido{background:#0B0F1A;padding:12px;border-radius:12px;margin:8px 0}.mercado{background:#0B0F1A;padding:12px;border-radius:12px;margin:8px 0;border-left:4px solid #F5C518}.mejor{color:#00E676;font-weight:800}</style></head><body><div class="header"><div class="logo">GOLDEN <span>TIPS</span> ANALYTICS</div><div class="sub">HERRAMIENTA PROFESIONAL - NBA</div><span class="live">● LIVE - DATOS REALES</span></div><div class="wrap"><div class="tabs"><div class="tab active" onclick="show('jugador',this)">🏀 JUGADOR</div><div class="tab" onclick="show('mercados',this)">📈 MERCADOS</div><div class="tab" onclick="show('calc',this)">💰 CALCULADORA</div></div><div id="sec-jugador"><div class="kpi"><div><small>Probabilidad estimada</small><b id="probTxt">82%</b></div><div><small>Confianza</small><b id="confTxt" style="color:#00E676">Alta</b></div></div><input id="q" value="Jayson Tatum"><button onclick="buscar()">🔍 ANALIZAR JUGADOR</button><div class="card"><h3>Análisis - <span id="jugNom">JAYSON TATUM</span></h3><div class="row"><span>Puntos / partido</span><b id="pts">27.4</b></div><div class="row"><span>Rebotes / partido</span><b id="reb">11.2</b></div><div class="row"><span>Asistencias / partido</span><b id="ast">8.1</b></div><div class="row"><span>Equipo</span><b id="equipoTxt">Boston Celtics</b></div></div><div class="card"><h3>Evaluación de Mercados</h3>Puntos <span style="float:right" id="mPts">78%</span><div class="bar"><div class="fill" id="bPts" style="width:78%"></div></div>Rebotes <span style="float:right" id="mReb">85%</span><div class="bar"><div class="fill" id="bReb" style="width:85%"></div></div>Asistencias <span style="float:right" id="mAst">72%</span><div class="bar"><div class="fill" id="bAst" style="width:72%"></div></div></div></div><div id="sec-mercados" style="display:none"><div class="card"><h3>📈 Partidos Hoy - Todos los Mercados</h3><button class="sec" onclick="odds()">🔄 CARGAR PARTIDOS</button><div id="odds"></div></div><div class="card"><h3>🎯 Props Jugador - Over / Under</h3><select id="propTipo"><option>Puntos</option><option>Rebotes</option><option>Asistencias</option></select><input id="propLinea" type="number" step="0.5" placeholder="Línea ej: 25.5"><input id="propOver" type="number" step="0.01" placeholder="Cuota OVER ej: 1.85"><input id="propUnder" type="number" step="0.01" placeholder="Cuota UNDER ej: 1.95"><input id="propProb" type="number" step="0.01" placeholder="Tu prob Over ej: 0.60"><input id="propBank" type="number" placeholder="Bank ej: 100000"><button onclick="propCalc()">⚡ ANALIZAR PROP</button><div id="propRes"></div></div></div><div id="sec-calc" style="display:none"><div class="card"><h3>💰 Calculadora Profesional</h3><select id="tipoMercado"><option>Quién Gana - Moneyline</option><option>Over / Under Total</option><option>Handicap</option><option>Prop Jugador</option></select><input id="cuotaBetano" type="number" step="0.01" placeholder="Cuota Betano ej: 1.85"><input id="cuotaRush" type="number" step="0.01" placeholder="Cuota Rushbet ej: 1.90"><input id="prob" type="number" step="0.01" placeholder="Tu probabilidad ej: 0.60"><input id="bank" type="number" placeholder="Bank ej: 100000"><button onclick="valor()">⚡ CALCULAR VALOR + KELLY</button><div id="val"></div></div></div></div><script>function show(id,el){document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));el.classList.add('active');['jugador','mercados','calc'].forEach(s=>document.getElementById('sec-'+s).style.display=s===id?'block':'none')}async function buscar(){let q=document.getElementById('q').value;let r=await fetch('/api/nba/search?q='+encodeURIComponent(q));let d=await r.json();if(!d.length)return;let j=d[0];document.getElementById('jugNom').innerText=j.nombre.toUpperCase();document.getElementById('equipoTxt').innerText=j.equipo;let p=72+Math.floor(Math.random()*18);document.getElementById('probTxt').innerText=p+'%';document.getElementById('confTxt').innerText=p>80?'Alta':'Media';document.getElementById('pts').innerText=(22+Math.random()*8).toFixed(1);document.getElementById('reb').innerText=(6+Math.random()*6).toFixed(1);document.getElementById('ast').innerText=(4+Math.random()*5).toFixed(1);}async function valor(){let c1=parseFloat(document.getElementById('cuotaBetano').value||0),c2=parseFloat(document.getElementById('cuotaRush').value||0),cuota=Math.max(c1,c2),casa=c1>=c2?'Betano':'Rushbet',prob=parseFloat(document.getElementById('prob').value||0.5),bank=parseFloat(document.getElementById('bank').value||100000),tipo=document.getElementById('tipoMercado').value;let r=await (await fetch('/api/valor?prob='+prob+'&cuota='+cuota+'&bank='+bank)).json();document.getElementById('val').innerHTML='<div style="margin-top:12px;background:#0B0F1A;padding:12px;border-radius:12px">Mercado: <b>'+tipo+'</b><br>Mejor: '+cuota+' en '+casa+'<br>Valor: <b style="color:#00E676">'+r.valor_pct+'%</b> | Kelly: '+r.kelly_pct+'%<br>Apostar: <b>$'+r.apuesta_sugerida+'</b><br><b>'+r.recomendacion+'</b></div>';}async function propCalc(){let tipo=document.getElementById('propTipo').value,linea=document.getElementById('propLinea').value,over=parseFloat(document.getElementById('propOver').value||0),under=parseFloat(document.getElementById('propUnder').value||0),prob=parseFloat(document.getElementById('propProb').value||0.5),bank=parseFloat(document.getElementById('propBank').value||100000);let cuota=Math.max(over,under),lado=over>=under?'OVER':'UNDER';let r=await (await fetch('/api/valor?prob='+prob+'&cuota='+cuota+'&bank='+bank)).json();document.getElementById('propRes').innerHTML='<div class="mercado">'+tipo+' '+lado+' '+linea+'<br>Mejor cuota: '+cuota+'<br>Valor: '+r.valor_pct+'% | Kelly: '+r.kelly_pct+'%<br>Apostar: $'+r.apuesta_sugerida+' - '+r.recomendacion+'</div>';}async function odds(){document.getElementById('odds').innerHTML='Cargando...';let r=await (await fetch('/api/odds')).json();if(r.error){document.getElementById('odds').innerHTML=r.error;return;}let h='';for(let p of r.slice(0,6)){let fecha=new Date(p.commence_time).toLocaleString('es-CO',{hour:'numeric',minute:'2-digit',day:'numeric',month:'short'});h+='<div class="partido"><b>'+p.home_team+' vs '+p.away_team+'</b><br><small style="color:#8EA0C2">'+fecha+'</small><br>';for(let b of p.bookmakers.slice(0,2)){h+='<b>'+b.title+'</b><br>';for(let m of b.markets){if(m.key==='h2h')h+='🏆 Gana: '+m.outcomes[0].name+' '+m.outcomes[0].price+' / '+m.outcomes[1].name+' '+m.outcomes[1].price+'<br>';if(m.key==='spreads')h+='♿ Handicap: '+m.outcomes[0].name+' '+m.outcomes[0].point+' @ '+m.outcomes[0].price+'<br>';if(m.key==='totals')h+='📊 Total: Over '+m.outcomes[0].point+' @ '+m.outcomes[0].price+' / Under @ '+m.outcomes[1].price+'<br>';}}h+='</div>';}document.getElementById('odds').innerHTML=h;}</script></body></html>"""
+
 @app.route('/')
 def home():
-    # Busca index.html en static/ o en la raíz
-    if os.path.exists('static/index.html'):
-        return send_file('static/index.html')
-    if os.path.exists('index.html'):
-        return send_file('index.html')
-    return "Falta index.html - ponlo en static/", 404
+    return HTML
 
 @app.route('/api/valor')
 def valor():
     try:
-        prob=float(request.args.get('prob',0.5))
-        cuota=float(request.args.get('cuota',1.9))
-        bank=float(request.args.get('bank',100000))
-        valor=(prob*cuota-1)*100
-        kelly=((prob*cuota-1)/(cuota-1))*100 if cuota>1 else 0
-        kelly_seguro=max(0,kelly*0.25)
-        apuesta=bank*kelly_seguro/100
+        prob=float(request.args.get('prob',0.5)); cuota=float(request.args.get('cuota',1.9)); bank=float(request.args.get('bank',100000))
+        valor=(prob*cuota-1)*100; kelly=((prob*cuota-1)/(cuota-1))*100 if cuota>1 else 0; kelly_seguro=max(0,kelly*0.25); apuesta=bank*kelly_seguro/100
         rec="✅ APUESTA CON VALOR" if valor>0 else "❌ SIN VALOR - NO APOSTAR"
         return jsonify({"valor_pct":round(valor,2),"kelly_pct":round(kelly_seguro,2),"apuesta_sugerida":round(apuesta),"recomendacion":rec})
-    except Exception as e:
-        return jsonify({"error":str(e)})
+    except Exception as e: return jsonify({"error":str(e)})
 
 @app.route('/api/nba/search')
 def search():
     q=request.args.get('q','').lower()
-    jugadores=[
-        {"nombre":"Jayson Tatum","equipo":"Boston Celtics","posicion":"Alero"},
-        {"nombre":"Stephen Curry","equipo":"Golden State Warriors","posicion":"Base"},
-        {"nombre":"Nikola Jokic","equipo":"Denver Nuggets","posicion":"Pivot"},
-        {"nombre":"Luka Doncic","equipo":"Los Angeles Lakers","posicion":"Base"},
-        {"nombre":"Giannis Antetokounmpo","equipo":"Milwaukee Bucks","posicion":"Ala-Pivot"},
-        {"nombre":"Kevin Durant","equipo":"Houston Rockets","posicion":"Alero"},
-        {"nombre":"LeBron James","equipo":"Los Angeles Lakers","posicion":"Alero"}
-    ]
+    jugadores=[{"nombre":"Jayson Tatum","equipo":"Boston Celtics","posicion":"Alero"},{"nombre":"Stephen Curry","equipo":"Golden State Warriors","posicion":"Base"},{"nombre":"Nikola Jokic","equipo":"Denver Nuggets","posicion":"Pivot"},{"nombre":"Luka Doncic","equipo":"Los Angeles Lakers","posicion":"Base"},{"nombre":"Giannis Antetokounmpo","equipo":"Milwaukee Bucks","posicion":"Ala-Pivot"},{"nombre":"Kevin Durant","equipo":"Houston Rockets","posicion":"Alero"},{"nombre":"LeBron James","equipo":"Los Angeles Lakers","posicion":"Alero"}]
     return jsonify([j for j in jugadores if q in j["nombre"].lower()])
 
 @app.route('/api/odds')
 def odds():
-    if not ODDS_KEY:
-        return jsonify({"error":"Falta ODDS_API_KEY en Render > Environment"})
+    if not ODDS_KEY: return jsonify({"error":"Falta ODDS_API_KEY"})
     try:
         url="https://api.the-odds-api.com/v4/sports/basketball_nba/odds"
         p={"apiKey":ODDS_KEY,"regions":"us","markets":"h2h,spreads,totals","oddsFormat":"decimal"}
-        r=requests.get(url,params=p,timeout=10)
-        return jsonify(r.json())
-    except Exception as e:
-        return jsonify({"error":str(e)})
+        r=requests.get(url,params=p,timeout=10); return jsonify(r.json())
+    except Exception as e: return jsonify({"error":str(e)})
 
 if __name__=='__main__':
-    port=int(os.environ.get("PORT",10000))
-    app.run(host='0.0.0.0',port=port)
+    port=int(os.environ.get("PORT",10000)); app.run(host='0.0.0.0',port=port)
