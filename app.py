@@ -1,3 +1,16 @@
+from fastapi import FastAPI
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pathlib import Path
+import urllib.request, json
+
+app = FastAPI()
+ROOT = Path(__file__).parent
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "version": "2.1"}
+
 @app.get("/api/nba/search")
 def nba_search(q: str = ""):
     ql = q.lower().strip()
@@ -22,3 +35,12 @@ def nba_search(q: str = ""):
         if ql in e["nombre"].lower():
             out.append(e)
     return out
+
+@app.get("/")
+def home():
+    f = ROOT / "static" / "index.html"
+    if f.exists():
+        return FileResponse(str(f))
+    return JSONResponse({"msg": "Golden Tips OK"})
+
+app.mount("/static", StaticFiles(directory=str(ROOT / "static")), name="static")
