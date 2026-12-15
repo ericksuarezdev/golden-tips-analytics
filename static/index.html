@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Golden Tips</title>
+<style>
+body{font-family:Arial;background:#111;color:#fff;padding:20px;text-align:center}
+input{width:90%;padding:12px;margin:8px;border-radius:10px;border:none;font-size:18px}
+button{width:95%;padding:15px;background:#00ff88;color:#000;font-size:20px;font-weight:bold;border:none;border-radius:10px;margin-top:10px}
+#res{margin-top:20px;font-size:22px;padding:15px;border-radius:10px}
+.verde{background:#00ff88;color:#000}
+.rojo{background:#ff3333;color:#fff}
+</style>
+</head>
+<body>
+<h1>🏆 Golden Tips</h1>
+<p>Calculadora de Valor</p>
+<input id="prob" type="number" placeholder="Probabilidad % Ej: 62.3">
+<input id="odds" type="number" placeholder="Cuota Ej: 1.90">
+<input id="stake" type="number" placeholder="Stake Ej: 500">
+<button onclick="calc()">CALCULAR VALOR</button>
+<div id="res"></div>
+<script>
+async function calc(){
+ let p = document.getElementById('prob').value/100;
+ let o = parseFloat(document.getElementById('odds').value);
+ let s = parseFloat(document.getElementById('stake').value);
+ let r = await fetch('/api/ev',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({probability:p,odds:o,stake:s})});
+ let d = await r.json();
+ let div = document.getElementById('res');
+ div.className = d.color=='verde' ? 'verde' : 'rojo';
+ div.innerHTML = d.veredicto + '<br>' + d.recomendacion + '<br>EV: ' + d.ev_percent + '%<br>Ganancia esperada: $' + d.expected_value_money;
+}
+</script>
+<br><a href="/docs" style="color:#fff">Ir a /docs</a>
+</body>
+</html>
