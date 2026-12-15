@@ -1,44 +1,77 @@
 <!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Golden Tips Pro</title>
-<style>body{background:#111;color:#fff;font-family:sans-serif;padding:15px}input{width:100%;padding:14px;margin:6px 0;border-radius:10px;border:0;font-size:16px}button{background:#00e676;padding:14px;width:100%;border:0;border-radius:10px;font-weight:bold}.card{background:#1e1e1e;padding:15px;border-radius:12px;margin-top:12px}</style>
-</head><body>
-<h1>🏀 Golden Tips Pro</h1>
-<p>NBA + Stats + Cuotas Betano / Rushbet + Valor</p>
-<input id="q" value="Jayson Tatum" placeholder="Jugador NBA">
-<button onclick="buscar()">BUSCAR JUGADOR</button>
+<style>
+body{background:#0f0f0f;color:#fff;font-family:sans-serif;padding:14px}
+h1{color:#00e676;text-align:center}
+input{width:100%;padding:14px;margin:6px 0;border-radius:10px;border:0;font-size:16px;box-sizing:border-box}
+button{background:#00e676;color:#000;padding:14px;width:100%;border:0;border-radius:10px;font-weight:bold;font-size:16px;margin-top:6px}
+.card{background:#1e1e1e;padding:14px;border-radius:12px;margin-top:12px}
+.partido{background:#2a2a2a;padding:12px;border-radius:10px;margin:8px 0}
+.mejor{color:#00e676;font-weight:bold}
+.verde{color:#00e676}.rojo{color:#ff5252}
+small{color:#aaa}
+</style></head><body>
+<h1>🏀 GOLDEN TIPS PRO</h1>
+<p style="text-align:center"><small>NBA • Stats • Cuotas Reales • Valor + Kelly</small></p>
+
+<input id="q" value="Jayson Tatum" placeholder="Busca jugador NBA">
+<button onclick="buscar()">🔍 BUSCAR JUGADOR</button>
 <div id="jug"></div>
+
 <div class="card">
-<h3>💰 Comparar Cuotas - Betano / Rushbet</h3>
+<h3>💰 Betano vs Rushbet - Tu cuota manual</h3>
 <input id="cuotaBetano" type="number" step="0.01" placeholder="Cuota Betano ej: 1.85">
 <input id="cuotaRush" type="number" step="0.01" placeholder="Cuota Rushbet ej: 1.90">
-<input id="prob" type="number" step="0.01" placeholder="Tu probabilidad ej: 0.60">
+<input id="prob" type="number" step="0.01" placeholder="Tu probabilidad ej: 0.60 = 60%">
 <input id="bank" type="number" placeholder="Tu Bank ej: 100000">
-<button onclick="valor()">CALCULAR VALOR + KELLY</button>
+<button onclick="valor()">⚡ CALCULAR VALOR + KELLY</button>
 <div id="val"></div>
 </div>
-<div class="card"><h3>📊 Cuotas Reales NBA Hoy</h3><button onclick="odds()">CARGAR CUOTAS REALES</button><div id="odds"></div></div>
+
+<div class="card">
+<h3>📊 Partidos NBA Hoy - Cuotas Reales</h3>
+<button onclick="odds()">🔄 CARGAR CUOTAS REALES</button>
+<div id="odds"><small>Dale cargar para ver los partidos de hoy</small></div>
+</div>
+
 <script>
 async function buscar(){
  let q=document.getElementById('q').value;
  let r=await fetch('/api/nba/search?q='+encodeURIComponent(q));
  let d=await r.json();
- if(!d.length){document.getElementById('jug').innerHTML='No encontrado';return;}
+ if(!d.length){document.getElementById('jug').innerHTML='<div class="card">No encontrado</div>';return;}
  let j=d[0];
- let s=await (await fetch('/api/nba/stats?id='+j.id)).json();
- document.getElementById('jug').innerHTML='<div class="card"><b>'+j.nombre+'</b><br>'+j.equipo+' - '+j.posicion+'<br>Stats: '+JSON.stringify(s.stats||s)+'</div>';
+ document.getElementById('jug').innerHTML='<div class="card">✅ <b>'+j.nombre+'</b><br>'+j.equipo+' - '+j.posicion+' #'+(j.numero||'')+'</div>';
 }
 async function valor(){
  let c1=parseFloat(document.getElementById('cuotaBetano').value||0);
  let c2=parseFloat(document.getElementById('cuotaRush').value||0);
  let cuota=Math.max(c1,c2);
- let casa=c1>=c2?'Betano':'Rushbet';
+ let casa=c1>=c2?'Betano 🟠':'Rushbet 🔵';
  let prob=parseFloat(document.getElementById('prob').value||0.5);
  let bank=parseFloat(document.getElementById('bank').value||100000);
  let r=await (await fetch('/api/valor?prob='+prob+'&cuota='+cuota+'&bank='+bank)).json();
- document.getElementById('val').innerHTML='Mejor cuota: '+cuota+' en '+casa+'<br>Valor: '+r.valor_pct+'%<br>Kelly: '+r.kelly_pct+'%<br>Apostar: $'+r.apuesta_sugerida+'<br><b>'+r.recomendacion+'</b>';
+ let color=r.valor_pct>5?'verde':'rojo';
+ document.getElementById('val').innerHTML='<div style="margin-top:10px">Mejor cuota: <b>'+cuota+'</b> en '+casa+'<br>Valor: <b class="'+color+'">'+r.valor_pct+'%</b><br>Kelly: '+r.kelly_pct+'%<br>Apostar sugerido: <b>$'+r.apuesta_sugerida+'</b><br><b>'+r.recomendacion+'</b></div>';
 }
 async function odds(){
+ document.getElementById('odds').innerHTML='Cargando...';
  let r=await (await fetch('/api/odds')).json();
- document.getElementById('odds').innerHTML='<pre style="white-space:pre-wrap;font-size:12px">'+JSON.stringify(r).slice(0,2000)+'</pre>';
+ if(r.error){document.getElementById('odds').innerHTML=r.error;return;}
+ let html='';
+ for(let p of r.slice(0,10)){
+   let fecha=new Date(p.commence_time).toLocaleString('es-CO',{hour:'numeric',minute:'2-digit',day:'numeric',month:'short'});
+   html+='<div class="partido"><b>'+p.home_team+' vs '+p.away_team+'</b><br><small>'+fecha+'</small><br>';
+   let mejor=0, mejorCasa='';
+   for(let b of p.bookmakers){
+     let h=b.markets[0].outcomes[0];
+     let a=b.markets[0].outcomes[1];
+     let m=Math.max(h.price,a.price);
+     if(m>mejor){mejor=m;mejorCasa=b.title;}
+     html+=b.title+': '+h.name+' '+h.price+' | '+a.name+' '+a.price+'<br>';
+   }
+   html+='<span class="mejor">⭐ Mejor: '+mejorCasa+' '+mejor+'</span></div>';
+ }
+ document.getElementById('odds').innerHTML=html;
 }
 </script></body></html>
