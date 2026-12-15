@@ -17,7 +17,8 @@ def db():
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         event TEXT NOT NULL, market TEXT NOT NULL,
         odds REAL NOT NULL, stake REAL NOT NULL,
-        probability REAL, result TEXT NOT NULL DEFAULT 'pending',
+        probability REAL, bank_antes REAL DEFAULT 0,
+        result TEXT NOT NULL DEFAULT 'pending',
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )""")
     con.commit()
@@ -34,6 +35,7 @@ class BetInput(BaseModel):
     odds: float = Field(gt=1)
     stake: float = Field(gt=0)
     probability: float | None = Field(default=None, gt=0, lt=1)
+    bank_antes: float | None = Field(default=0)
     result: str = "pending"
 
 @app.get("/api/health")
@@ -43,18 +45,23 @@ def health():
 @app.post("/api/ev")
 def calculate_ev(x: EVInput):
     ev = x.probability * x.odds - 1
+    ev_percent = round(ev*100, 2)
+    # NUEVO: veredicto simple
+    tiene_valor = ev > 0.03  # mas de 3% = valor real
     return {
-        "ev_percent": round(ev*100, 2),
+        "ev_percent": ev_percent,
         "fair_odds": round(1/x.probability, 3),
         "implied_probability_percent": round(100/x.odds, 2),
         "net_profit_if_win": round(x.stake*(x.odds-1), 2),
         "expected_value_money": round(x.stake*ev, 2),
-        "positive_ev": ev > 0
+        "positive_ev": ev > 0,
+        "veredicto": "TIENE VALOR" if tiene_valor else "SIN VALOR",
+        "recomendacion": "APOSTAR" if tiene_valor else "NO APOSTAR",
+        "color": "verde" if tiene_valor else "rojo"
     }
 
 @app.get("/api/scan")
 def scan():
-    # Clearly labeled fixtures for interface testing only. Never treat as live picks.
     examples = [
         {"sport":"NBA","event":"EJEMPLO — Equipo A vs Equipo B","market":"Jugador · puntos","selection":"Más de 20.5","odds":1.90,"model_probability":0.60,"source":"DEMO"},
         {"sport":"Fútbol","event":"EJEMPLO — Equipo C vs Equipo D","market":"Total goles","selection":"Más de 1.5","odds":1.55,"model_probability":0.68,"source":"DEMO"},
@@ -72,12 +79,15 @@ def add_bet(x: BetInput):
     if x.result not in ("pending","win","loss","void"):
         raise HTTPException(400,"Resultado inválido")
     con=db()
-    cur=con.execute("INSERT INTO bets(event,market,odds,stake,probability,result) VALUES(?,?,?,?,?,?)",
-                    (x.event,x.market,x.odds,x.stake,x.probability,x.result))
+    cur=con.execute("INSERT INTO bets(event,market,odds,stake,probability,bank_antes,result) VALUES(?,?,?,?,?,?,?)",
+                    (x.event,x.market,x.odds,x.stake,x.probability,x.bank_antes,x.result))
     con.commit()
     row=con.execute("SELECT * FROM bets WHERE id=?",(cur.lastrowid,)).fetchone()
     con.close()
-    return dict(row)
+    d = dict(row)
+    d["bank_restante"] = round((x.bank_antes or 0) - x.stake, 2)
+    d["mensaje"] = f"Guardado. Te quedan ${d['bank_restante']} de bank"
+    return d
 
 @app.get("/api/bets")
 def list_bets():
