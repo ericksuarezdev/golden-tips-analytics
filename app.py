@@ -1,14 +1,13 @@
-
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from pathlib import Path
-import sqlite3, math, random
+import sqlite3, math, urllib.request, json, urllib.parse
 
 ROOT = Path(__file__).parent
 DB = ROOT / "sports_analytics.db"
-app = FastAPI(title="Sports Analytics Pro", version="0.1.0")
+app = FastAPI(title="Golden Tips Pro", version="2.0.0")
 
 def db():
     con = sqlite3.connect(DB)
@@ -38,16 +37,21 @@ class BetInput(BaseModel):
     bank_antes: float | None = Field(default=0)
     result: str = "pending"
 
+# --- HELPER PARA LLAMAR APIS GRATIS ---
+def fetch_json(url, headers=None):
+    req = urllib.request.Request(url, headers=headers or {"User-Agent":"Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return json.loads(r.read().decode())
+
 @app.get("/api/health")
 def health():
-    return {"status":"ok","version":"0.1.0","data_mode":"demo_until_provider_connected"}
+    return {"status":"ok","version":"2.0.0","data_mode":"NBA real + resto demo"}
 
 @app.post("/api/ev")
 def calculate_ev(x: EVInput):
     ev = x.probability * x.odds - 1
     ev_percent = round(ev*100, 2)
-    # NUEVO: veredicto simple
-    tiene_valor = ev > 0.03  # mas de 3% = valor real
+    tiene_valor = ev > 0.03
     return {
         "ev_percent": ev_percent,
         "fair_odds": round(1/x.probability, 3),
@@ -60,72 +64,85 @@ def calculate_ev(x: EVInput):
         "color": "verde" if tiene_valor else "rojo"
     }
 
+# ===== NUEVO: NBA REAL - SIN LLAVE =====
+@app.get("/api/nba/search")
+def nba_search(q: str):
+    # Busca jugador real en BallDontLie (gratis)
+    try:
+        data = fetch_json(f"https://api.balldontlie.io/nba/v1/players?search={urllib.parse.quote(q)}&per_page=10")
+        players = []
+        for p in data.get("data", []):
+            players.append({
+                "id": p["id"],
+                "nombre": f"{p['first_name']} {p['last_name']}",
+                "posicion": p.get("position"),
+                "equipo": p.get("team", {}).get("full_name"),
+                "altura": p.get("height"),
+            })
+        return {"jugadores": players, "fuente": "BallDontLie - datos reales"}
+    except Exception as e:
+        return {"jugadores": [], "error": str(e), "nota": "Si falla, prueba en 1 min, la API gratis a veces se cae"}
+
+@app.get("/api/nba/stats")
+def nba_stats(player_id: int, season: int = 2025):
+    try:
+        # Promedio de temporada real
+        data = fetch_json(f"https://api.balldontlie.io/nba/v1/season_averages?season={season}&player_ids[]={player_id}")
+        d = data.get("data", [])[0] if data.get("data") else None
+        if not d:
+            return {"error": "Sin datos de esa temporada, prueba season=2024"}
+        return {
+            "player_id": player_id,
+            "season": season,
+            "partidos": d["games_played"],
+            "puntos": round(d["pts"], 1),
+            "rebotes": round(d["reb"], 1),
+            "asistencias": round(d["ast"], 1),
+            "triples": round(d["fg3m"], 1),
+            "robos": round(d["stl"], 1),
+            "tapones": round(d["blk"], 1),
+            "minutos": round(d["min"], 1),
+            "fuente": "BallDontLie - temporada real"
+        }
+    except Exception as e:
+        raise HTTPException(500, f"Error NBA API: {str(e)}")
+
+@app.get("/api/nba/props")
+def nba_props(player_id: int, stat: str = "pts", linea: float = 25.5, odds: float = 1.90, stake: float = 500, season: int = 2025):
+    # Calcula probabilidad real con distribución normal simple basada en promedio
+    try:
+        s = nba_stats(player_id, season)
+        if "error" in s:
+            return s
+        mapa = {"pts": s["puntos"], "reb": s["rebotes"], "ast": s["asistencias"], "triples": s["triples"], "fg3m": s["triples"]}
+        promedio = mapa.get(stat.lower(), s["puntos"])
+        # Desviación estándar estimada por stat (NBA real aprox)
+        sd_map = {"pts": 6.5, "reb": 3.2, "ast": 2.8, "triples": 1.4}
+        sd = sd_map.get(stat.lower(), 5.0)
+        # Probabilidad de Over usando normal
+        z = (linea - promedio) / sd
+        # Aproximación normal
+        import math as m
+        prob_over = 0.5 * (1 - m.erf(z / m.sqrt(2)))
+        prob_over = max(0.05, min(0.95, prob_over))
+        ev = prob_over * odds - 1
+        return {
+            "promedio_real": promedio,
+            "linea": linea,
+            "stat": stat,
+            "prob_over": round(prob_over*100, 1),
+            "prob_under": round((1-prob_over)*100, 1),
+            "ev_percent": round(ev*100, 2),
+            "veredicto": "TIENE VALOR OVER" if ev > 0.03 else ("TIENE VALOR UNDER" if (1-prob_over)*odds - 1 > 0.03 else "SIN VALOR"),
+            "recomendacion": "APOSTAR OVER" if ev > 0.03 else ("APOSTAR UNDER" if (1-prob_over)*odds - 1 > 0.03 else "NO APOSTAR"),
+            "color": "verde" if ev > 0.03 or (1-prob_over)*odds - 1 > 0.03 else "rojo",
+            "cuota_justa_over": round(1/prob_over, 2),
+            "fuente": "Promedio real + modelo normal"
+        }
+    except Exception as e:
+        raise HTTPException(500, str(e))
+
 @app.get("/api/scan")
 def scan():
     examples = [
-        {"sport":"NBA","event":"EJEMPLO — Equipo A vs Equipo B","market":"Jugador · puntos","selection":"Más de 20.5","odds":1.90,"model_probability":0.60,"source":"DEMO"},
-        {"sport":"Fútbol","event":"EJEMPLO — Equipo C vs Equipo D","market":"Total goles","selection":"Más de 1.5","odds":1.55,"model_probability":0.68,"source":"DEMO"},
-        {"sport":"Tenis","event":"EJEMPLO — Jugador E vs Jugador F","market":"Ganador","selection":"Jugador E","odds":1.80,"model_probability":0.57,"source":"DEMO"},
-        {"sport":"NFL","event":"EJEMPLO — Equipo G vs Equipo H","market":"Hándicap","selection":"Equipo G","odds":2.05,"model_probability":0.50,"source":"DEMO"}
-    ]
-    for x in examples:
-        x["ev_percent"] = round((x["model_probability"]*x["odds"]-1)*100,2)
-        x["fair_odds"] = round(1/x["model_probability"],2)
-        x["status"] = "DEMO — no es una recomendación real"
-    return {"mode":"demo","notice":"No hay proveedor deportivo conectado. Estos registros son ficticios.","picks":sorted(examples,key=lambda z:z["ev_percent"],reverse=True)}
-
-@app.post("/api/bets")
-def add_bet(x: BetInput):
-    if x.result not in ("pending","win","loss","void"):
-        raise HTTPException(400,"Resultado inválido")
-    con=db()
-    cur=con.execute("INSERT INTO bets(event,market,odds,stake,probability,bank_antes,result) VALUES(?,?,?,?,?,?,?)",
-                    (x.event,x.market,x.odds,x.stake,x.probability,x.bank_antes,x.result))
-    con.commit()
-    row=con.execute("SELECT * FROM bets WHERE id=?",(cur.lastrowid,)).fetchone()
-    con.close()
-    d = dict(row)
-    d["bank_restante"] = round((x.bank_antes or 0) - x.stake, 2)
-    d["mensaje"] = f"Guardado. Te quedan ${d['bank_restante']} de bank"
-    return d
-
-@app.get("/api/bets")
-def list_bets():
-    con=db(); rows=con.execute("SELECT * FROM bets ORDER BY id DESC").fetchall(); con.close()
-    return [dict(r) for r in rows]
-
-@app.patch("/api/bets/{bet_id}")
-def settle_bet(bet_id:int, result:str):
-    if result not in ("pending","win","loss","void"):
-        raise HTTPException(400,"Resultado inválido")
-    con=db(); cur=con.execute("UPDATE bets SET result=? WHERE id=?",(result,bet_id)); con.commit()
-    if cur.rowcount==0:
-        con.close(); raise HTTPException(404,"Registro no encontrado")
-    row=con.execute("SELECT * FROM bets WHERE id=?",(bet_id,)).fetchone(); con.close()
-    return dict(row)
-
-@app.get("/api/performance")
-def performance():
-    con=db(); rows=con.execute("SELECT * FROM bets WHERE result!='pending'").fetchall(); con.close()
-    settled=[r for r in rows if r["result"] in ("win","loss")]
-    wins=sum(1 for r in settled if r["result"]=="win")
-    stake=sum(r["stake"] for r in settled)
-    profit=sum(r["stake"]*(r["odds"]-1) if r["result"]=="win" else -r["stake"] for r in settled)
-    return {"settled":len(settled),"wins":wins,"hit_rate":round(wins/len(settled)*100,2) if settled else None,
-            "profit":round(profit,2),"roi":round(profit/stake*100,2) if stake else None,
-            "note":"ROI histórico de registros liquidados; no predice resultados futuros."}
-
-@app.get("/api/poisson")
-def poisson(lam:float=1.4, max_goals:int=8):
-    if not 0 < lam <= 10 or not 1 <= max_goals <= 15:
-        raise HTTPException(400,"Parámetros fuera de rango")
-    probs=[math.exp(-lam)*lam**k/math.factorial(k) for k in range(max_goals+1)]
-    return {"lambda":lam,"probabilities":[round(p,6) for p in probs],
-            "covered_probability_percent":round(sum(probs)*100,3),
-            "note":"Demostración matemática. Lambda debe estimarse con datos históricos validados."}
-
-@app.get("/")
-def index():
-    return FileResponse(ROOT/"static"/"index.html")
-
-app.mount("/", StaticFiles(directory=ROOT/"static"), name="static")
+        {"sport":"NBA","event":"EJEMPLO —
