@@ -45,3 +45,5 @@ footer{border-color:#29414e;color:#8ca7b5}
 
 .public-viewer [data-page="qualityReview"],.public-viewer [data-action="go-qualityReview"]{display:none!important}
 form[data-v8form="link"] input{min-width:170px;margin:4px 0}
+
+.public-viewer [data-page="operations"],.public-viewer [data-action="go-operations"]{display:none!important}

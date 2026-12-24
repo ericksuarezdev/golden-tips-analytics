@@ -9,7 +9,7 @@ def evaluate(events, minimum=3, baseline_min=20):
     groups=defaultdict(list)
     excluded=defaultdict(int)
     for raw in events:
-        e=dict(raw); start=parse_time(e.get("start_time")); available=parse_time(e.get("updated_at"))
+        e=dict(raw); start=parse_time(e.get("start_time")); available=parse_time(e.get("result_observed_at") or e.get("updated_at"))
         h,a=safe_score(e.get("home_score")),safe_score(e.get("away_score"))
         s=e.get("sport")
         if state_of(e.get("status"))!="finished" or not start or h is None or a is None or not s:

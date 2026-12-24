@@ -223,3 +223,28 @@ def standings():
 def walkforward():
     with db() as con:rows,limited=list_events(con,sport_arg(),only_final=True)
     return jsonify(**evaluate(rows),scanned=len(rows),limited=limited,mode=data_mode())
+
+@v8.get("/operations")
+def operations_status():
+    if (denied:=require_admin()): return denied
+    from flask import current_app
+    from app.operations import operations
+    return jsonify(operations(current_app.config["DATABASE_TARGET"]))
+
+@v8.get("/player-stats")
+def player_stats():
+    """Recent observed player rows; no inferred or combined values."""
+    from app.v4 import METRICS
+    sport=sport_arg()
+    search=request.args.get("q","").strip()[:100]
+    metric=request.args.get("metric","")
+    where=[]; args=[]
+    if sport!="all": where.append("sport=?");args.append(sport)
+    if metric:
+        if metric not in METRICS:raise ValueError("Métrica inválida.")
+        where.append("metric=?");args.append(metric)
+    if search:
+        where.append("LOWER(player) LIKE ?");args.append("%"+search.lower()+"%")
+    with db() as con:
+        rows=[dict(r) for r in con.execute("SELECT sport,player,metric,game_id,played_at,opponent,team,value,source FROM player_logs"+(" WHERE "+" AND ".join(where) if where else "")+" ORDER BY played_at DESC,player,metric,source LIMIT 151",args).fetchall()]
+    return jsonify(rows=rows[:150],limited=len(rows)>150,metrics=METRICS,mode=data_mode())

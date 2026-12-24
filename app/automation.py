@@ -9,6 +9,7 @@ from app.engine.intelligence import ratings_and_validation
 from app.providers.odds_api import TheOddsAPIProvider
 from app.providers.base import ProviderError
 from app.providers.public_sports import PublicSportsProvider
+from app.player_stats import ingest as ingest_player_stats
 from app.team_logos import store_catalog, remember, image_url
 
 SPORTS=["football","nba","tennis","nfl","nhl","mlb"]
@@ -97,6 +98,18 @@ def schedule_odds(app):
 
     r=route_call(app,sync_odds,f"/api/providers/odds/{league}/sync?regions=us&markets=h2h",league)
     return f"{league}: {r['odds_snapshots_saved']} capturas · región us"
+
+def bootstrap_odds(app):
+    """One bounded initial coverage pass; quota reservations remain authoritative."""
+    outcomes=[]
+    for _ in range(6):
+        try:outcomes.append(schedule_odds(app))
+        except (ProviderError,ValueError) as exc:
+            # Do not burn more requests if the local quota rejects the reservation.
+            if "Presupuesto local" in str(exc):break
+            outcomes.append("Consulta rechazada por proveedor.")
+    if not outcomes:raise ProviderError("Presupuesto local agotado antes de la cobertura inicial.")
+    return " · ".join(outcomes)
 
 def schedule_props(app):
     target=app.config["DATABASE_TARGET"]
@@ -224,6 +237,19 @@ def backfill(app):
         con.execute("INSERT INTO model_cache VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET data=excluded.data,updated=excluded.updated",(name,timestamp(),str(n+1)))
     return f"{sport} {day}: {result['received']} registros"
 
+def probe_football(app):
+    from app.providers.football_api import APIFootballProvider
+    with app.app_context():
+        data=APIFootballProvider()._request("status")
+    if not data: raise ProviderError("Estado no devuelto por API-Football.")
+    return "Consulta de estado respondida."
+
+def probe_odds(app):
+    with app.app_context():
+        data=TheOddsAPIProvider().get_sports()
+    if not isinstance(data,list):raise ProviderError("Catálogo de deportes inesperado.")
+    return f"Catálogo respondido: {len(data)} deportes."
+
 def start_scheduler(app):
     def worker():
         time.sleep(15)
@@ -231,9 +257,10 @@ def start_scheduler(app):
         while True:
             jobs=[("escudos-equipos",86400,lambda:refresh_team_logos(app))]+[(f"calendario-{s}",3600*4,lambda s=s:schedule_events(app,s)) for s in SPORTS if s!="football" or os.getenv("API_FOOTBALL_KEY")]
             if os.getenv("API_FOOTBALL_KEY"):
-                jobs += [("bajas-alineaciones",4*3600,lambda:football_availability(app))]
+                jobs += [("conexion-football",12*3600,lambda:probe_football(app)),("bajas-alineaciones",4*3600,lambda:football_availability(app)),("estadisticas-football",7200,lambda:ingest_player_stats(app,"football"))]
             if os.getenv("THE_ODDS_API_KEY") or os.getenv("ODDS_API_KEY"):
-                jobs += [("cuotas",4*3600,lambda:schedule_odds(app)),("props-nba",4*3600,lambda:schedule_props(app))]
+                jobs += [("conexion-odds",12*3600,lambda:probe_odds(app)),("cuotas-cobertura-inicial",365*86400,lambda:bootstrap_odds(app)),("cuotas",4*3600,lambda:schedule_odds(app)),("props-nba",4*3600,lambda:schedule_props(app))]
+            jobs += [(f"estadisticas-{s}",3600,lambda s=s:ingest_player_stats(app,s)) for s in ("nfl","nhl","mlb")]
             jobs += [("historicos",1800,lambda:backfill(app)),("estadisticas-nba",1200,lambda:ingest_nba(app)),("backtesting",3600,lambda:evaluate(app)),("copia-seguridad",86400,lambda:snapshot(target))]
             for name,interval,fn in jobs:
                 try:

@@ -79,7 +79,7 @@ def create_app(test_config=None):
                 if request.headers.get("X-Data-Mode")!="demo" and not app.config["PUBLIC_REAL_DATA"]:
                     return jsonify(error="Datos reales no habilitados para usuarios públicos."),403
                 import re
-                allowed_get={"/api/sports","/api/events","/api/analytics/overview","/api/v4/props","/api/v4/players","/api/v4/intelligence","/api/v4/availability","/api/v8/standings/options","/api/v8/standings","/api/v8/walkforward"}
+                allowed_get={"/api/sports","/api/events","/api/analytics/overview","/api/v4/props","/api/v4/players","/api/v4/intelligence","/api/v4/availability","/api/v8/standings/options","/api/v8/standings","/api/v8/walkforward","/api/v8/player-stats"}
                 allowed_post={"/api/analytics/model/poisson","/api/analytics/model/elo","/api/analytics/model/margin","/api/analytics/market","/api/analytics/margin","/api/analytics/calibration","/api/v4/simulation"}
                 if request.method in {"GET","HEAD"} and (request.path in allowed_get or re.fullmatch(r"/api/analytics/event/\d+",request.path)): return
                 if request.method=="POST" and request.path in allowed_post:
@@ -107,7 +107,7 @@ def create_app(test_config=None):
                 if not user or not check_password_hash(user["password_hash"],auth.password or ""):
                     return Response("Credenciales incorrectas.",401,{"WWW-Authenticate":'Basic realm="Golden Tips"'})
                 g.role=user["role"]
-        if g.role!="admin" and request.path.startswith(("/api/v4/accounts","/api/v4/backup","/api/v8/quality","/api/v8/reconciliation")):
+        if g.role!="admin" and request.path.startswith(("/api/v4/accounts","/api/v4/backup","/api/v8/quality","/api/v8/reconciliation","/api/v8/operations")):
             return jsonify(error="Se requiere acceso de administrador."),403
         if g.role=="viewer" and (request.method not in {"GET","HEAD","OPTIONS"} or request.path.startswith("/api/providers/")):
             return jsonify(error="Tu rol permite solo lectura."),403

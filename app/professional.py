@@ -43,6 +43,18 @@ def safe_score(value):
         return int(f) if math.isfinite(f) and f>=0 and f.is_integer() else None
     except (ValueError,TypeError,OverflowError): return None
 
+def result_observed_at(old, status, h, a, now):
+    """Keep first observed final for unchanged score; corrections use current observation.
+    Old rows use their last recorded update conservatively; never infer from kickoff.
+    """
+    h,a=safe_score(h),safe_score(a)
+    if state_of(status)!="finished" or h is None or a is None:return None
+    if old and state_of(old["status"])=="finished" and (h,a)==(safe_score(old["home_score"]),safe_score(old["away_score"])):
+        old=dict(old)
+        previous=old.get("result_observed_at") or old.get("updated_at")
+        if parse_time(previous):return previous
+    return now
+
 def day_bounds(day):
     low=datetime.combine(day,time.min,tzinfo=COLOMBIA).astimezone(timezone.utc)
     return low.isoformat(),(low+timedelta(days=1)).isoformat()

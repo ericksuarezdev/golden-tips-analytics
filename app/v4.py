@@ -10,7 +10,7 @@ from app.engine.intelligence import prop_summary, ratings_and_validation, monte_
 
 v4=Blueprint("v4",__name__)
 BOOKS=["Rushbet","Betano","BetPlay","Wplay","Stake","Betsson","Sportium"]
-METRICS={"points":"Puntos","rebounds":"Rebotes","assists":"Asistencias","threes":"Triples","pra":"PTS + REB + AST","ra":"REB + AST","pa":"PTS + AST","pr":"PTS + REB","goals":"Goles","shots":"Tiros","saves":"Paradas","hits":"Hits","strikeouts":"Ponches","passing_yards":"Yardas de pase","rushing_yards":"Yardas terrestres","receiving_yards":"Yardas de recepción","receptions":"Recepciones"}
+METRICS={"points":"Puntos","rebounds":"Rebotes","assists":"Asistencias","threes":"Triples","pra":"PTS + REB + AST","ra":"REB + AST","pa":"PTS + AST","pr":"PTS + REB","goals":"Goles","shots":"Tiros","saves":"Paradas","hits":"Hits","strikeouts":"Ponches","passing_yards":"Yardas de pase","rushing_yards":"Yardas terrestres","receiving_yards":"Yardas de recepción","receptions":"Recepciones","passing_touchdowns":"TD de pase","rushing_touchdowns":"TD terrestre","receiving_touchdowns":"TD de recepción","interceptions_thrown":"Intercepciones lanzadas","body_checks":"Golpes de cuerpo","blocked_shots":"Tiros bloqueados","home_runs":"Jonrones","rbi":"Carreras impulsadas","walks":"Bases por bolas","batting_strikeouts":"Ponches al bate","earned_runs":"Carreras limpias","hits_allowed":"Hits permitidos","passes":"Pases","tackles":"Entradas"}
 @v4.errorhandler(ValueError)
 @v4.errorhandler(KeyError)
 @v4.errorhandler(TypeError)

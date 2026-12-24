@@ -225,7 +225,7 @@ async function renderPage(){
  }catch(e){if(token===renderPage.token)c.innerHTML='<div class="alert">'+esc(e.message)+'</div>'+btn("Reintentar","refresh","primary")}
 }
 renderPage.token=0;
-function navigate(page){if(!titles[page]||(publicViewer&&["data","admin","automation","validation","qualityReview"].includes(page)))return;state.page=page;$("#sidebar").classList.remove("open");renderPage();window.scrollTo({top:0,behavior:"instant"})}
+function navigate(page){if(!titles[page]||(publicViewer&&["data","admin","automation","validation","qualityReview","operations"].includes(page)))return;state.page=page;$("#sidebar").classList.remove("open");renderPage();window.scrollTo({top:0,behavior:"instant"})}
 async function refresh(){state.overview=null;await renderPage();notify("Datos actualizados.")}
 function saveBlob(blob,filename){let url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
 function formValue(form,name){return form.elements[name]?.value??""}

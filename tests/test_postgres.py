@@ -42,6 +42,16 @@ class PostgresTests(unittest.TestCase):
                     self.assertEqual(c.get(f"/api/analytics/event/{ids[0]}",headers=headers).json["related_events"][0]["id"],ids[1])
                     self.assertEqual(c.get("/api/v8/quality",headers=headers).status_code,200)
                     self.assertEqual(c.get("/api/v8/standings",query_string={"sport":"football","league":"Test","source":"api_football","from":(now-timedelta(days=5)).date().isoformat(),"to":now.date().isoformat()},headers=headers).json["used"],1)
+                    # Exercise operations aggregates, native TIMESTAMPTZ odds and player rows.
+                    with db_session(scoped) as con:
+                        con.execute("INSERT INTO odds(event_id,bookmaker,market,selection,decimal_odds) VALUES(?,?,?,?,?)",(ids[0],"CI","h2h","Local",1.9))
+                        con.execute("INSERT INTO player_logs VALUES(?,?,?,?,?,?,?,?,?,?)",("football","Test player","goals","1",start,"Visitante","Local",90,1,"api_football"))
+                    d=c.get("/api/v8/operations",headers=headers).json
+                    self.assertEqual(d["database"],"postgresql")
+                    football=next(r for r in d["coverage"] if r["sport"]=="football")
+                    self.assertEqual((football["events"],football["odds"],football["player_rows"]),(2,1,1))
+                    self.assertIsNotNone(football["last_odds"])
+                    self.assertEqual(len(c.get("/api/v8/player-stats?sport=football",headers=headers).json["rows"]),1)
                     self.assertGreater(snapshot(scoped)["bytes"],0)
                     self.assertEqual(c.get("/calidad").status_code,200)
             finally:

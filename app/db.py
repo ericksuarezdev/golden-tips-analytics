@@ -126,7 +126,7 @@ def db_session(target):
         con.close()
 
 EXTRA_COLUMNS = {
-    "events": {"home_score": "REAL", "away_score": "REAL", "updated_at": "TEXT", "home_logo": "TEXT", "away_logo": "TEXT"},
+    "events": {"home_score": "REAL", "away_score": "REAL", "updated_at": "TEXT", "result_observed_at": "TEXT", "home_logo": "TEXT", "away_logo": "TEXT"},
     "odds": {"point": "REAL", "provider_updated_at": "TEXT", "region": "TEXT"},
 }
 PREDICTIONS_SCHEMA = """

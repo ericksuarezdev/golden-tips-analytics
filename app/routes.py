@@ -2,7 +2,7 @@ from math import isfinite
 import re
 from datetime import datetime, timezone
 from app.analytics import db
-from app.professional import normalize_time, safe_score, state_of
+from app.professional import normalize_time, safe_score, state_of, result_observed_at
 from app.team_logos import image_url, remember, enrich
 from flask import Blueprint, current_app, jsonify, request, send_from_directory, render_template, g
 
@@ -27,7 +27,7 @@ def health():
         "status": "ok",
         "app": "Golden Tips Analytics",
         "version": "6.0.0" if current_app.config.get("COMMERCIAL_ENABLED") else "4.0.0",
-        "release": "8.0.0"
+        "release": "8.1.0"
     })
 
 
@@ -255,24 +255,33 @@ def sync_public_sport_events(sport):
         for event in events:
             if not event.get("external_id"):
                 continue
+            now=datetime.now(timezone.utc).isoformat()
+            status=event.get("status") or "scheduled"
+            hs,aws=safe_score(event.get("home_score")),safe_score(event.get("away_score"))
+            if state_of(status)=="finished" and (hs is None or aws is None): hs=aws=None
             cur = con.execute("""
-                INSERT INTO events(sport, league, home_team, away_team, start_time, status, source, external_id, home_score, away_score, updated_at, home_logo, away_logo)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO events(sport, league, home_team, away_team, start_time, status, source, external_id, home_score, away_score, updated_at, home_logo, away_logo, result_observed_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(source, external_id) WHERE external_id IS NOT NULL AND external_id <> '' DO NOTHING
                 RETURNING id
             """, (event["sport"], event.get("league") or sport.upper(), event["home_team"], event["away_team"],
-                  normalize_time(event.get("start_time")), event.get("status") or "scheduled", event["source"], event["external_id"], safe_score(event.get("home_score")), safe_score(event.get("away_score")), datetime.now(timezone.utc).isoformat(), image_url(event.get("home_logo")), image_url(event.get("away_logo"))))
+                  normalize_time(event.get("start_time")), status, event["source"], event["external_id"], hs, aws, now, image_url(event.get("home_logo")), image_url(event.get("away_logo")), result_observed_at(None,status,hs,aws,now)))
             row = cur.fetchone()
             if row:
                 inserted += 1
             else:
-                old=con.execute("SELECT status,home_score,away_score FROM events WHERE source=? AND external_id=?",(event["source"],event["external_id"])).fetchone()
-                status=event.get("status") or "scheduled"
-                hs,aws=safe_score(event.get("home_score")),safe_score(event.get("away_score"))
-                if old and state_of(old["status"])=="finished" and state_of(status)!="finished":
-                    status,hs,aws=old["status"],old["home_score"],old["away_score"]
-                con.execute("UPDATE events SET status=?,start_time=COALESCE(?,start_time),home_score=COALESCE(?,home_score),away_score=COALESCE(?,away_score),updated_at=?,home_logo=COALESCE(?,home_logo),away_logo=COALESCE(?,away_logo) WHERE source=? AND external_id=?",
-                            (status,normalize_time(event.get("start_time")),hs,aws,datetime.now(timezone.utc).isoformat(),image_url(event.get("home_logo")),image_url(event.get("away_logo")),event["source"],event["external_id"]))
+                old=con.execute("SELECT * FROM events WHERE source=? AND external_id=?",(event["source"],event["external_id"])).fetchone()
+                if old and state_of(old["status"])=="finished":
+                    if state_of(status)!="finished" or hs is None or aws is None:
+                        status,hs,aws=old["status"],old["home_score"],old["away_score"]
+                if state_of(status)=="finished" and (hs is None or aws is None):
+                    # Never combine a partial final score with earlier live scores.
+                    hs=aws=None
+                new_start=normalize_time(event.get("start_time")) or old["start_time"]
+                same_identity=(new_start==old["start_time"] and old["home_team"]==event["home_team"] and old["away_team"]==event["away_team"])
+                observed=result_observed_at(old if same_identity else None,status,hs,aws,now)
+                con.execute("UPDATE events SET status=?,start_time=?,home_score=?,away_score=?,updated_at=?,home_logo=COALESCE(?,home_logo),away_logo=COALESCE(?,away_logo),result_observed_at=? WHERE source=? AND external_id=?",
+                            (status,new_start,hs,aws,now,image_url(event.get("home_logo")),image_url(event.get("away_logo")),observed,event["source"],event["external_id"]))
                 updated += 1
             for side in ("home","away"):
                 remember(con,event["sport"],event[side+"_team"],event.get(side+"_logo"),event["source"])

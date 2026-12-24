@@ -7,7 +7,7 @@ from collections import defaultdict
 from flask import Blueprint, current_app, request, jsonify, Response
 from app.db import db_session
 from app.team_logos import enrich
-from app.professional import state_of,parse_time,safe_score
+from app.professional import state_of,parse_time,safe_score,result_observed_at
 from app.engine.advanced import number, poisson_match, elo_match, normal_margin, calibration
 from app.engine.markets import analyze_price, remove_overround
 
@@ -114,7 +114,8 @@ def save_result(event_id):
         if not e: return error("Evento no encontrado.",404)
         if e["source"] not in ("manual","demo","csv"): return error("Los resultados de proveedor se actualizan por sincronización.")
         if h != int(h) or a != int(a): return error("El marcador debe ser entero.")
-        con.execute("UPDATE events SET home_score=?,away_score=?,status='finished',updated_at=? WHERE id=?",(h,a,timestamp(),event_id))
+        now=timestamp()
+        con.execute("UPDATE events SET home_score=?,away_score=?,status='finished',updated_at=?,result_observed_at=? WHERE id=?",(h,a,now,result_observed_at(e,"finished",h,a,now),event_id))
     return jsonify({"status":"ok"})
 
 @analytics.post("/model/<model>")
@@ -248,11 +249,14 @@ def import_events():
     inserted=updated=0
     with db() as con:
         for sport,league,h,a,dt,status,key,hs,as_ in records:
-            row=con.execute("""INSERT INTO events(sport,league,home_team,away_team,start_time,status,source,external_id,home_score,away_score,updated_at)
-            VALUES (?,?,?,?,?,?,'csv',?,?,?,?) ON CONFLICT(source, external_id) WHERE external_id IS NOT NULL AND external_id <> '' DO NOTHING RETURNING id""",
-            (sport,league,h,a,dt,status,key,hs,as_,timestamp())).fetchone()
+            now=timestamp()
+            row=con.execute("""INSERT INTO events(sport,league,home_team,away_team,start_time,status,source,external_id,home_score,away_score,updated_at,result_observed_at)
+            VALUES (?,?,?,?,?,?,'csv',?,?,?,?,?) ON CONFLICT(source, external_id) WHERE external_id IS NOT NULL AND external_id <> '' DO NOTHING RETURNING id""",
+            (sport,league,h,a,dt,status,key,hs,as_,now,result_observed_at(None,status,hs,as_,now))).fetchone()
             if row: inserted+=1
             else:
-                con.execute("""UPDATE events SET sport=?,league=?,home_team=?,away_team=?,start_time=?,status=?,home_score=?,away_score=?,updated_at=? WHERE source='csv' AND external_id=?""",
-                (sport,league,h,a,dt,status,hs,as_,timestamp(),key));updated+=1
+                old=con.execute("SELECT * FROM events WHERE source='csv' AND external_id=?",(key,)).fetchone()
+                same=tuple(old[k] for k in ("sport","league","home_team","away_team","start_time"))==(sport,league,h,a,dt)
+                con.execute("""UPDATE events SET sport=?,league=?,home_team=?,away_team=?,start_time=?,status=?,home_score=?,away_score=?,updated_at=?,result_observed_at=? WHERE source='csv' AND external_id=?""",
+                (sport,league,h,a,dt,status,hs,as_,now,result_observed_at(old if same else None,status,hs,as_,now),key));updated+=1
     return jsonify({"processed":len(records),"inserted":inserted,"updated":updated})

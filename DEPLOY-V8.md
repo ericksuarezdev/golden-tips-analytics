@@ -1,5 +1,7 @@
 # Actualización controlada en GitHub y Render
 
+**Estado V8.1 (24/12/2026):** la instalación aquí descrita ya se sustituyó por el servicio gratuito existente `golden-tips-analytics-v8`. El `render.yaml` actual es un Blueprint específico de esta cuenta; referencia PostgreSQL y claves de servicios existentes de forma privada. No debe usarse sin revisar esos nombres en otra cuenta. Los pasos siguientes documentan la migración original.
+
 Repositorio verificado: https://github.com/ericksuarezdev/golden-tips-analytics
 Rama original observada: main (MVP 0.1). V8 es un proyecto Flask completo, no un simple parche de README sobre aquel MVP Flask de un solo archivo.
 
@@ -9,7 +11,7 @@ Rama original observada: main (MVP 0.1). V8 es un proyecto Flask completo, no un
 4. No subas .env, .venv, data, backups, claves de API ni archivos privados. El ZIP excluye esos datos. .env.example solo contiene nombres y configuración de ejemplo.
 5. Abre pull request, revisa el diff y ejecuta las pruebas de GitHub Actions. Une a main solamente después de verificar el cambio y preparar restauración.
 6. En Render, verifica primero qué repositorio, rama y servicio usa la instalación existente. No cambies parámetros de producción sin hacer una copia completa validada. El archivo render.yaml es una guía para instalación nueva; no reemplaza automáticamente tu configuración de Render existente.
-7. Para un servicio de prueba, conserva AUTO_SYNC=0, usa una base separada y configura secretos privados. Build: pip install -r requirements.txt. Start: gunicorn --workers 1 --threads 4 --timeout 90 run:app. Health: /api/health. Debe incluir release 8.0.0. Verifica roles, demo, datos y persistencia antes de cambiar el servicio principal.
+7. Para un servicio de prueba, conserva AUTO_SYNC=0, usa una base separada y configura secretos privados. Build: pip install -r requirements.txt. Start: gunicorn --workers 1 --threads 4 --timeout 90 run:app. Health: /api/health. Debe incluir release 8.1.0. Verifica roles, demo, datos y persistencia antes de cambiar el servicio principal.
 8. Cuando autorices datos reales, configura claves y derechos de uso de los proveedores. No activar redistribución comercial por defecto.
 
 ## Compatibilidad al migrar desde el MVP

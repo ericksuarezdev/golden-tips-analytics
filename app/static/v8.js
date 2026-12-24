@@ -65,3 +65,31 @@ document.addEventListener("click",async e=>{
  if(!confirm("¿Desvincular ambos registros? No se borrará ningún encuentro ni cuota."))return;
  b.disabled=true;try{await api("/v8/reconciliation/unlink",{secondary_id:Number(b.dataset.v8unlink)});notify("Vínculo eliminado.");await renderPage()}catch(err){notify(err.message,true)}finally{b.disabled=false}
 });
+
+Object.assign(titles,{operations:"Estado de conexiones",playerStats:"Estadísticas de jugadores"});
+const observedFilters={q:"",metric:""};
+async function v81Operations(){
+ const d=await api("/v8/operations");
+ const statusName={ok:"Respondió",error:"Error",running:"En ejecución",pending:"Sin verificar",unconfigured:"Sin configurar"};
+ const total=d.coverage.reduce((n,r)=>n+r.events,0);
+ const logs=d.coverage.reduce((n,r)=>n+r.player_rows,0);
+ return heading("Estado de conexiones","Monitor privado de la base REAL. No realiza solicitudes a proveedores.")+
+ '<div class="kpi-grid">'+kpi("Base de datos",esc(d.database==="postgresql"?"PostgreSQL":"SQLite"),d.hosting_render&&d.database==="sqlite"?"Almacenamiento temporal en Render":"Motor conectado","⛁")+kpi("Registros deportivos",fmt(total),"No son partidos únicos","◷")+kpi("Estadísticas registradas",fmt(logs),"Observaciones individuales","▥")+kpi("Sincronización",d.auto_sync?"Activada":"Desactivada","Solo mientras el servidor despierto","↻")+'</div>'+
+ panel("Proveedores","Estado de la última consulta registrada; no es garantía de cobertura ni de servicio actual.",table(["Proveedor","Configuración","Consulta","Última comprobación"],d.providers.map(p=>[esc(p.name),tag(p.configured?"Lista":"Pendiente",p.configured?"green":"gold"),tag(statusName[p.status]||p.status,p.status==="ok"?"green":p.status==="error"?"red":"gold"),esc(p.checked_at?date(p.checked_at):"Sin registro")])) )+
+ panel("Cobertura almacenada","Filas por deporte, que pueden duplicar eventos entre fuentes.",table(["Deporte","Registros","Con marcador","Cuotas capturadas","Stats de jugadores","Últ. actualización","Fuentes"],d.coverage.map(r=>[esc(sportName(r.sport)),fmt(r.events),fmt(r.scored),fmt(r.odds),fmt(r.player_rows),esc(r.last_update?date(r.last_update):"—"),esc(r.sources.map(s=>source(s.source)+" ("+s.records+")").join(" · ")||"—")])) )+
+ panel("Presupuesto de consultas","Consumo reservado por la aplicación. No equivale al saldo del proveedor.",table(["Periodo UTC","Reservado","Límite local","Restante local"],d.quotas.map(q=>[esc(q.label),fmt(q.used),fmt(q.cap),fmt(Math.max(0,q.cap-q.used))])))+
+ panel("Tareas y copia","Última copia interna: "+(d.last_backup?date(d.last_backup):"sin registro")+". Es una copia en la misma base, no un respaldo externo.",d.jobs.length?table(["Tarea","Estado","Última ejecución"],d.jobs.map(j=>[esc(j.name),tag(statusName[j.status]||j.status,j.status==="ok"?"green":j.status==="error"?"red":"gold"),esc(j.last_at?date(j.last_at):"—")])):empty("Sin ejecuciones","Activa el sincronizador y espera la primera comprobación."))+
+ '<div class="radar-warning">'+esc(d.warning)+'</div>';
+}
+async function v81Players(){
+ const d=await api("/v8/player-stats?"+new URLSearchParams({sport:state.sport,q:observedFilters.q,metric:observedFilters.metric}));
+ const form='<form data-observed-stats><div class="form-grid">'+field("q","Buscar jugador",observedFilters.q,"text",'maxlength="100"')+select("metric","Métrica",[["","Todas"],...Object.entries(d.metrics)],observedFilters.metric)+'</div><button class="btn primary">Filtrar</button></form>';
+ return heading("Estadísticas de jugadores","Observaciones almacenadas por jugador, partido, métrica y fuente. No son proyecciones.")+
+ panel("Buscar registros",d.mode==="demo"?"Modo demostración: datos de ejemplo.":"Modo real: datos registrados de proveedores o importaciones.",form)+
+ panel("Últimos registros",d.limited?"Primeros 150 resultados. Filtra por jugador y deporte.":"Hasta 150 registros.",d.rows.length?table(["Jugador","Deporte","Equipo","Rival","Métrica","Valor","Fecha","Fuente"],d.rows.map(r=>[esc(r.player),esc(sportName(r.sport)),esc(r.team||"—"),esc(r.opponent||"—"),esc(d.metrics[r.metric]||r.metric),fmt(r.value),esc(date(r.played_at)),esc(source(r.source))])):empty("Sin estadísticas disponibles","Espera la importación de partidos finalizados o cambia el filtro."));
+}
+Object.assign(window.v4Pages,{operations:v81Operations,playerStats:v81Players});
+document.addEventListener("submit",e=>{
+ const form=e.target.closest("form[data-observed-stats]");if(!form)return;
+ e.preventDefault();observedFilters.q=formValue(form,"q");observedFilters.metric=formValue(form,"metric");renderPage();
+});
