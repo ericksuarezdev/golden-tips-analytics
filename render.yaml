@@ -1,0 +1,24 @@
+# Blueprint para una instalación NUEVA. Para actualizar V3, conservar su render.yaml.
+# No crea una base ni contrata recursos; suministra DATABASE_URL existente.
+services:
+  - type: web
+    name: golden-tips-analytics-v4
+    runtime: python
+    plan: free
+    region: virginia
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn --workers 1 --threads 4 --timeout 90 run:app
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: APP_PASSWORD
+        sync: false
+      - key: API_FOOTBALL_KEY
+        sync: false
+      - key: THE_ODDS_API_KEY
+        sync: false
+      - key: AUTO_SYNC
+        value: "1"

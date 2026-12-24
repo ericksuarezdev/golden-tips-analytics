@@ -1,0 +1,78 @@
+GOLDEN TIPS ANALYTICS V8 — RESULTADOS DE PRUEBAS
+Fecha: 24 de diciembre de 2026
+
+54 pruebas automatizadas superadas (53 de SQLite/funciones y 1 integración
+en PostgreSQL temporal UTF-8; la integración cubre migración idempotente,
+autenticación, consulta de eventos, conciliación, calidad, clasificación,
+copia deportiva y acceso a dashboard). No se conectó a producción.
+
+Validación de JavaScript: node --check en archivos del panel.
+Validación del navegador en escritorio y móvil con datos de demo:
+- Dashboard y navegación, clasificación y filtros.
+- Validación temporal, Calidad y adaptación móvil sin desborde global.
+- Exportación e importación JSON de anotaciones del laboratorio de video.
+- Sin errores JavaScript en esos recorridos.
+Datos de demostración totalmente ficticios.
+
+No se verificaron APIs con claves reales, derechos de redistribución,
+cobertura o cuotas vivas, Render, ni acceso de escritura a GitHub.
+El workflow de GitHub Actions está incluido, pero no se ejecutó en GitHub.
+test_admin_and_campaigns (test_commercial.CommercialTests.test_admin_and_campaigns) ... ok
+test_existing_data_unchanged (test_commercial.CommercialTests.test_existing_data_unchanged) ... ok
+test_partner_token_quota_and_revocation (test_commercial.CommercialTests.test_partner_token_quota_and_revocation) ... ok
+test_portal_and_readonly_access (test_commercial.CommercialTests.test_portal_and_readonly_access) ... ok
+test_registration_csrf_and_account_delete (test_commercial.CommercialTests.test_registration_csrf_and_account_delete) ... ok
+test_postgres_migration_and_real_data (test_postgres.PostgresTests.test_postgres_migration_and_real_data) ... ok
+test_csv_import_atomic_idempotent_export (test_suite.GoldenTests.test_csv_import_atomic_idempotent_export) ... ok
+test_form_before_kickoff (test_suite.GoldenTests.test_form_before_kickoff) ... ok
+test_health_and_dashboard (test_suite.GoldenTests.test_health_and_dashboard) ... ok
+test_missing_keys_and_demo_network_block (test_suite.GoldenTests.test_missing_keys_and_demo_network_block) ... ok
+test_models (test_suite.GoldenTests.test_models) ... ok
+test_modes_are_isolated (test_suite.GoldenTests.test_modes_are_isolated) ... ok
+test_odds_sync_mock_and_nhl_mapping (test_suite.GoldenTests.test_odds_sync_mock_and_nhl_mapping) ... ok
+test_password (test_suite.GoldenTests.test_password) ... ok
+test_public_sync_update_mock (test_suite.GoldenTests.test_public_sync_update_mock) ... ok
+test_score_capture_and_prediction (test_suite.GoldenTests.test_score_capture_and_prediction) ... ok
+test_validation (test_suite.GoldenTests.test_validation) ... ok
+test_ambiguous_short_names_excluded (test_team_logos.TeamLogos.test_ambiguous_short_names_excluded) ... ok
+test_catalog_existing_events (test_team_logos.TeamLogos.test_catalog_existing_events) ... ok
+test_espn_fixture_and_status (test_team_logos.TeamLogos.test_espn_fixture_and_status) ... ok
+test_football_logo (test_team_logos.TeamLogos.test_football_logo) ... ok
+test_image_hosts (test_team_logos.TeamLogos.test_image_hosts) ... ok
+test_manual_catalog_and_quota (test_team_logos.TeamLogos.test_manual_catalog_and_quota) ... ok
+test_sync_updates_logo_and_preserves_when_missing (test_team_logos.TeamLogos.test_sync_updates_logo_and_preserves_when_missing) ... ok
+test_alert_for_price_movement (test_v4.V4Tests.test_alert_for_price_movement) ... ok
+test_backup_and_admin_roles (test_v4.V4Tests.test_backup_and_admin_roles) ... ok
+test_chronological_training (test_v4.V4Tests.test_chronological_training) ... ok
+test_demo_props_and_real_isolation (test_v4.V4Tests.test_demo_props_and_real_isolation) ... ok
+test_espn_boxscore_ingestion_mock (test_v4.V4Tests.test_espn_boxscore_ingestion_mock) ... ok
+test_football_availability_provider_mock (test_v4.V4Tests.test_football_availability_provider_mock) ... ok
+test_import_and_data_cutoff (test_v4.V4Tests.test_import_and_data_cutoff) ... ok
+test_manual_quotes_are_not_verified_feeds (test_v4.V4Tests.test_manual_quotes_are_not_verified_feeds) ... ok
+test_props_provider_mock (test_v4.V4Tests.test_props_provider_mock) ... ok
+test_push_and_monte_carlo (test_v4.V4Tests.test_push_and_monte_carlo) ... ok
+test_quota_atomic_lease (test_v4.V4Tests.test_quota_atomic_lease) ... ok
+test_admin_demo_block_and_csrf_unicode (test_v6.V6Tests.test_admin_demo_block_and_csrf_unicode) ... ok
+test_backfill_failed_day_retry (test_v6.V6Tests.test_backfill_failed_day_retry) ... ok
+test_favorite_persistence_and_removal (test_v6.V6Tests.test_favorite_persistence_and_removal) ... ok
+test_final_result_survives_stale_sync (test_v6.V6Tests.test_final_result_survives_stale_sync) ... ok
+test_migrate_utc_non_destructive (test_v6.V6Tests.test_migrate_utc_non_destructive) ... ok
+test_new_views_and_filters (test_v6.V6Tests.test_new_views_and_filters) ... ok
+test_same_day_distinct_matches_and_missing_date (test_v6.V6Tests.test_same_day_distinct_matches_and_missing_date) ... ok
+test_timezone_and_states (test_v6.V6Tests.test_timezone_and_states) ... ok
+test_admin_dashboard_and_mode_isolation (test_v7.V7Tests.test_admin_dashboard_and_mode_isolation) ... ok
+test_fixtures_and_tabs_are_in_served_script (test_v7.V7Tests.test_fixtures_and_tabs_are_in_served_script) ... ok
+test_portal_assets_and_sports (test_v7.V7Tests.test_portal_assets_and_sports) ... ok
+test_full_backup_no_overwrite (test_v8.V8Tests.test_full_backup_no_overwrite) ... ok
+test_health_and_v8_assets (test_v8.V8Tests.test_health_and_v8_assets) ... ok
+test_link_and_unlink_preserves_rows (test_v8.V8Tests.test_link_and_unlink_preserves_rows) ... ok
+test_quality_and_mode_isolation (test_v8.V8Tests.test_quality_and_mode_isolation) ... ok
+test_reconciliation_rejects_different_result_league_and_same_source (test_v8.V8Tests.test_reconciliation_rejects_different_result_league_and_same_source) ... ok
+test_stale_prop_update_ignored (test_v8.V8Tests.test_stale_prop_update_ignored) ... ok
+test_standings_scoped_and_deduplicated (test_v8.V8Tests.test_standings_scoped_and_deduplicated) ... ok
+test_walkforward_availability_and_conflicting_duplicates (test_v8.V8Tests.test_walkforward_availability_and_conflicting_duplicates) ... ok
+
+----------------------------------------------------------------------
+Ran 54 tests in 4.552s
+
+OK

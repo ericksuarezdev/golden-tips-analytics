@@ -1,0 +1,88 @@
+GOLDEN TIPS ANALYTICS V6 — PROFESSIONAL EDITION
+================================================
+Lee también AUDITORIA-V6.md: cambios, pruebas y pendientes reales.
+Esta distribución integra la V5 y la actualización de escudos; no apliques
+parches anteriores encima de V6.
+
+PRUEBA AISLADA EN WINDOWS (RECOMENDADA)
+1. Detén la versión anterior (Ctrl+C en su ventana).
+2. Extrae el nuevo ZIP en una carpeta distinta, por ejemplo C:\golden-tips-v6.
+3. Abre la carpeta golden-tips-analytics que contiene run.py.
+4. Si quieres usar tus claves, copia tu .env anterior PRIVADAMENTE a esa
+   carpeta nueva. Para una prueba aislada abre .env en Bloc de notas y verifica:
+       DATABASE_URL=
+       DATABASE_PATH=data/golden_tips.db
+       DEMO_DATABASE_PATH=data/golden_demo.db
+       AUTO_SYNC=0
+       PUBLIC_REAL_DATA=0
+       COMMERCIAL_API_REAL=0
+   Si no tienes .env, copia .env.example y pon AUTO_SYNC=0. No hace falta
+   ninguna clave deportiva para probar la demo del portal.
+5. Doble clic en ACTIVAR_COMERCIAL.bat. Si no tienes APP_PASSWORD de 12 o
+   más caracteres te pedirá crear una; el asistente genera SECRET_KEY.
+   Instala dependencias desde Internet al iniciar por primera vez.
+6. Abre http://127.0.0.1:5000 en tu navegador. En el portal puedes explorar
+   partidos de ejemplo, todos ficticios. No es un servicio de datos vivos.
+7. Pulsa Ingresar. Usuario: admin; contraseña: tu APP_PASSWORD.
+   Accede al panel comercial, análisis avanzado y calidad de datos.
+   Desde el portal también puedes crear una cuenta gratuita y favoritos.
+8. En el panel avanzado, usa el botón Demo/Real. "Real" puede estar vacío
+   hasta que sincronices tus proveedores o importes registros propios.
+   El laboratorio de video funciona con archivos propios/autorizados en tu PC.
+9. Para verificar las pruebas, ejecuta PROBAR.bat después de instalar.
+   Consulta TEST-RESULTADOS.txt para las pruebas ya realizadas.
+
+RUTAS PRINCIPALES
+/inicio                Portal público
+/explorar?day=all       Centro de competición y filtros
+/partido/<id>           Ficha del encuentro almacenado
+/api/                   Dashboard avanzado
+/video                  Laboratorio de video local (cuenta necesaria)
+/calidad                Calidad y fuentes (solo administrador)
+/comercial              Administración comercial
+/desarrolladores        Documentación API Partner
+/api/health             Diagnóstico; 6.0.0 en modo comercial (4.0.0 privado legado)
+
+ACTUALIZACIÓN EXISTENTE EN GITHUB / RENDER
+No despliegues directamente encima de la base de producción sin copia completa
+y prueba temporal. La migración normaliza las fechas válidas a UTC y agrega
+índices y tablas sin eliminar datos. Las fechas imposibles quedan sin resolver.
+- Guarda el commit y un respaldo integral, incluidos usuarios, ingresos,
+  campañas, tokens y preferencias. Las copias deportivas de V4 no son una
+  copia integral de PostgreSQL ni contienen todos los datos comerciales.
+- Usa el mismo repositorio y rama que utiliza Render, verificándolos antes.
+  Sube las carpetas y archivos de la nueva versión, no la carpeta contenedora.
+  NO publiques .env, .venv, data, copias privadas, claves ni archivos de video.
+  Conserva tu render.yaml existente, configuración, región y DATABASE_URL.
+- Configura en el servicio de pruebas:
+  COMMERCIAL_ENABLED=1
+  SECRET_KEY=<secreto único aleatorio largo, mínimo 32 caracteres>
+  APP_PASSWORD=<contraseña privada de al menos 12 caracteres>
+  PUBLIC_REAL_DATA=0
+  COMMERCIAL_API_REAL=0
+  PUBLIC_BASE_URL=<URL HTTPS propia, sin barra final>
+  PUBLIC_CONTACT=<canal real de contacto>
+  AUTO_SYNC=0 (durante una prueba aislada)
+  Mantén tus claves de fuentes privadas.
+- Build: pip install -r requirements.txt
+  Start: gunicorn --workers 1 --threads 4 --timeout 90 run:app
+  Health: /api/health
+- Valida con una copia de PostgreSQL, comprueba cuentas, datos, jobs,
+  cuotas y permisos. No uses dos procesos automáticos contra la base real
+  durante pruebas. Comprueba el nuevo portal antes del despliegue.
+- Si algo falla, vuelve al commit previo y conserva el respaldo.
+  La convivencia de fechas normalizadas no sustituye un ensayo de rollback.
+
+DATOS REALES Y MONETIZACIÓN
+La demo no tiene partidos, cuotas ni registros de jugadores reales. Activa
+la sincronización privada solo con claves propias y límites autorizados.
+PUBLIC_REAL_DATA=1 y COMMERCIAL_API_REAL=1 se mantienen desactivados
+hasta verificar los derechos específicos de publicar y redistribuir datos
+y escudos. La segunda autorización es adicional a la primera.
+El módulo comercial permite gestionar campañas, registrar ingresos ya
+recibidos y emitir claves Partner. No cobra a usuarios ni integra AdSense.
+No garantiza ingresos, resultados deportivos, disponibilidad, cobertura,
+ni funcionamiento permanente en un plan gratuito.
+
+Para módulos conservados consulta README.md. Las guías V5 son históricas:
+estas instrucciones V6 tienen prioridad.

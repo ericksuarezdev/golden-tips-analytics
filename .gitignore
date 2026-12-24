@@ -1,0 +1,23 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+app/.env
+data/*.db
+.pytest_cache/
+.DS_Store
+*.bak
+
+data/*.db*
+
+# Do not commit backups, database dumps, videos, or private runtime files.
+backups/
+*.sqlite
+*.sqlite3
+*.dump
+*.db
+*.db-wal
+*.db-shm
+.env.*
+!.env.example
+data/

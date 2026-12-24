@@ -1,0 +1,38 @@
+GOLDEN TIPS ANALYTICS V8 — INTELIGENCIA Y CALIDAD
+=======================================
+Nueva versión de la V7 con clasificación, calidad de datos, validación temporal y mejoras de recuperación.
+
+PRUEBA EN WINDOWS SIN CAMBIAR TU VERSION ACTUAL
+1. Cierra la aplicación anterior (Ctrl+C en la ventana del servidor).
+2. Extrae este ZIP en una carpeta nueva, por ejemplo C:\golden-tips-v8.
+3. Entra en la carpeta golden-tips-analytics, donde está run.py.
+4. Haz doble clic en ACTIVAR_COMERCIAL.bat.
+5. Si solicita una contraseña de administrador, crea una privada de
+   al menos 12 caracteres. El asistente genera el secreto de sesión.
+6. Espera a que termine la instalación inicial de dependencias.
+7. Abre http://127.0.0.1:5000 si no se abre automáticamente.
+8. Ingresa como admin con la contraseña que acabas de crear.
+   En el panel comercial pulsa Análisis para entrar al dashboard.
+
+La primera visita al dashboard empieza en Demo (salvo que el navegador
+recuerde que elegiste Datos reales). No necesitas claves para la demo.
+Todos los partidos, jugadores, cuotas y métricas de la demo son ficticios.
+La base real está separada: no contiene esos partidos.
+
+PARA USAR TUS FUENTES REALES
+- Conserva tu proyecto y base anterior; haz primero copias de .env y datos.
+- Usa CONFIGURAR.bat para abrir .env y configura tus claves privadas.
+- No compartas las claves en chat ni las subas a GitHub.
+- Deja AUTO_SYNC=0 durante pruebas; cámbialo a 1 solo cuando estés listo.
+- Selecciona Datos reales, entra en Datos y conexiones y sincroniza
+  los proveedores disponibles dentro de los límites de tu plan.
+
+PARA VERIFICAR
+- PROBAR.bat ejecuta las pruebas de la aplicación.
+- CAMBIOS-V8.md explica qué cambió, qué se comprobó y qué sigue pendiente.
+- AUDITORIA-V6.md y LEEME-V6-PRIMERO.txt contienen los antecedentes
+  técnicos y las precauciones para migrar una instalación existente.
+
+COPIA_COMPLETA.bat permite crear una copia completa privada de tu base local.
+DEPLOY-V8.md describe cómo actualizar GitHub y Render preservando el historial.
+Esta versión no incluye tus claves ni modifica la configuración de Render.

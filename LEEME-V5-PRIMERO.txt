@@ -1,0 +1,82 @@
+GOLDEN TIPS ANALYTICS V5 — COMMERCIAL EDITION
+==============================================
+Esta distribución reúne la V4 completa con la actualización de escudos
+y añade el módulo comercial. No hace falta aplicar el parche de escudos otra vez.
+
+PRUEBA GRATUITA EN WINDOWS (RECOMENDADO)
+1. Extrae el ZIP en una carpeta NUEVA, por ejemplo C:\golden-tips-v5.
+2. Abre la carpeta golden-tips-analytics.
+3. Si ya tienes .env de V4 y quieres conservar sus claves, copia SOLO ese
+   archivo a la carpeta nueva, sin compartirlo ni subirlo a GitHub.
+   Para una prueba aislada deja DATABASE_URL vacío y, si deseas, AUTO_SYNC=0.
+4. Ejecuta ACTIVAR_COMERCIAL.bat. Si no hay contraseña válida te pedirá crear
+   una. El asistente genera SECRET_KEY automáticamente y conserva las claves.
+5. Abre http://127.0.0.1:5000. Allí aparece el portal gratuito.
+6. Pulsa Ingresar, usuario admin, contraseña APP_PASSWORD.
+7. En Panel comercial crea una campaña de prueba, registra ingresos reales
+   recibidos (no previsiones), genera o revoca tokens API y consulta métricas.
+8. En otra ventana privada prueba Crear cuenta gratis y Análisis avanzado.
+   Los usuarios no pueden modificar la base, sincronizar proveedores ni ver
+   las opciones administrativas. El portal público utiliza DEMO por defecto.
+9. Para volver a la experiencia privada de V4, pon COMMERCIAL_ENABLED=0.
+
+ACTUALIZACIÓN EN GITHUB / RENDER
+- Haz una copia de seguridad completa de la base real, y guarda el despliegue V4
+  antes del cambio. La migración solo crea tablas nuevas; no borra tablas V4.
+- Actualiza los archivos del proyecto en tu repositorio y rama usados por Render.
+  Incluye app/templates y app/static/commercial.css, los tests y los scripts.
+  No subas .env, .venv, data, ni los ZIP. No reemplaces el render.yaml existente.
+- Conserva DATABASE_URL, API_FOOTBALL_KEY, THE_ODDS_API_KEY y APP_PASSWORD.
+- En el entorno del servicio Render agrega:
+    COMMERCIAL_ENABLED=1
+    SECRET_KEY=<secreto aleatorio privado de al menos 32 caracteres>
+    APP_PASSWORD=<contraseña exclusiva de al menos 12 caracteres>
+    PUBLIC_REAL_DATA=0
+    COMMERCIAL_API_REAL=0
+    PUBLIC_BASE_URL=<tu URL HTTPS real, sin barra final>
+    PUBLIC_CONTACT=<canal de contacto real del titular>
+  Si ya existe SECRET_KEY fuerte, consérvalo. No pegues los secretos en el chat.
+- Inicio: gunicorn --workers 1 --threads 4 --timeout 90 run:app
+  Health check /api/health. Debe indicar 5.0.0 cuando el modo comercial esté activo.
+- Verifica primero en un servicio de pruebas o una base separada. No conectes
+  dos instancias con automatización activa a la misma base sin revisarlo.
+- El plan de Render gratuito y los datos gratuitos tienen límites; no se promete
+  funcionamiento permanente ni cobertura de todos los partidos.
+
+ANTES DE PUBLICAR DATOS REALES
+Los datos de demo NO representan deportes reales. PUBLIC_REAL_DATA=1 permite
+mostrar en público los datos guardados de todos los proveedores, incluidos escudos.
+Actívalo solo tras verificar por escrito licencias, condiciones de fuentes y marcas,
+y ajustar qué datos pueden publicarse. COMMERCIAL_API_REAL=1 además habilita
+redistribución a terceros, con autorización separada. No se venden datos automáticamente.
+No se incorpora ningún proveedor de pago ni scraping de casas de apuestas.
+Completa y revisa los textos de privacidad y condiciones con asesoría adecuada:
+son plantillas descriptivas, no una revisión legal. Revisa las políticas del alojamiento.
+Configura HTTPS (Render activa cookies seguras por defecto); no expongas el servidor
+local a Internet. La sesión administrativa requiere una contraseña privada.
+
+MÓDULOS COMERCIALES
+- Campañas directas de texto con enlaces HTTPS, programación y pausa.
+- Métricas agregadas de páginas del portal servidas, banners servidos, clics y
+  registros; no son usuarios únicos ni impresiones publicitarias verificadas.
+- Registro manual de ingresos recibidos en COP y exportaciones CSV.
+- Cuenta gratuita: preferencia deportiva, cambio de contraseña, eliminación e
+  informe CSV. No solicita correo, no incluye recuperación por correo.
+- API empresarial: GET /api/partner/v1/events?sport=nba&limit=30
+  Cabecera Authorization: Bearer <token generado en Panel comercial>.
+  Token mostrado una sola vez, cuota diaria UTC y revocación. Hasta 100 filas
+  por consulta; salida DEMO por defecto. Tokens no contienen claves de proveedores.
+- Portal, páginas indexables, metadatos, robots.txt y sitemap.xml si configuras URL.
+- Acceso separado al administrador, a usuarios públicos y a los clientes API.
+  Limitación básica de consultas; antes de tráfico masivo, verifica capacidad,
+  autenticación, observabilidad, backups y revisa seguridad en producción.
+
+LIMITACIONES
+No hay integración automática con Google AdSense, pasarela de pagos, afiliados,
+facturación electrónica ni entrega de notificaciones externas. Se requiere
+contrato/acuerdo con anunciantes, cobro externo y registro del ingreso recibido.
+Las copias deportivas V4 no incluyen nuevas cuentas/tokens/ingresos/campañas.
+Exporta las métricas e ingresos y respalda TODA la base de forma privada.
+No se verificaron accesos reales a Render ni credenciales ni PostgreSQL.
+Las pruebas automatizadas usan SQLite, demo y proveedores simulados.
+Consulta README.md para los módulos deportivos ya existentes.

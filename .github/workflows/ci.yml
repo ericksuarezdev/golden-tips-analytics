@@ -1,0 +1,43 @@
+name: Golden Tips validation
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  sqlite-and-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: gta_ci
+          POSTGRES_PASSWORD: gta_ci_only
+          POSTGRES_DB: gta_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gta_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      AUTO_SYNC: "0"
+      GTA_TEST_POSTGRES_URL: "postgresql://gta_ci:gta_ci_only@127.0.0.1:5432/gta_ci"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install
+        run: python -m pip install -r requirements.txt
+      - name: Validate syntax
+        run: |
+          python -m compileall -q app tests
+          for f in app/static/*.js; do node --check "$f"; done
+      - name: Run test suite including PostgreSQL smoke test
+        run: python -m unittest discover -s tests -v
