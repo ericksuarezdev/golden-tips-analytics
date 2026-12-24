@@ -52,6 +52,15 @@ class PostgresTests(unittest.TestCase):
                     self.assertEqual((football["events"],football["odds"],football["player_rows"]),(2,1,1))
                     self.assertIsNotNone(football["last_odds"])
                     self.assertEqual(len(c.get("/api/v8/player-stats?sport=football",headers=headers).json["rows"]),1)
+                    # Exercise worker's parameterized LIKE expressions on PostgreSQL.
+                    from app.player_stats import ingest
+                    with db_session(scoped) as con:
+                        con.execute("INSERT INTO events(sport,league,home_team,away_team,start_time,status,source,external_id,home_score,away_score) VALUES(?,?,?,?,?,?,?,?,?,?)",("nfl","NFL","A","B",start,"status_final","espn_nfl","42",21,14))
+                    payload={"boxscore":{"players":[{"team":{"displayName":"A"},"statistics":[{"name":"passing","labels":["YDS"],"athletes":[{"athlete":{"displayName":"QB"},"stats":["250"]}]}]}]}}
+                    with patch("app.player_stats.PublicSportsProvider.event_statistics",return_value=payload) as provider:
+                        self.assertIn("1 observaciones",ingest(app,"nfl"))
+                        ingest(app,"nfl");provider.assert_called_once_with("nfl","42")
+                    self.assertEqual(c.get("/api/v8/player-stats?sport=nfl",headers=headers).json["rows"][0]["value"],250)
                     self.assertGreater(snapshot(scoped)["bytes"],0)
                     self.assertEqual(c.get("/calidad").status_code,200)
             finally:

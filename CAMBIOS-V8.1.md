@@ -27,3 +27,8 @@
 - Validar fuera de muestra y calibrar con histórico suficiente. No publicar garantías, rendimiento o rentabilidad no verificados.
 - Publicación comercial real, cobros y API de socios: desactivada redistribución real al público hasta tener los derechos de datos, privacidad, términos y medio de pago. El acceso de demostración continúa.
 - Independizar las claves del V3 antes de eliminarlo definitivamente y conservar copias privadas.
+
+## Parche V8.1.1
+- La primera pasada de cuotas en V8.1 llegó a 1.460 capturas (762 fútbol, 84 NBA, 416 NFL, 198 NHL); MLB sin cuotas y tenis sin torneos activos en el catálogo.
+- Corregido un error PostgreSQL de parámetros en la consulta de boxscores. Se fuerza una sola reejecución de las tareas fallidas, sin resetear consumo.
+- La sonda de fútbol usa el endpoint de calendario real (el endpoint de estado administrativo fue rechazado). El rechazo de un endpoint no invalida las 273 filas ya recibidas. Se agregó prueba de integración del recolector en PostgreSQL.

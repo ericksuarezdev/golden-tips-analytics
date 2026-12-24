@@ -87,9 +87,9 @@ def ingest(app,sport):
     with db_session(target) as con:
         rows=[dict(r) for r in con.execute("""SELECT e.* FROM events e WHERE e.sport=? AND e.source=?
           AND e.home_score IS NOT NULL AND e.away_score IS NOT NULL
-          AND (LOWER(e.status) IN ('finished','ft','aet','pen','off','game over','completed') OR LOWER(e.status) LIKE 'final%' OR LOWER(e.status) LIKE 'status_final%')
+          AND (LOWER(e.status) IN ('finished','ft','aet','pen','off','game over','completed') OR LOWER(e.status) LIKE ? OR LOWER(e.status) LIKE ?)
           AND NOT EXISTS (SELECT 1 FROM sync_processed p WHERE p.source=e.source AND p.event_key=e.external_id)
-          ORDER BY e.start_time DESC LIMIT 50""",(sport,source)).fetchall() if parse_time(r["start_time"]) and str(r["external_id"] or "").isdigit()]
+          ORDER BY e.start_time DESC LIMIT 50""",(sport,source,"final%","status_final%")).fetchall() if parse_time(r["start_time"]) and str(r["external_id"] or "").isdigit()]
         if not rows:return f"{sport.upper()}: sin partidos finalizados pendientes."
         name="player_cursor:"+sport
         cursor=con.execute("SELECT data FROM model_cache WHERE name=?",(name,)).fetchone()

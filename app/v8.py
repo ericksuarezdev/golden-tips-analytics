@@ -22,6 +22,11 @@ def init_v8(target):
         con.execute(SCHEMA.format(idtype="BIGINT" if is_postgres(target) else "INTEGER"))
         con.execute("CREATE INDEX IF NOT EXISTS idx_event_links_primary ON event_links(primary_id)")
         con.execute("CREATE INDEX IF NOT EXISTS idx_events_sport_league ON events(sport,league,source,start_time)")
+        # One-time retry of the four newly introduced worker jobs after
+        # correcting portable PostgreSQL LIKE parameters; no quota reset.
+        changed=con.execute("INSERT INTO app_migrations VALUES('v811_player_retry') ON CONFLICT DO NOTHING").rowcount
+        if changed:
+            con.execute("UPDATE job_state SET next_at=0 WHERE status='error' AND name IN (?,?,?,?,?)",("estadisticas-football","estadisticas-nfl","estadisticas-nhl","estadisticas-mlb","conexion-football"))
 
 @v8.errorhandler(ValueError)
 @v8.errorhandler(TypeError)

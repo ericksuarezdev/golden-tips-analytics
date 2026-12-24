@@ -62,7 +62,7 @@ class V81Tests(unittest.TestCase):
         self.assertEqual(len(res.json["rows"]),1)
         self.assertEqual(self.client.get("/api/v8/player-stats?sport=wrong",headers=self.headers).status_code,400)
     def test_provider_probes_and_bounded_pass(self):
-        with patch("app.providers.football_api.APIFootballProvider._request",return_value={"requests":{}}):
+        with patch("app.providers.football_api.APIFootballProvider._request",return_value=[]):
             self.assertIn("respondida",probe_football(self.app))
         with patch("app.providers.odds_api.TheOddsAPIProvider.get_sports",return_value=[]):
             self.assertIn("0 deportes",probe_odds(self.app))

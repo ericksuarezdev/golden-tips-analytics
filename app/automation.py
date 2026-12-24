@@ -239,10 +239,13 @@ def backfill(app):
 
 def probe_football(app):
     from app.providers.football_api import APIFootballProvider
+    # Probe the actual fixtures endpoint used by this account, not the
+    # provider-specific account status endpoint (which may be unavailable).
+    day=datetime.now(timezone(timedelta(hours=-5))).date().isoformat()
     with app.app_context():
-        data=APIFootballProvider()._request("status")
-    if not data: raise ProviderError("Estado no devuelto por API-Football.")
-    return "Consulta de estado respondida."
+        data=APIFootballProvider().get_fixtures(date=day)
+    if not isinstance(data,list):raise ProviderError("Calendario inesperado de API-Football.")
+    return f"Consulta de calendario respondida: {len(data)} registros."
 
 def probe_odds(app):
     with app.app_context():
