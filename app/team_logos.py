@@ -45,8 +45,8 @@ def catalog_rows(payload,sport):
                 logo=espn_identity({"team":t})
                 canonical=t.get("displayName") or t.get("name")
                 if not canonical or not logo: continue
-                names={key(t.get(x)) for x in ("displayName","shortDisplayName","abbreviation","name")} - {""}
-                teams.append((key(canonical),logo,names))
+                names={key(t.get(x)) for x in (("displayName",) if sport=="football" else ("displayName","shortDisplayName","abbreviation","name"))} - {""}
+                teams.append((canonical,logo,names))
     counts=defaultdict(set)
     for canon,logo,aliases in teams:
         for alias in aliases: counts[alias].add((canon,logo))
@@ -62,7 +62,7 @@ def remember(con,sport,name,url,source):
     if not url or not alias: return
     con.execute("""INSERT INTO team_logos(sport,name_key,canonical,logo_url,source,updated_at) VALUES(?,?,?,?,?,?)
         ON CONFLICT(sport,name_key) DO UPDATE SET canonical=excluded.canonical,logo_url=excluded.logo_url,source=excluded.source,updated_at=excluded.updated_at""",
-        (sport,alias,alias,url,source,datetime.now(timezone.utc).isoformat()))
+        (sport,alias,name,url,source,datetime.now(timezone.utc).isoformat()))
 
 def store_catalog(con, rows):
     stamp=datetime.now(timezone.utc).isoformat()

@@ -66,8 +66,9 @@ document.addEventListener("click",async e=>{
  b.disabled=true;try{await api("/v8/reconciliation/unlink",{secondary_id:Number(b.dataset.v8unlink)});notify("Vínculo eliminado.");await renderPage()}catch(err){notify(err.message,true)}finally{b.disabled=false}
 });
 
-Object.assign(titles,{operations:"Estado de conexiones",playerStats:"Estadísticas de jugadores"});
-const observedFilters={q:"",metric:""};
+Object.assign(titles,{operations:"Estado de conexiones",playerStats:"Estadísticas de jugadores",teamCatalog:"Escudos y participantes"});
+const observedFilters={q:"",metric:"",page:1};
+const catalogFilters={q:"",page:1};
 async function v81Operations(){
  const d=await api("/v8/operations");
  const statusName={ok:"Respondió",error:"Error",running:"En ejecución",pending:"Sin verificar",unconfigured:"Sin configurar"};
@@ -76,20 +77,45 @@ async function v81Operations(){
  return heading("Estado de conexiones","Monitor privado de la base REAL. No realiza solicitudes a proveedores.")+
  '<div class="kpi-grid">'+kpi("Base de datos",esc(d.database==="postgresql"?"PostgreSQL":"SQLite"),d.hosting_render&&d.database==="sqlite"?"Almacenamiento temporal en Render":"Motor conectado","⛁")+kpi("Registros deportivos",fmt(total),"No son partidos únicos","◷")+kpi("Estadísticas registradas",fmt(logs),"Observaciones individuales","▥")+kpi("Sincronización",d.auto_sync?"Activada":"Desactivada","Solo mientras el servidor despierto","↻")+'</div>'+
  panel("Proveedores","Estado de la última consulta registrada; no es garantía de cobertura ni de servicio actual.",table(["Proveedor","Configuración","Consulta","Última comprobación"],d.providers.map(p=>[esc(p.name),tag(p.configured?"Lista":"Pendiente",p.configured?"green":"gold"),tag(statusName[p.status]||p.status,p.status==="ok"?"green":p.status==="error"?"red":"gold"),esc(p.checked_at?date(p.checked_at):"Sin registro")])) )+
- panel("Cobertura almacenada","Filas por deporte, que pueden duplicar eventos entre fuentes.",table(["Deporte","Registros","Con marcador","Cuotas capturadas","Stats de jugadores","Últ. actualización","Fuentes"],d.coverage.map(r=>[esc(sportName(r.sport)),fmt(r.events),fmt(r.scored),fmt(r.odds),fmt(r.player_rows),esc(r.last_update?date(r.last_update):"—"),esc(r.sources.map(s=>source(s.source)+" ("+s.records+")").join(" · ")||"—")])) )+
+ panel("Cobertura almacenada","Filas por deporte, que pueden duplicar eventos entre fuentes.",table(["Deporte","Registros","Con marcador","Cuotas capturadas","Stats de jugadores","Nombres de jugadores","Imágenes","Últ. actualización","Fuentes"],d.coverage.map(r=>[esc(sportName(r.sport)),fmt(r.events),fmt(r.scored),fmt(r.odds),fmt(r.player_rows),fmt(r.player_names),fmt(r.logo_assets),esc(r.last_update?date(r.last_update):"—"),esc(r.sources.map(s=>source(s.source)+" ("+s.records+")").join(" · ")||"—")])) )+
  panel("Presupuesto de consultas","Consumo reservado por la aplicación. No equivale al saldo del proveedor.",table(["Periodo UTC","Reservado","Límite local","Restante local"],d.quotas.map(q=>[esc(q.label),fmt(q.used),fmt(q.cap),fmt(Math.max(0,q.cap-q.used))])))+
  panel("Tareas y copia","Última copia interna: "+(d.last_backup?date(d.last_backup):"sin registro")+". Es una copia en la misma base, no un respaldo externo.",d.jobs.length?table(["Tarea","Estado","Última ejecución"],d.jobs.map(j=>[esc(j.name),tag(statusName[j.status]||j.status,j.status==="ok"?"green":j.status==="error"?"red":"gold"),esc(j.last_at?date(j.last_at):"—")])):empty("Sin ejecuciones","Activa el sincronizador y espera la primera comprobación."))+
  '<div class="radar-warning">'+esc(d.warning)+'</div>';
 }
 async function v81Players(){
- const d=await api("/v8/player-stats?"+new URLSearchParams({sport:state.sport,q:observedFilters.q,metric:observedFilters.metric}));
+ const d=await api("/v8/player-stats?"+new URLSearchParams({sport:state.sport,q:observedFilters.q,metric:observedFilters.metric,page:observedFilters.page}));
  const form='<form data-observed-stats><div class="form-grid">'+field("q","Buscar jugador",observedFilters.q,"text",'maxlength="100"')+select("metric","Métrica",[["","Todas"],...Object.entries(d.metrics)],observedFilters.metric)+'</div><button class="btn primary">Filtrar</button></form>';
  return heading("Estadísticas de jugadores","Observaciones almacenadas por jugador, partido, métrica y fuente. No son proyecciones.")+
  panel("Buscar registros",d.mode==="demo"?"Modo demostración: datos de ejemplo.":"Modo real: datos registrados de proveedores o importaciones.",form)+
- panel("Últimos registros",d.limited?"Primeros 150 resultados. Filtra por jugador y deporte.":"Hasta 150 registros.",d.rows.length?table(["Jugador","Deporte","Equipo","Rival","Métrica","Valor","Fecha","Fuente"],d.rows.map(r=>[esc(r.player),esc(sportName(r.sport)),esc(r.team||"—"),esc(r.opponent||"—"),esc(d.metrics[r.metric]||r.metric),fmt(r.value),esc(date(r.played_at)),esc(source(r.source))])):empty("Sin estadísticas disponibles","Espera la importación de partidos finalizados o cambia el filtro."));
+ panel("Últimos registros","Página "+d.page+" · hasta 150 observaciones por página.",d.rows.length?table(["Jugador","Deporte","Equipo","Rival","Métrica","Valor","Fecha","Fuente"],d.rows.map(r=>['<span class="v82-player">'+(r.headshot?'<img class="v82-player-photo" src="'+esc(r.headshot)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':"")+esc(r.player)+'</span>',esc(sportName(r.sport)),teamText(r.team||"—",r.sport,r.team_logo),esc(r.opponent||"—"),esc(d.metrics[r.metric]||r.metric),fmt(r.value),esc(date(r.played_at)),esc(source(r.source))])):empty("Sin estadísticas disponibles","Espera la importación de partidos finalizados o cambia el filtro."))+v82Pager("players",d.page,d.limited);
 }
 Object.assign(window.v4Pages,{operations:v81Operations,playerStats:v81Players});
 document.addEventListener("submit",e=>{
  const form=e.target.closest("form[data-observed-stats]");if(!form)return;
- e.preventDefault();observedFilters.q=formValue(form,"q");observedFilters.metric=formValue(form,"metric");renderPage();
+ e.preventDefault();observedFilters.q=formValue(form,"q");observedFilters.metric=formValue(form,"metric");observedFilters.page=1;renderPage();
+});
+
+function v82Pager(kind,page,more){
+ return '<div class="v82-pager">'+(page>1?'<button class="btn" data-v82-page="'+kind+'" data-next="'+(page-1)+'">Anterior</button>':"")+(more?'<button class="btn" data-v82-page="'+kind+'" data-next="'+(page+1)+'">Siguiente</button>':"")+'</div>';
+}
+async function v82Catalog(){
+ const d=await api("/v8/team-catalog?"+new URLSearchParams({sport:state.sport,q:catalogFilters.q,page:catalogFilters.page}));
+ const filter='<form data-v82-catalog><div class="form-grid">'+field("q","Buscar equipo o participante",catalogFilters.q,"text",'maxlength="100"')+'</div><button class="btn primary">Buscar</button></form>';
+ const leagues=[["col.1","Colombia Primera A"],["eng.1","Premier League"],["esp.1","La Liga"],["ita.1","Serie A"],["ger.1","Bundesliga"],["fra.1","Ligue 1"],["uefa.champions","Champions League"],["bra.1","Brasil Serie A"]];
+ const sync=!publicViewer&&state.mode==="real"?panel("Calendario público de fútbol","Importa una fecha desde ESPN sin gastar cuota de API-Football.",'<form data-v82-sync><div class="form-grid">'+select("league","Liga",leagues,leagues[0][0])+field("date","Fecha",new Date().toISOString().slice(0,10),"date","required")+'</div><button class="btn primary">Sincronizar fecha</button></form>'):"";
+ return heading("Escudos y participantes","Imágenes reales suministradas por los proveedores. Los nombres pueden repetirse entre fuentes.")+
+ panel("Catálogo disponible",d.total+" imágenes de fuente registradas · selecciona deporte para filtrar.",filter)+
+ (d.rows.length?'<div class="v82-logo-grid">'+d.rows.map(r=>'<article class="v82-logo-card"><img src="'+esc(r.logo_url)+'" alt="" loading="lazy" referrerpolicy="no-referrer"><strong>'+esc(r.name)+'</strong><small>'+esc(sportName(r.sport))+' · '+esc(source(r.source))+'</small></article>').join("")+'</div>':empty("Sin imágenes registradas","Todavía no hay imágenes para esta búsqueda."))+v82Pager("catalog",d.page,d.limited)+sync;
+}
+window.v4Pages.teamCatalog=v82Catalog;
+document.addEventListener("click",e=>{
+ const b=e.target.closest("[data-v82-page]");if(!b)return;
+ const filters=b.dataset.v82Page==="players"?observedFilters:catalogFilters;filters.page=Number(b.dataset.next);renderPage();
+});
+document.addEventListener("submit",async e=>{
+ const form=e.target.closest("form[data-v82-catalog],form[data-v82-sync]");if(!form)return;
+ e.preventDefault();
+ if(form.hasAttribute("data-v82-catalog")){catalogFilters.q=formValue(form,"q");catalogFilters.page=1;renderPage();return}
+ const b=form.querySelector("button");b.disabled=true;
+ try{const d=await api("/providers/football/events/sync?"+new URLSearchParams({provider:"espn",league:formValue(form,"league"),date:formValue(form,"date")}),{});notify("Consulta completada: "+d.received+" registros.");await renderPage()}catch(err){notify(err.message,true)}finally{b.disabled=false}
 });

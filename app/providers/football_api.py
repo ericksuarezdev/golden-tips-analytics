@@ -42,9 +42,14 @@ class APIFootballProvider(BaseProvider):
             )
 
         if data.get("errors"):
-            raise ProviderError(
-                "API-Football rechazó la consulta. Revisa los filtros, el límite de solicitudes y la cobertura del plan."
-            )
+            # Classify known error keys; never expose response bodies or credentials.
+            keys={str(k).lower() for k in data["errors"]} if isinstance(data["errors"],dict) else set()
+            reason=("límite de solicitudes del proveedor" if keys & {"requests","rate_limit","ratelimit"} else
+                    "restricción de plan o suscripción" if keys & {"plan","subscription","access"} else
+                    "clave o autenticación" if keys & {"token","key","auth","authentication"} else
+                    "filtros o parámetros" if keys & {"parameters","date","season","league","fixture"} else
+                    "causa no identificada")
+            raise ProviderError("API-Football rechazó la consulta: "+reason+".")
 
         result = data.get("response", [])
 

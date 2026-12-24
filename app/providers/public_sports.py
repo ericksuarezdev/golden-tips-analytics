@@ -1,6 +1,6 @@
-from datetime import date as date_cls
+from datetime import date as date_cls, timedelta
 from app.providers.base import BaseProvider, ProviderError
-from app.professional import normalize_time, safe_score
+from app.professional import normalize_time, safe_score, state_of
 from app.team_logos import espn_identity, nhl_identity, catalog_rows
 
 
@@ -9,6 +9,14 @@ class PublicSportsProvider(BaseProvider):
     ESPN = "https://site.api.espn.com/apis/site/v2/sports"
     NHL = "https://api-web.nhle.com/v1"
     MLB = "https://statsapi.mlb.com/api/v1"
+
+    # Explicit public league codes; never interpolate arbitrary URL fragments.
+    SOCCER_LEAGUES = {
+        "col.1":"Colombia Primera A", "eng.1":"Premier League",
+        "esp.1":"La Liga", "ita.1":"Serie A", "ger.1":"Bundesliga",
+        "fra.1":"Ligue 1", "uefa.champions":"UEFA Champions League",
+        "bra.1":"Brasil Serie A",
+    }
 
     ESPN_LEAGUES = {
         "nba": ("basketball", "nba"),
@@ -33,6 +41,29 @@ class PublicSportsProvider(BaseProvider):
             raise ProviderError("Fecha inválida. Usa YYYY-MM-DD.") from exc
         return value
 
+    @classmethod
+    def soccer_code(cls, league):
+        if league in cls.SOCCER_LEAGUES: return league
+        return next((k for k,v in cls.SOCCER_LEAGUES.items() if v==league),None)
+
+    def soccer_events(self, league, start, end=None):
+        if league not in self.SOCCER_LEAGUES: raise ProviderError("Liga pública de fútbol no soportada.")
+        start=self._date(start);end=self._date(end or start)
+        if not 0 <= (date_cls.fromisoformat(end)-date_cls.fromisoformat(start)).days <= 6:
+            raise ProviderError("El intervalo público debe ser de hasta siete días.")
+        dates=start.replace("-","") if start==end else start.replace("-","")+"-"+end.replace("-","")
+        data=self._get_dict(f"{self.ESPN}/soccer/{league}/scoreboard",{"dates":dates,"limit":150})
+        rows=[]
+        for e in data.get("events") or []:
+            for c in (e.get("competitions") or [])[:1]:
+                row=self._espn_competition(c,"football",league,e.get("name"))
+                if row and row["external_id"]: rows.append(row)
+        return rows
+
+    def soccer_catalog(self, league):
+        if league not in self.SOCCER_LEAGUES: raise ProviderError("Liga pública de fútbol no soportada.")
+        return self._get_dict(f"{self.ESPN}/soccer/{league}/teams",{"limit":100})
+
     def _espn_events(self, sport, date_value, tour=None):
         league_key = f"tennis_{(tour or 'atp').lower()}" if sport == "tennis" else sport
         if league_key not in self.ESPN_LEAGUES:
@@ -45,8 +76,12 @@ class PublicSportsProvider(BaseProvider):
             if sport == "tennis":
                 # Tennis scoreboard groups matches inside tournament events.
                 for grouping in event.get("groupings") or []:
+                    draw=str((grouping.get("grouping") or {}).get("displayName") or "")
+                    # Doubles have different identity and match structure; do not
+                    # attribute a pair's performance to a single athlete.
+                    if "singles" not in draw.casefold(): continue
                     for competition in grouping.get("competitions") or []:
-                        normalized.append(self._espn_competition(competition, sport, league, grouping.get("grouping", {}).get("displayName")))
+                        normalized.append(self._espn_competition(competition, sport, league, event.get("name")))
             else:
                 competitions = event.get("competitions") or []
                 if competitions:
@@ -63,25 +98,48 @@ class PublicSportsProvider(BaseProvider):
     @staticmethod
     def _espn_competition(comp, sport, league, event_name=None):
         competitors = comp.get("competitors") or []
-        home = next((x for x in competitors if x.get("homeAway") == "home"), None)
-        away = next((x for x in competitors if x.get("homeAway") == "away"), None)
-        if not home and len(competitors) > 0: home = competitors[0]
-        if not away and len(competitors) > 1: away = competitors[1]
+        if len(competitors)!=2 or not all(isinstance(x,dict) for x in competitors): return None
+        home = next((x for x in competitors if x.get("homeAway") == "home"), competitors[0])
+        away = next((x for x in competitors if x.get("homeAway") == "away" and x is not home), None)
+        if away is None: away=next((x for x in competitors if x is not home),None)
         if not home or not away: return None
-        status = (comp.get("status") or {}).get("type") or {}
-        return {
-            "external_id": str(comp.get("id") or comp.get("uid") or ""),
-            "source": f"espn_{sport}_{league}" if sport == "tennis" else f"espn_{sport}", "sport": sport,
-            "league": league.upper() if sport != "tennis" else f"ATP/WTA {league.upper()}",
-            "home_team": (home.get("team") or {}).get("displayName") or home.get("athlete", {}).get("displayName") or home.get("displayName") or "TBD",
-            "away_team": (away.get("team") or {}).get("displayName") or away.get("athlete", {}).get("displayName") or away.get("displayName") or "TBD",
-            "home_logo": espn_identity(home), "away_logo": espn_identity(away),
-            "start_time": normalize_time(comp.get("date")),
-            "status": "status_final" if status.get("completed") else "status_in_progress" if status.get("state")=="in" else status.get("name") or status.get("description") or "scheduled",
-            "provider_event_name": event_name,
-            "home_score": PublicSportsProvider._score(home.get("score")),
-            "away_score": PublicSportsProvider._score(away.get("score")),
+        def name(c):
+            return (c.get("team") or {}).get("displayName") or (c.get("athlete") or {}).get("displayName") or c.get("displayName")
+        hname,aname=name(home),name(away)
+        if not hname or not aname or hname==aname: return None
+        status=(comp.get("status") or {}).get("type") or {}
+        rawstatus=status.get("name") or status.get("description") or "scheduled"
+        # Do not turn an abandoned/retired match into a completed normal match.
+        special=any(x in (str(rawstatus)+" "+str(status.get("description",""))).lower() for x in ("retir","withdraw","walkover","cancel","abandon","postpon","suspend"))
+        st="cancelled" if special else "status_final" if status.get("completed") else "status_in_progress" if status.get("state")=="in" else rawstatus
+        result={
+            "external_id":str(comp.get("id") or comp.get("uid") or ""),
+            "source": f"espn_{sport}_{league}" if sport=="tennis" else f"espn_{sport}", "sport":sport,
+            "league":PublicSportsProvider.SOCCER_LEAGUES[league] if sport=="football" else league.upper() if sport!="tennis" else f"{league.upper()} · {event_name or 'Circuito'}",
+            "home_team":hname,"away_team":aname,"home_logo":espn_identity(home),"away_logo":espn_identity(away),
+            "start_time":normalize_time(comp.get("date")),"status":st,"provider_event_name":event_name,
+            "home_score":PublicSportsProvider._score(home.get("score")), "away_score":PublicSportsProvider._score(away.get("score"))
         }
+        if sport=="tennis":
+            # Scores expressed in sets, not points or games. Only publish
+            # when both complete singles set lines were actually delivered.
+            result["home_score"]=result["away_score"]=None
+            if not special and state_of(st)=="finished":
+                def sets(c):
+                    raw=c.get("linescores") or c.get("lineScores") or []
+                    return [safe_score(x.get("value")) if isinstance(x,dict) else None for x in raw]
+                h,a=sets(home),sets(away)
+                if h and len(h)==len(a) and 2<=len(h)<=5 and all(x is not None and y is not None and x!=y and 0<=x<=7 and 0<=y<=7 and ((max(x,y)==6 and min(x,y)<=4) or (max(x,y)==7 and min(x,y) in (5,6))) for x,y in zip(h,a)):
+                    hw=sum(x>y for x,y in zip(h,a));aw=len(h)-hw
+                    if max(hw,aw) in (2,3) and hw!=aw:
+                        result.update(home_score=hw,away_score=aw,tennis_games=(sum(h),sum(a)))
+        return result
+
+    def mlb_range(self,start,end):
+        start=self._date(start);end=self._date(end)
+        if not 0 <= (date_cls.fromisoformat(end)-date_cls.fromisoformat(start)).days <= 6:
+            raise ProviderError("El intervalo MLB debe ser de hasta siete días.")
+        return self._mlb_events({"startDate":start,"endDate":end})
 
     def events(self, sport, date_value=None, tour=None):
         date_value = self._date(date_value)
@@ -112,22 +170,25 @@ class PublicSportsProvider(BaseProvider):
                 })
             return output
         if sport == "mlb":
-            data = self._get_dict(f"{self.MLB}/schedule", {"sportId": 1, "date": date_value, "hydrate": "team"})
-            output = []
-            for day in data.get("dates") or []:
-                for game in day.get("games") or []:
-                    teams = game.get("teams") or {}; home = teams.get("home", {}).get("team", {}); away = teams.get("away", {}).get("team", {})
-                    game_id = game.get("gamePk")
-                    if not game_id: continue
-                    output.append({
-                        "external_id": str(game_id), "source": "mlb_stats_api", "sport": "mlb",
-                        "league": "MLB", "home_team": home.get("name", "TBD"), "away_team": away.get("name", "TBD"),
-                        "home_logo": espn_identity({"team":home}), "away_logo": espn_identity({"team":away}),
-                        "start_time": normalize_time(game.get("gameDate")), "status": (game.get("status") or {}).get("detailedState", "scheduled"),
-                        "home_score": teams.get("home",{}).get("score"), "away_score": teams.get("away",{}).get("score")
-                    })
-            return output
+            return self._mlb_events({"date":date_value})
         raise ProviderError("Deporte no soportado por las fuentes públicas.")
+
+    def _mlb_events(self,params):
+        data = self._get_dict(f"{self.MLB}/schedule", {"sportId":1,"hydrate":"team",**params})
+        output = []
+        for day in data.get("dates") or []:
+            for game in day.get("games") or []:
+                teams = game.get("teams") or {}; home = teams.get("home", {}).get("team", {}); away = teams.get("away", {}).get("team", {})
+                game_id = game.get("gamePk")
+                if not game_id: continue
+                output.append({
+                    "external_id": str(game_id), "source": "mlb_stats_api", "sport": "mlb",
+                    "league": "MLB", "home_team": home.get("name", "TBD"), "away_team": away.get("name", "TBD"),
+                    "home_logo": espn_identity({"team":home}), "away_logo": espn_identity({"team":away}),
+                    "start_time": normalize_time(game.get("gameDate")), "status": (game.get("status") or {}).get("detailedState", "scheduled"),
+                    "home_score": teams.get("home",{}).get("score"), "away_score": teams.get("away",{}).get("score")
+                })
+        return output
 
     def team_catalog(self,sport):
         sports={"nba":("basketball","nba"),"nfl":("football","nfl"),"nhl":("hockey","nhl"),"mlb":("baseball","mlb")}
@@ -136,11 +197,15 @@ class PublicSportsProvider(BaseProvider):
         data=self._get_dict(f"{self.ESPN}/{path}/{league}/teams", {"limit":100})
         return catalog_rows(data,sport)
 
-    def event_statistics(self, sport, event_id, tour=None):
+    def event_statistics(self, sport, event_id, tour=None, league=None):
         if not event_id:
             raise ProviderError("Debes indicar el ID del evento.")
+        if sport=="football":
+            code=self.soccer_code(league)
+            if not code:raise ProviderError("Liga de fútbol público no soportada.")
+            return self._get_dict(f"{self.ESPN}/soccer/{code}/summary",{"event":event_id})
         if sport == "nhl":
-            return self._get_dict(f"{self.NHL}/gamecenter/{event_id}/landing")
+            return self._get_dict(f"{self.NHL}/gamecenter/{event_id}/boxscore")
         if sport == "mlb":
             return self._get_dict(f"{self.MLB}/game/{event_id}/boxscore")
         if sport in ("nba", "nfl", "tennis"):

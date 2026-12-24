@@ -236,20 +236,55 @@ def operations_status():
     from app.operations import operations
     return jsonify(operations(current_app.config["DATABASE_TARGET"]))
 
+def page_number():
+    try: page=int(request.args.get("page","1"))
+    except ValueError: raise ValueError("Página inválida.")
+    if not 1<=page<=100: raise ValueError("Página inválida.")
+    return page
+
 @v8.get("/player-stats")
 def player_stats():
     """Recent observed player rows; no inferred or combined values."""
     from app.v4 import METRICS
-    sport=sport_arg()
+    from app.team_logos import image_url, key
+    sport=sport_arg();page=page_number()
     search=request.args.get("q","").strip()[:100]
     metric=request.args.get("metric","")
+    event_id=request.args.get("event_id","")
     where=[]; args=[]
-    if sport!="all": where.append("sport=?");args.append(sport)
+    if sport!="all": where.append("p.sport=?");args.append(sport)
     if metric:
         if metric not in METRICS:raise ValueError("Métrica inválida.")
-        where.append("metric=?");args.append(metric)
+        where.append("p.metric=?");args.append(metric)
     if search:
-        where.append("LOWER(player) LIKE ?");args.append("%"+search.lower()+"%")
+        where.append("LOWER(p.player) LIKE ?");args.append("%"+search.lower()+"%")
+    if event_id:
+        if not event_id.isdigit() or not 1<=int(event_id)<=2**53-1:raise ValueError("ID inválido.")
+        where.append("EXISTS(SELECT 1 FROM events e WHERE e.id=? AND e.sport=p.sport AND e.source=p.source AND e.external_id=p.game_id)")
+        args.append(int(event_id))
     with db() as con:
-        rows=[dict(r) for r in con.execute("SELECT sport,player,metric,game_id,played_at,opponent,team,value,source FROM player_logs"+(" WHERE "+" AND ".join(where) if where else "")+" ORDER BY played_at DESC,player,metric,source LIMIT 151",args).fetchall()]
-    return jsonify(rows=rows[:150],limited=len(rows)>150,metrics=METRICS,mode=data_mode())
+        query="""SELECT p.sport,p.player,p.metric,p.game_id,p.played_at,p.opponent,p.team,p.value,p.source,pr.headshot
+                FROM player_logs p LEFT JOIN player_profiles pr ON pr.sport=p.sport AND pr.player=p.player AND pr.source=p.source"""
+        rows=[dict(r) for r in con.execute(query+(" WHERE "+" AND ".join(where) if where else "")+" ORDER BY p.played_at DESC,p.player,p.metric,p.source,p.game_id LIMIT ? OFFSET ?",(*args,151,(page-1)*150)).fetchall()]
+        logos={(r["sport"],r["name_key"]):image_url(r["logo_url"]) for r in con.execute("SELECT sport,name_key,logo_url FROM team_logos").fetchall()}
+    for r in rows:
+        r["headshot"]=image_url(r["headshot"])
+        r["team_logo"]=logos.get((r["sport"],key(r["team"])))
+    return jsonify(rows=rows[:150],limited=len(rows)>150,metrics=METRICS,mode=data_mode(),page=page)
+
+@v8.get("/team-catalog")
+def team_catalog():
+    """One row per stored source image, not a claim of unique teams."""
+    from app.team_logos import image_url
+    sport=sport_arg(); page=page_number(); search=request.args.get("q","").strip()[:100]
+    where=[];args=[]
+    if sport!="all":where.append("sport=?");args.append(sport)
+    if search:
+        where.append("(LOWER(canonical) LIKE ? OR LOWER(name_key) LIKE ?)")
+        args.extend(["%"+search.lower()+"%"]*2)
+    grouped="SELECT sport,logo_url,source,MAX(canonical) AS name FROM team_logos"+(" WHERE "+" AND ".join(where) if where else "")+" GROUP BY sport,logo_url,source"
+    with db() as con:
+        count=con.execute("SELECT COUNT(*) AS n FROM ("+grouped+") AS catalog",args).fetchone()["n"]
+        rows=[dict(r) for r in con.execute(grouped+" ORDER BY sport,name,source,logo_url LIMIT ? OFFSET ?",(*args,120,(page-1)*120)).fetchall()]
+    rows=[r for r in rows if image_url(r["logo_url"])]
+    return jsonify(rows=rows,total=count,page=page,limited=page*120<count,mode=data_mode())

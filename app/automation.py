@@ -1,6 +1,6 @@
 """Bounded background work while the web process is awake. DB leases protect each job."""
 import os, time, threading, json, math
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone, timedelta, date
 from collections import defaultdict
 from app.db import db_session
 from app.analytics import event_to_dict, timestamp
@@ -10,12 +10,12 @@ from app.providers.odds_api import TheOddsAPIProvider
 from app.providers.base import ProviderError
 from app.providers.public_sports import PublicSportsProvider
 from app.player_stats import ingest as ingest_player_stats
-from app.team_logos import store_catalog, remember, image_url
+from app.team_logos import store_catalog, remember, image_url, catalog_rows
 
 SPORTS=["football","nba","tennis","nfl","nhl","mlb"]
 ODDS_SPORTS=["soccer_epl","basketball_nba","americanfootball_nfl","icehockey_nhl","baseball_mlb","soccer_spain_la_liga"]
 MARKETS={"player_points":"points","player_rebounds":"rebounds","player_assists":"assists","player_threes":"threes","player_points_rebounds_assists":"pra","player_rebounds_assists":"ra","player_points_assists":"pa","player_points_rebounds":"pr"}
-PUBLIC=PublicSportsProvider()
+PUBLIC=PublicSportsProvider(timeout=10)
 
 def claim(target,name,interval):
     now=time.time()
@@ -68,6 +68,78 @@ def refresh_team_logos(app):
     if not any(isinstance(n,int) and n>0 for n in counts.values()):
         raise ProviderError("No fue posible consultar los catálogos públicos de equipos.")
     return "Escudos: "+", ".join(f"{k.upper()} {v}" for k,v in counts.items())+". Fútbol se incorpora desde sus fixtures."
+
+def public_soccer_schedule(app):
+    from app.routes import sync_public_sport_events
+    day=datetime.now(timezone(timedelta(hours=-5))).date()
+    start=(day-timedelta(days=4)).isoformat();end=(day+timedelta(days=2)).isoformat()
+    results=[]; failures=[]
+    for code in PublicSportsProvider.SOCCER_LEAGUES:
+        try:
+            r=route_call(app,sync_public_sport_events,f"/api/providers/football/events/sync?provider=espn&league={code}&date={start}&end={end}","football")
+            results.append(f"{code}: {r['received']}")
+        except (ProviderError,ValueError):
+            failures.append(code)
+    if not results:raise ProviderError("No respondió ninguna liga pública de fútbol.")
+    return "ESPN: "+", ".join(results)+(" · Sin respuesta: "+", ".join(failures) if failures else "")
+
+def public_soccer_logos(app):
+    combined={"sports":[]};failed=[]; provider=PublicSportsProvider(timeout=9)
+    for code in PublicSportsProvider.SOCCER_LEAGUES:
+        try:combined["sports"].extend(provider.soccer_catalog(code).get("sports") or [])
+        except ProviderError:failed.append(code)
+    rows=catalog_rows(combined,"football")
+    if not rows:raise ProviderError("No hubo escudos válidos en los catálogos públicos de fútbol.")
+    with db_session(app.config["DATABASE_TARGET"]) as con:store_catalog(con,rows)
+    return f"{len(rows)} nombres completos con escudo de proveedor"+(" · Sin respuesta: "+", ".join(failed) if failed else "")
+
+def history_targets(sport,today):
+    """Small seasonal windows, not fabricated fixtures. Every date is queried."""
+    if sport=="mlb":
+        # During the winter, collect a small window from the last regular season.
+        end=today-timedelta(days=2)
+        if today.month in (11,12,1,2,3):
+            year=today.year-(today.month in (1,2,3))
+            end=date(year,9,26)
+        return [((end-timedelta(days=6)).isoformat(),end.isoformat(),None)]
+    if sport=="nfl":
+        # Most regular-season Sundays, plus a recent date to cover other games.
+        end=today-timedelta(days=1); sunday=end-timedelta(days=(end.weekday()+1)%7)
+        if today.month in (3,4,5,6,7,8): sunday=date(today.year-1,12,15)
+        return [(d.isoformat(),None,None) for d in (sunday,sunday-timedelta(days=7))]
+    if sport=="tennis":
+        end=today-timedelta(days=4)
+        if today.month==12:end=date(today.year,11,2)
+        return [(end.isoformat(),None,t) for t in ("atp","wta")]
+    if sport=="nhl" and today.month in (7,8,9):
+        dates=(date(today.year,3,15),date(today.year,3,16))
+    elif sport=="nba" and today.month in (7,8,9):
+        dates=(date(today.year,3,15),date(today.year,3,16))
+    else:dates=(today-timedelta(days=3),today-timedelta(days=5))
+    return [(d.isoformat(),None,None) for d in dates]
+
+def public_history(app,sport,today=None):
+    from app.routes import sync_public_sport_events
+    today=today or datetime.now(timezone(timedelta(hours=-5))).date()
+    reports=[]; failures=[]
+    for start,end,tour in history_targets(sport,today):
+        q=f"date={start}"+(f"&end={end}" if end else "")+(f"&tour={tour}" if tour else "")
+        try:
+            res=route_call(app,sync_public_sport_events,f"/api/providers/{sport}/events/sync?{q}",sport)
+            reports.append(f"{start}{('/'+end) if end else ''}{(' '+tour) if tour else ''}: {res['received']}")
+        except (ProviderError,ValueError):
+            failures.append(start+(" "+tour if tour else ""))
+    if not reports:raise ProviderError(f"{sport.upper()}: no respondió el histórico público.")
+    return " · ".join(reports)+(" · Sin respuesta: "+", ".join(failures) if failures else "")
+
+def player_batch(app,sport,source=None,limit=2):
+    """Bounded ingestion; one failed match must not prevent other sports."""
+    results=[]
+    for _ in range(max(1,min(3,limit))):
+        detail=ingest_player_stats(app,sport,source_override=source)
+        results.append(detail)
+        if "sin partidos" in detail:break
+    return " · ".join(results)
 
 def schedule_events(app, sport):
     from app.routes import sync_public_sport_events
@@ -164,13 +236,17 @@ def ingest_nba(app):
                         if not name or not vals: continue
                         headshot=a.get("athlete",{}).get("headshot",{})
                         href=headshot.get("href") if isinstance(headshot,dict) else None
-                        if isinstance(href,str) and href.startswith("https://a.espncdn.com/"):
+                        if image_url(href):
                             con.execute("INSERT INTO player_profiles VALUES(?,?,?,?,?,?) ON CONFLICT(sport,player,source) DO UPDATE SET headshot=excluded.headshot,team=excluded.team,updated=excluded.updated",("nba",name,"espn_nba",href,teamname,timestamp()))
 
-                        def val(key):
-                            try: return float(str(vals[key]).split("-")[0])
-                            except (ValueError,KeyError): return None
-                        v={k:val(l) for k,l in [("points","PTS"),("rebounds","REB"),("assists","AST"),("threes","3PT")]}
+                        def val(key,part=0):
+                            try:
+                                text=str(vals[key])
+                                if key=="MIN" and ":" in text:
+                                    m,sec=text.split(":",1);return float(m)+float(sec)/60
+                                return float(text.split("-")[part])
+                            except (ValueError,TypeError,KeyError,IndexError): return None
+                        v={k:val(l,p) for k,l,p in [("points","PTS",0),("rebounds","REB",0),("assists","AST",0),("threes","3PT",0),("three_attempts","3PT",1),("steals","STL",0),("blocks","BLK",0),("turnovers","TO",0),("field_goals_made","FG",0),("field_goals_attempted","FG",1),("free_throws_made","FT",0)]}
                         if all(v[k] is not None for k in ("points","rebounds","assists")):
                             v.update(pra=v["points"]+v["rebounds"]+v["assists"],ra=v["rebounds"]+v["assists"],pa=v["points"]+v["assists"],pr=v["points"]+v["rebounds"])
                         for metric,value in v.items():
@@ -258,13 +334,17 @@ def start_scheduler(app):
         time.sleep(15)
         target=app.config["DATABASE_TARGET"]
         while True:
-            jobs=[("escudos-equipos",86400,lambda:refresh_team_logos(app))]+[(f"calendario-{s}",3600*4,lambda s=s:schedule_events(app,s)) for s in SPORTS if s!="football" or os.getenv("API_FOOTBALL_KEY")]
+            jobs=[("futbol-publico",8*3600,lambda:public_soccer_schedule(app))]
+            jobs += [(f"historico-publico-{s}",24*3600,lambda s=s:public_history(app,s)) for s in ("nba","nfl","nhl","mlb","tennis")]
+            jobs += [("estadisticas-futbol-publico",1800,lambda:player_batch(app,"football","espn_football",3))]
+            jobs += [(f"jugadores-publicos-{s}",1800,lambda s=s:player_batch(app,s,limit=3)) for s in ("nfl","nhl","mlb")]
+            jobs += [("jugadores-nba-ampliado",1800,lambda:ingest_nba(app)),("escudos-futbol-publico",86400,lambda:public_soccer_logos(app))]
+            jobs += [("escudos-equipos",86400,lambda:refresh_team_logos(app))]+[(f"calendario-{s}",3600*4,lambda s=s:schedule_events(app,s)) for s in SPORTS if s!="football" or os.getenv("API_FOOTBALL_KEY")]
             if os.getenv("API_FOOTBALL_KEY"):
                 jobs += [("conexion-football",12*3600,lambda:probe_football(app)),("bajas-alineaciones",4*3600,lambda:football_availability(app)),("estadisticas-football",7200,lambda:ingest_player_stats(app,"football"))]
             if os.getenv("THE_ODDS_API_KEY") or os.getenv("ODDS_API_KEY"):
                 jobs += [("conexion-odds",12*3600,lambda:probe_odds(app)),("cuotas-cobertura-inicial",365*86400,lambda:bootstrap_odds(app)),("cuotas",4*3600,lambda:schedule_odds(app)),("props-nba",4*3600,lambda:schedule_props(app))]
-            jobs += [(f"estadisticas-{s}",3600,lambda s=s:ingest_player_stats(app,s)) for s in ("nfl","nhl","mlb")]
-            jobs += [("historicos",1800,lambda:backfill(app)),("estadisticas-nba",1200,lambda:ingest_nba(app)),("backtesting",3600,lambda:evaluate(app)),("copia-seguridad",86400,lambda:snapshot(target))]
+            jobs += [("historicos",1800,lambda:backfill(app)),("backtesting",3600,lambda:evaluate(app)),("copia-seguridad",86400,lambda:snapshot(target))]
             for name,interval,fn in jobs:
                 try:
                     if claim(target,name,interval):

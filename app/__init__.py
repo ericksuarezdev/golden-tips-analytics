@@ -79,7 +79,7 @@ def create_app(test_config=None):
                 if request.headers.get("X-Data-Mode")!="demo" and not app.config["PUBLIC_REAL_DATA"]:
                     return jsonify(error="Datos reales no habilitados para usuarios públicos."),403
                 import re
-                allowed_get={"/api/sports","/api/events","/api/analytics/overview","/api/v4/props","/api/v4/players","/api/v4/intelligence","/api/v4/availability","/api/v8/standings/options","/api/v8/standings","/api/v8/walkforward","/api/v8/player-stats"}
+                allowed_get={"/api/sports","/api/events","/api/analytics/overview","/api/v4/props","/api/v4/players","/api/v4/intelligence","/api/v4/availability","/api/v8/standings/options","/api/v8/standings","/api/v8/walkforward","/api/v8/player-stats","/api/v8/team-catalog"}
                 allowed_post={"/api/analytics/model/poisson","/api/analytics/model/elo","/api/analytics/model/margin","/api/analytics/market","/api/analytics/margin","/api/analytics/calibration","/api/v4/simulation"}
                 if request.method in {"GET","HEAD"} and (request.path in allowed_get or re.fullmatch(r"/api/analytics/event/\d+",request.path)): return
                 if request.method=="POST" and request.path in allowed_post:

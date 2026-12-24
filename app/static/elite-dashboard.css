@@ -47,3 +47,9 @@ footer{border-color:#29414e;color:#8ca7b5}
 form[data-v8form="link"] input{min-width:170px;margin:4px 0}
 
 .public-viewer [data-page="operations"],.public-viewer [data-action="go-operations"]{display:none!important}
+
+.v82-logo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(156px,1fr));gap:12px;margin:16px 0}
+.v82-logo-card{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:18px 10px;border:1px solid rgba(193,159,72,.25);border-radius:14px;background:rgba(25,35,43,.55);overflow-wrap:anywhere}
+.v82-logo-card img{width:68px;height:68px;object-fit:contain}.v82-logo-card small{opacity:.7;font-size:12px}
+.v82-player{display:flex;align-items:center;gap:8px}.v82-player-photo{object-fit:contain;width:38px;height:38px;border-radius:8px;background:rgba(255,255,255,.05)}
+.v82-pager{display:flex;justify-content:flex-end;gap:8px;margin:12px 0}

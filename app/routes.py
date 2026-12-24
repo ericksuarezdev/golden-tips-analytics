@@ -27,7 +27,7 @@ def health():
         "status": "ok",
         "app": "Golden Tips Analytics",
         "version": "6.0.0" if current_app.config.get("COMMERCIAL_ENABLED") else "4.0.0",
-        "release": "8.1.1"
+        "release": "8.2.0"
     })
 
 
@@ -206,54 +206,51 @@ def sync_odds(sport):
         return provider_error(exc)
 
 
-PUBLIC_SPORTS = PublicSportsProvider()
+PUBLIC_SPORTS = PublicSportsProvider(timeout=10)
 SUPPORTED_SPORTS = {"football", "nba", "tennis", "nfl", "nhl", "mlb"}
 
 
+def requested_events(sport):
+    """Keep API-Football and public ESPN data clearly separated."""
+    if sport=="football":
+        if request.args.get("provider")=="espn":
+            date=request.args.get("date")
+            if not date: raise ValueError("Selecciona fecha para fútbol público.")
+            return PUBLIC_SPORTS.soccer_events(request.args.get("league","col.1"),date,request.args.get("end"))
+        params={k:v for k,v in request.args.items() if k in {"date","league","season","team","last","next","from","to","status"}}
+        if not params:raise ValueError("Indica filtros de API-Football o provider=espn y fecha.")
+        return provider_service.football_fixtures(**params)
+    if sport=="mlb" and request.args.get("end"):
+        if not request.args.get("date"):raise ValueError("Indica fecha inicial del intervalo MLB.")
+        return PUBLIC_SPORTS.mlb_range(request.args["date"],request.args["end"])
+    return PUBLIC_SPORTS.events(sport,request.args.get("date"),request.args.get("tour"))
+
 @api.get("/providers/<sport>/events")
 def public_sport_events(sport):
-    sport = sport.lower()
-    if sport not in SUPPORTED_SPORTS:
-        return jsonify({"error": "Deporte no soportado."}), 404
-    if sport == "football":
-        params = {k: v for k, v in request.args.items() if k in {"date", "league", "season", "team", "last", "next", "from", "to", "status"}}
-        if not params:
-            return jsonify({"error": "Para fútbol indica filtros de API-Football, por ejemplo ?date=YYYY-MM-DD."}), 400
-        try:
-            events = provider_service.football_fixtures(**params)
-        except ProviderError as exc:
-            return provider_error(exc)
-    else:
-        try:
-            events = PUBLIC_SPORTS.events(sport, request.args.get("date"), request.args.get("tour"))
-        except ProviderError as exc:
-            return provider_error(exc)
-    return jsonify({"sport": sport, "count": len(events), "events": events, "data_type": "schedule_and_results"})
-
+    sport=sport.lower()
+    if sport not in SUPPORTED_SPORTS:return jsonify(error="Deporte no soportado."),404
+    try:events=requested_events(sport)
+    except ProviderError as exc:return provider_error(exc)
+    except ValueError as exc:return jsonify(error=str(exc)),400
+    return jsonify(sport=sport,count=len(events),events=events,data_type="schedule_and_results")
 
 @api.post("/providers/<sport>/events/sync")
 def sync_public_sport_events(sport):
-    sport = sport.lower()
-    if sport not in SUPPORTED_SPORTS:
-        return jsonify({"error": "Deporte no soportado."}), 404
-    if sport == "football":
-        params = {k: v for k, v in request.args.items() if k in {"date", "league", "season", "team", "last", "next", "from", "to", "status"}}
-        if not params:
-            return jsonify({"error": "Para fútbol indica al menos ?date=YYYY-MM-DD."}), 400
-        try:
-            events = provider_service.football_fixtures(**params)
-        except ProviderError as exc:
-            return provider_error(exc)
-    else:
-        try:
-            events = PUBLIC_SPORTS.events(sport, request.args.get("date"), request.args.get("tour"))
-        except ProviderError as exc:
-            return provider_error(exc)
+    sport=sport.lower()
+    if sport not in SUPPORTED_SPORTS:return jsonify(error="Deporte no soportado."),404
+    try:events=requested_events(sport)
+    except ProviderError as exc:return provider_error(exc)
+    except ValueError as exc:return jsonify(error=str(exc)),400
+    return jsonify(persist_event_records(sport,events))
+
+def persist_event_records(sport,events):
+    """Persist verified-source rows; called inside a real/demo request context."""
+    from app.v4data import put_log
     inserted = 0
     updated = 0
     with db() as con:
         for event in events:
-            if not event.get("external_id"):
+            if not event.get("external_id") or event.get("sport")!=sport or not event.get("home_team") or not event.get("away_team") or not normalize_time(event.get("start_time")):
                 continue
             now=datetime.now(timezone.utc).isoformat()
             status=event.get("status") or "scheduled"
@@ -285,7 +282,14 @@ def sync_public_sport_events(sport):
                 updated += 1
             for side in ("home","away"):
                 remember(con,event["sport"],event[side+"_team"],event.get(side+"_logo"),event["source"])
-    return jsonify({"status": "ok", "sport": sport, "received": len(events), "inserted": inserted, "already_existing_updated": updated})
+            if sport=="tennis" and state_of(event.get("status"))=="finished" and event.get("tennis_games") and safe_score(event.get("home_score")) is not None and safe_score(event.get("away_score")) is not None:
+                for i,(side,rival) in enumerate((("home","away"),("away","home"))):
+                    for metric,value in (("sets_won",event[side+"_score"]),("games_won",event["tennis_games"][i])):
+                        put_log(con,"tennis",event[side+"_team"],metric,event["external_id"],normalize_time(event["start_time"]),event[rival+"_team"],event[side+"_team"],None,value,event["source"])
+                    logo=image_url(event.get(side+"_logo"))
+                    if logo:
+                        con.execute("INSERT INTO player_profiles VALUES(?,?,?,?,?,?) ON CONFLICT(sport,player,source) DO UPDATE SET headshot=excluded.headshot,team=excluded.team,updated=excluded.updated",("tennis",event[side+"_team"],event["source"],logo,event[side+"_team"],now))
+    return {"status":"ok","sport":sport,"received":len(events),"inserted":inserted,"already_existing_updated":updated}
 
 
 @api.get("/providers/<sport>/events/<event_id>/statistics")
@@ -296,7 +300,9 @@ def public_sport_statistics(sport, event_id):
         return jsonify({"error": "Deporte no soportado."}), 404
     if sport == "football":
         try:
-            stats = provider_service.registry.get("api_football").get_fixture_statistics(event_id)
+            if request.args.get("provider")=="espn":
+                stats=PUBLIC_SPORTS.event_statistics("football",event_id,league=request.args.get("league"))
+            else: stats = provider_service.registry.get("api_football").get_fixture_statistics(event_id)
         except ProviderError as exc:
             return provider_error(exc)
     else:
@@ -310,7 +316,7 @@ def public_sport_statistics(sport, event_id):
 @api.get("/sports")
 def sports():
     return jsonify({"sports": [
-        {"id": "football", "name": "Fútbol", "statistics_source": "API-Football (API key; plan coverage applies)", "odds_source": "The Odds API (optional key)", "status": "key_required"},
+        {"id": "football", "name": "Fútbol", "statistics_source": "API-Football (clave) / ESPN público (no oficial; ligas seleccionadas)", "odds_source": "The Odds API (optional key)", "status": "public_data_available"},
         {"id": "nba", "name": "NBA", "statistics_source": "ESPN public scoreboard/summary (unofficial)", "odds_source": "The Odds API (optional key)", "status": "public_data_available"},
         {"id": "tennis", "name": "Tenis", "statistics_source": "ESPN ATP/WTA scoreboard/summary (unofficial)", "odds_source": "The Odds API (optional key)", "status": "public_data_available"},
         {"id": "nfl", "name": "NFL", "statistics_source": "ESPN public scoreboard/summary (unofficial)", "odds_source": "The Odds API (optional key)", "status": "public_data_available"},

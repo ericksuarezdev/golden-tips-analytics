@@ -8,11 +8,11 @@ from app.team_logos import enrich
 COLOMBIA=timezone(timedelta(hours=-5))
 SPORTS={"all":"Todos","football":"Fútbol","nba":"NBA","tennis":"Tenis","nfl":"NFL","nhl":"NHL","mlb":"MLB"}
 FINAL={"finished","ft","aet","pen","status_final","status_full_time","final","off","game over","completed","status_final_ot","status_final_shootout","final: tied","final/ot","final/so"}
-CANCEL={"cancelled","canceled","canc","pst","postponed","susp","suspended","abandoned","abd","status_postponed","status_canceled","status_cancelled","status_suspended","status_abandoned","awarded","awd","wo","walkover"}
+CANCEL={"cancelled","canceled","canc","pst","postponed","susp","suspended","abandoned","abd","status_postponed","status_canceled","status_cancelled","status_suspended","status_abandoned","awarded","awd","wo","walkover","retired","status_retired","withdrawn"}
 LIVE={"live","crit","1h","2h","ht","et","bt","p","int","in_progress","status_in_progress","status_halftime","in progress","halftime","intermission","status_end_period","status_end_quarter","delayed","status_delayed"}
 SCHEDULED={"scheduled","ns","tbd","pre","fut","status_scheduled","status_pre","preview","warmup","pre-game","status_pre_game"}
 STATUS_LABELS={"all":"Todos","scheduled":"Programados","live":"En juego (último estado)","finished":"Finalizados","cancelled":"Aplazados / anulados","unknown":"Sin estado fiable"}
-SOURCE_LABELS={"demo":"Demostración","api_football":"API-Football","the_odds_api":"The Odds API","espn_nba":"ESPN NBA","espn_nfl":"ESPN NFL","espn_tennis_atp":"ESPN ATP","espn_tennis_wta":"ESPN WTA","nhl_public_api":"NHL Web API","mlb_stats_api":"MLB Stats API","manual":"Manual","csv":"CSV importado"}
+SOURCE_LABELS={"demo":"Demostración","api_football":"API-Football","espn_football":"ESPN fútbol público","the_odds_api":"The Odds API","espn_nba":"ESPN NBA","espn_nfl":"ESPN NFL","espn_tennis_atp":"ESPN ATP","espn_tennis_wta":"ESPN WTA","nhl_public_api":"NHL Web API","mlb_stats_api":"MLB Stats API","manual":"Manual","csv":"CSV importado"}
 
 def parse_time(value):
     if not value: return None
