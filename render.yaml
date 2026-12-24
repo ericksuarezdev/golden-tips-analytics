@@ -1,24 +1,39 @@
-# Blueprint para una instalación NUEVA. Para actualizar V3, conservar su render.yaml.
-# No crea una base ni contrata recursos; suministra DATABASE_URL existente.
+# Adopt only the current web service; the existing database and legacy
+# credential source remain under their own Blueprint.
 services:
   - type: web
-    name: golden-tips-analytics-v4
+    name: golden-tips-analytics-v8
     runtime: python
+    repo: https://github.com/ericksuarezdev/golden-tips-analytics
+    branch: main
     plan: free
-    region: virginia
+    region: oregon
     buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn --workers 1 --threads 4 --timeout 90 run:app
+    startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 90 run:app
     healthCheckPath: /api/health
+    autoDeployTrigger: checksPass
     envVars:
       - key: DATABASE_URL
-        sync: false
-      - key: SECRET_KEY
-        generateValue: true
-      - key: APP_PASSWORD
-        sync: false
+        fromDatabase:
+          name: golden-tips-db
+          property: connectionString
       - key: API_FOOTBALL_KEY
-        sync: false
+        fromService:
+          name: golden-tips-analytics-v3
+          type: web
+          envVarKey: API_FOOTBALL_KEY
       - key: THE_ODDS_API_KEY
-        sync: false
+        fromService:
+          name: golden-tips-analytics-v3
+          type: web
+          envVarKey: THE_ODDS_API_KEY
       - key: AUTO_SYNC
         value: "1"
+      - key: GUNICORN_CMD_ARGS
+        value: "--access-logfile -"
+      - key: COMMERCIAL_ENABLED
+        value: "1"
+      - key: PUBLIC_REAL_DATA
+        value: "0"
+      - key: COMMERCIAL_API_REAL
+        value: "0"
