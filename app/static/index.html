@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0d1114"><title>Golden Tips Analytics · Intelligence Suite</title>
+<link rel="stylesheet" href="/static/dashboard.css?v=v8">
+<script src="/static/dashboard.js?v=v8" defer></script>
+<script src="/static/v4.js?v=v8" defer></script>
+<script src="/static/v8.js?v=8" defer></script>
+<link rel="stylesheet" href="/static/v4.css?v=v8"><link rel="stylesheet" href="/static/dashboard-pro.css?v=8">
+<link rel="stylesheet" href="/static/elite-dashboard.css?v=8">
+</head>
+<body>
+<div class="shell">
+<aside class="sidebar" id="sidebar">
+ <div class="brand v4-brand"><img src="/static/assets/golden-logo.png" alt="Trébol dorado coronado"><div><b>GOLDEN TIPS</b><small>ANALYTICS</small></div></div>
+ <div class="workstation"><span class="status-dot"></span><div><b>Intelligence Suite</b><small>Estación de análisis</small></div><span class="version">V8</span></div>
+ <div class="nav-label">GENERAL</div>
+ <nav id="nav">
+ <button data-page="overview" class="nav-item active"><span>▦</span> Inicio · Dashboard</button>
+ <button data-page="events" class="nav-item"><span>◷</span> Calendario y resultados</button>
+ <button data-page="match" class="nav-item"><span>◎</span> Centro de partido</button>
+ <button data-page="teams" class="nav-item"><span>▤</span> Equipos y ligas</button>
+ <button data-page="standings" class="nav-item"><span>≡</span> Clasificaciones locales</button>
+ <div class="nav-label">INTELIGENCIA DEPORTIVA</div>
+ <button data-page="props" class="nav-item"><span>▥</span> Player props</button>
+ <button data-page="radar" class="nav-item"><span>✦</span> Radar del día</button>
+ <button data-page="ratings" class="nav-item"><span>↗</span> Ratings y ML</button>
+ <button data-page="availability" class="nav-item"><span>＋</span> Bajas y alineaciones</button>
+ <button data-page="markets" class="nav-item"><span>≋</span> Mercados y cuotas</button>
+ <button data-page="models" class="nav-item"><span>∑</span> Laboratorio de modelos</button>
+ <button data-page="validation" class="nav-item"><span>▥</span> Validación y registro</button>
+ <button data-page="walkforward" class="nav-item"><span>↝</span> Validación temporal</button>
+ <div class="nav-label">SISTEMA</div>
+ <button data-page="automation" class="nav-item"><span>◴</span> Automatización y alertas</button>
+ <button data-page="admin" class="nav-item"><span>⚙</span> Seguridad y copias</button>
+ <button data-page="data" class="nav-item"><span>⛁</span> Datos y conexiones</button>
+ <button data-page="qualityReview" class="nav-item"><span>✓</span> Calidad y conciliación</button>
+ </nav>
+ <div class="side-bottom"><div class="side-status"><span class="status-dot" id="apiDot"></span><div><b id="apiStatus">Comprobando API</b><small id="dbStatus">Base de datos</small></div></div><p>Herramienta de análisis experimental. Las estimaciones no garantizan resultados.</p></div>
+</aside>
+<main>
+ <header class="topbar"><div class="top-left"><button id="mobileMenu" class="icon-btn" aria-label="Abrir navegación">☰</button><input id="globalSearch" class="global-search" type="search" placeholder="Buscar equipos, ligas o jugadores…" aria-label="Buscar"><span class="breadcrumb">Golden Tips / <b id="crumb">Panorama</b></span></div><div class="top-right"><span id="clock" class="clock"></span><div class="segmented" aria-label="Modo de datos"><button data-mode="demo">Demo</button><button data-mode="real">Datos reales</button></div><button class="icon-btn" data-action="refresh" title="Actualizar datos" aria-label="Actualizar datos">↻</button></div></header>
+ <div class="workspace">
+ <div id="modeBanner" class="mode-banner"><span>◈</span><div><b>Entorno de demostración</b> · Equipos, cuotas y resultados ficticios. No son información deportiva real.</div><button data-mode="real">Usar datos reales ↗</button></div>
+ <section class="sport-switch" id="sportSwitch" aria-label="Filtrar por deporte"></section>
+ <div id="content" aria-live="polite"><div class="loading">Iniciando Golden Tips Analytics…</div></div>
+ <footer><span>GOLDEN TIPS ANALYTICS</span><span>Donde la suerte encuentra la estrategia · Modelos transparentes · Datos con fuente identificada · V8.0</span></footer>
+ </div>
+</main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
