@@ -63,7 +63,7 @@ class V82Tests(unittest.TestCase):
     def test_real_catalog_players_and_sync(self):
         with tempfile.TemporaryDirectory() as tmp,patch.dict(os.environ,{"APP_PASSWORD":"v82-test-password","AUTO_SYNC":"0"}):
             real=str(Path(tmp)/"real.db")
-            app=create_app({"TESTING":True,"DATABASE_TARGET":real,"DEMO_TARGET":str(Path(tmp)/"demo.db"),"SECRET_KEY":"test"})
+            app=create_app({"TESTING":True,"COMMERCIAL_ENABLED":True,"DATABASE_TARGET":real,"DEMO_TARGET":str(Path(tmp)/"demo.db"),"SECRET_KEY":"test"})
             c=app.test_client();c.get("/inicio")
             with c.session_transaction() as s:csrf=s["csrf"]
             c.post("/acceso",data={"username":"admin","password":"v82-test-password","_csrf":csrf})

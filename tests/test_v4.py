@@ -87,9 +87,10 @@ class V4Tests(unittest.TestCase):
             c.execute("INSERT INTO events(sport,league,home_team,away_team,start_time,status,source,external_id,home_score,away_score) VALUES(?,?,?,?,?,?,?,?,?,?)",("nba","NBA","A","B","2025-01-01T00:00:00+00:00","status_final","espn_nba","1",100,90))
         data={"boxscore":{"players":[{"team":{"displayName":"A"},"statistics":[{"labels":["MIN","PTS","REB","AST","3PT"],"athletes":[{"athlete":{"displayName":"Player"},"stats":["30","20","8","4","3-7"]}]}]}]}}
         with patch("app.automation.PUBLIC.event_statistics",return_value=data):
-            self.assertIn("8",ingest_nba(self.app))
+            self.assertIn("9 estadísticas",ingest_nba(self.app))
         p=self.get("/players").json["players"]
         self.assertTrue(any(x["metric"]=="pra" and x["average"]==32 for x in p))
+        self.assertTrue(any(x["metric"]=="three_attempts" and x["average"]==7 for x in p))
     def test_props_provider_mock(self):
         now=datetime.now(timezone.utc);future=(now+timedelta(days=1)).isoformat()
         with db_session(self.target) as c:

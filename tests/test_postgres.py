@@ -61,6 +61,12 @@ class PostgresTests(unittest.TestCase):
                         self.assertIn("1 observaciones",ingest(app,"nfl"))
                         ingest(app,"nfl");provider.assert_called_once_with("nfl","42")
                     self.assertEqual(c.get("/api/v8/player-stats?sport=nfl",headers=headers).json["rows"][0]["value"],250)
+                    from app.team_logos import remember
+                    with db_session(scoped) as con:
+                        remember(con,"nfl","A","https://a.espncdn.com/i/teamlogos/a.png","espn_nfl")
+                    catalog=c.get("/api/v8/team-catalog?sport=nfl&q=A",headers=headers).json
+                    self.assertEqual(catalog["rows"][0]["name"],"A")
+                    self.assertEqual(c.get("/api/v8/player-stats?sport=nfl",headers=headers).json["rows"][0]["team_logo"],catalog["rows"][0]["logo_url"])
                     self.assertGreater(snapshot(scoped)["bytes"],0)
                     self.assertEqual(c.get("/calidad").status_code,200)
             finally:

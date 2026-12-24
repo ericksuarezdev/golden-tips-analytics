@@ -74,7 +74,11 @@ def public_soccer_schedule(app):
     day=datetime.now(timezone(timedelta(hours=-5))).date()
     start=(day-timedelta(days=4)).isoformat();end=(day+timedelta(days=2)).isoformat()
     results=[]; failures=[]
-    for code in PublicSportsProvider.SOCCER_LEAGUES:
+    targets=[(code,start,end) for code in PublicSportsProvider.SOCCER_LEAGUES]
+    # During the December break, include the previous week in the two South American leagues.
+    if day.month==12:
+        targets.extend((code,(day-timedelta(days=11)).isoformat(),(day-timedelta(days=5)).isoformat()) for code in ("col.1","bra.1"))
+    for code,start,end in targets:
         try:
             r=route_call(app,sync_public_sport_events,f"/api/providers/football/events/sync?provider=espn&league={code}&date={start}&end={end}","football")
             results.append(f"{code}: {r['received']}")
@@ -145,10 +149,12 @@ def schedule_events(app, sport):
     from app.routes import sync_public_sport_events
     day=datetime.now(timezone(timedelta(hours=-5))).date()
     count=0
-    for delta in [-1,0,1]:
-        q=(day+timedelta(days=delta)).isoformat()
-        r=route_call(app,sync_public_sport_events,f"/api/providers/{sport}/events/sync?date={q}",sport)
-        count+=r["received"]
+    tours=("atp","wta") if sport=="tennis" else (None,)
+    for tour in tours:
+        for delta in [-1,0,1]:
+            q=(day+timedelta(days=delta)).isoformat()+("&tour="+tour if tour else "")
+            r=route_call(app,sync_public_sport_events,f"/api/providers/{sport}/events/sync?date={q}",sport)
+            count+=r["received"]
     return f"{count} registros consultados (ayer, hoy, mañana)"
 
 def schedule_odds(app):
