@@ -2,7 +2,7 @@
 <html lang="es-CO"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0a1016"><meta name="description" content="Simula partidos y compara equipos con resultados históricos de fútbol y NBA. Beta gratuita sin registro.">
-<title>Golden Tips Analytics · Beta 13 gratuita</title>
+<title>Golden Tips Analytics · Beta 14 gratuita</title>
 <style>:root{color-scheme:dark;--bg:#090e14;--panel:#111a23;--border:#22313d;--ink:#eef3f6;--sub:#9cafc0;--gold:#f5cb76;--green:#55dfb6;--rose:#fa8794;--blue:#83b7fc;font:14px/1.5 "Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink)}
 *{box-sizing:border-box}body,h1,h2,h3,p{margin:0}body{font-variant-numeric:tabular-nums;background:radial-gradient(900px 440px at 38% 0,#16263370,transparent)}#app{max-width:1770px;margin:auto;display:grid;grid-template-columns:218px minmax(0,1fr);min-height:100vh}
 button,input,select,.btn{font:inherit;color:inherit;border:1px solid #30404d;border-radius:10px;padding:9px 13px;background:#141f2a;min-width:0;max-width:100%}button,select,.btn,summary{cursor:pointer}button,.btn{font-weight:600;transition:background .15s,color .15s,transform .15s}a{text-decoration:none;color:var(--gold)}button:hover,.btn:hover{background:#203341}button:active{transform:scale(.98)}button:disabled{opacity:.4;cursor:default}button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
@@ -77,20 +77,61 @@ details{margin-top:9px}.goal{display:block;text-align:left;width:100%;color:#a5d
  .head{margin:8px 0 12px}.head p{font-size:11px}.head h1{font-size:21px}.head .gold{font-size:11px;padding:7px 9px;min-height:34px}
  .spot{margin-bottom:10px}.duo h2{font-size:16px}.duo small{letter-spacing:.3px}
 }
+</style><style>#app{display:block;max-width:1680px}main{padding:0 clamp(12px,2vw,32px)}
+aside{position:static;display:flex;flex-direction:row;align-items:center;height:auto;padding:12px 2%;gap:18px;background:#0a1422;border-bottom:1px solid #26394f;overflow:visible;flex-wrap:nowrap}
+aside>.eyebrow,.links{display:none}button.brand{margin:0;flex:none}button.brand svg{width:35px;height:40px}
+#nav{display:flex;flex:1;justify-content:flex-end;gap:4px}#nav button{padding:9px 12px;gap:6px;font-size:13px;border-radius:8px}#nav .active,#sports .active,.seg button[aria-pressed=true]{background:linear-gradient(135deg,#ffe1a3,#edb752);color:#121923;border-color:#ffd581;box-shadow:0 2px 12px #ffc7661a}
+#nav .icon{width:16px;height:16px}
+header{padding:11px 0;justify-content:flex-start;gap:12px}#sports,.seg,.lineCtrl{display:flex;gap:3px;background:#09121f;border:1px solid #243449;border-radius:10px;padding:3px;align-items:center}
+#sports button,.filters select{padding:7px 12px;font-size:13px}#source{margin:0 0 0 auto;background:transparent;border:none;padding:0;font-size:11px}#source .pill{font-size:10px}
+.arenaTop,.switches,.toolbar,.key,.teamTop,.stats,.below,.quick,.duelBar,.duelBar>div,#rail,#rail button div{display:flex;align-items:center;gap:12px}
+.arenaTop{margin:9px 0;font-size:13px}.arenaTop .link{margin-left:auto}.arenaTop [data-slide]{padding:0 10px;font-size:18px;line-height:25px}
+#rail,.field{overflow-x:auto;scrollbar-width:thin;scrollbar-color:#34506b #0b1725}
+#rail{padding:0 0 7px;gap:9px;scroll-snap-type:x proximity}
+#rail button{background:linear-gradient(140deg,#16283b,#101d2d);padding:10px 11px 7px;flex:none;width:196px;scroll-snap-align:start;font-size:12px;border-radius:11px}
+#rail button div{gap:4px;justify-content:space-between}#rail button b{font-size:14px}#rail button[aria-pressed=true]{border-color:var(--gold);background:linear-gradient(125deg,#3b3226,#1b2635);box-shadow:inset 0 -2px #efbc60}#rail [aria-pressed=true] b{color:var(--gold)}#rail small{display:block;font-size:10px;margin-top:4px}
+#rail .mark{width:22px;height:24px}.duelBar{margin-top:7px;background:linear-gradient(100deg,#123b38,#102333 40%,#192e4e);padding:10px 4%;border:1px solid #35516a;border-radius:13px;justify-content:center;gap:4%}
+.duelBar>div{flex:1;font-size:clamp(17px,1.6vw,25px);letter-spacing:-.5px;line-height:1.14;min-width:0;overflow-wrap:anywhere}
+.duelBar>div:first-child{justify-content:flex-end;text-align:right;flex-direction:row-reverse;justify-content:flex-start}.duelBar>div:last-child{flex-direction:row-reverse;justify-content:flex-end}
+.duelBar .mark{width:43px;height:50px;flex:none}.duelBar button{padding:0 12px;background:none;border:none;flex:none}
+.duelBar b{display:block;font-size:27px;line-height:1.2;color:#fff}.duelBar em{color:var(--gold);font-style:normal}.duelBar small{font-size:10px;letter-spacing:.6px;color:var(--gold)}
+.switches{justify-content:space-between;margin:10px 0}.seg button,.lineCtrl button{padding:6px 12px;min-height:29px;background:transparent;border:0;font-size:12px;color:#b2c6dd;border-radius:7px;white-space:nowrap}.seg button:hover,.lineCtrl button:hover{background:#22394f;color:white}
+.toolbar{justify-content:space-between;flex-wrap:wrap;margin-bottom:12px;gap:7px}.lineCtrl{padding-left:12px;font-size:12px;color:#b2c6dd}.lineCtrl b{color:var(--gold);min-width:42px;text-align:center}.lineCtrl button{font-size:18px;line-height:1;padding:4px 10px}
+.plots,.below{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.graph{min-width:0;padding:17px 18px 9px;border:1px solid #294056;border-radius:16px;background:radial-gradient(ellipse at 0 0,#15433f88,transparent 58%),linear-gradient(145deg,#122235,#101c2e);--accent:#4fe7b8}
+.g1{background:radial-gradient(ellipse at 0 0,#20467799,transparent 58%),linear-gradient(145deg,#122235,#101c2e);--accent:#80bfff}
+.teamTop .mark{width:37px;height:43px;flex:none}.teamTop h2{font-size:clamp(18px,1.45vw,25px);line-height:1.1;letter-spacing:-.6px;overflow-wrap:anywhere}
+.ring{display:grid;place-items:center;margin-left:auto;width:50px;height:50px;background:conic-gradient(var(--accent) var(--rate),#304359 0);border-radius:50%;flex:none}
+.ring b{display:grid;place-items:center;width:41px;height:41px;background:#102135;border-radius:50%;font-size:12px}.teamTop small{white-space:nowrap;font-size:11px}.teamTop small b{display:block;color:#fff;font-size:14px}
+.stats{margin:13px 0 2px;gap:5px;justify-content:space-between}.stats span{background:#ffffff08;border-radius:7px;color:#a5b9cf;font-size:11px;padding:5px 8px;flex:1;text-align:center;white-space:nowrap}.stats b{color:white;margin-left:5px;font-size:12px}
+.plot{display:block;width:100%;font-size:11px;font-weight:600;text-anchor:middle}.plot .value{fill:white;font-size:14px;font-weight:800}.plot g[role]{cursor:pointer}.plot g[role]:hover rect:first-child{fill:#ffffff0d}.plot g[role]:hover .value{fill:#ffcf75}
+.key{color:#96abc2;flex-wrap:wrap;font-size:11px;gap:6px 18px;margin:9px 1px 15px}.key span:first-child{color:#54efc1}.key span:nth-child(2){color:#ff8a96}.key span:nth-child(3){color:var(--gold)}.key span:last-child{margin-left:auto}
+.below{margin-bottom:14px}.below .spot{margin:0;padding:12px 18px}.below .medal .mark{max-height:44px}.below .spot b{font-size:19px}.quick{justify-content:center}.quick button{flex:1;padding:15px 4px}
+@media(max-width:1190px){aside{flex-wrap:wrap;gap:7px}#nav{flex-basis:100%;justify-content:space-between}#source{flex-basis:100%;margin:0}.stats b{display:block;margin:0}.stats span{padding:4px}.teamTop{gap:6px}}
+@media(max-width:940px){#nav button{font-size:11px;padding:7px 5px}.plots,.below{grid-template-columns:minmax(0,1fr)}.graph{padding:13px}.field{max-width:100%}.key span:last-child{margin-left:0}}
+@media(max-width:800px){aside{padding:8px 12px}.links{display:block;margin-left:auto}.links small{display:none}#nav{display:grid;grid-template-columns:repeat(4,1fr);gap:3px}#nav button{flex-direction:column;font-size:10px;gap:2px;padding:4px 0;align-items:center;justify-content:center}#sports,.filters{width:auto}header{gap:6px;padding:7px 0}.filters{flex:1;min-width:0;gap:4px}.filters label{min-width:0}#sports button{padding:6px;font-size:11px;min-height:29px}#sports .icon{display:none}.filters select{width:100%;padding:6px 3px;font-size:11px}#source{gap:5px;font-size:10px}#source .pill{font-size:9px;padding:3px 5px}.arenaTop{margin:6px 0;gap:6px}.arenaTop button{min-height:28px}#rail button{width:166px;padding:7px;font-size:11px}#rail .mark{width:18px;height:21px}.duelBar{padding:9px 4px;gap:5px}.duelBar>div,.duelBar>div:first-child,.duelBar>div:last-child{flex-direction:column;text-align:center;font-size:14px;gap:4px}.duelBar>div:last-child{flex-direction:column-reverse}.duelBar .mark{width:29px;height:32px}.duelBar button{padding:0}.duelBar b{font-size:21px}.duelBar small{font-size:9px;letter-spacing:0}.switches{gap:4px;margin:7px 0}.seg button,.lineCtrl{font-size:11px}.seg button{padding:5px 8px}.switches .link{font-size:11px;line-height:1.15;min-height:30px}.toolbar{gap:5px;margin-bottom:8px}.toolbar .seg:first-child{width:100%}.seg button{flex:1}.toolbar .seg:nth-child(2){flex:1}.toolbar .seg:nth-child(3){order:4;width:100%}.lineCtrl{padding-left:5px}.lineCtrl button{padding:4px 6px}.stats span{font-size:10px}.plots{gap:9px}.teamTop .mark{width:28px;height:33px}.key{font-size:10px;gap:6px}.graph{padding:11px 9px 3px}.stats{margin-top:8px}.quick button{font-size:12px}.below .spot{padding:10px}.below .spot b{font-size:16px}}
+@media(max-width:420px){.seg button{font-size:10px;padding:5px}.switches .link{max-width:64px}.lineCtrl b{min-width:31px}.teamTop h2{font-size:16px}.filters label:nth-child(2){max-width:40%}#sports button{padding:5px}.ring{width:43px;height:43px}.ring b{width:35px;height:35px;font-size:11px}.teamTop small{font-size:10px}}
+
+.switches .seg button{flex:auto}.switches .link{white-space:normal;justify-content:center}
+#fast{display:flex;align-items:center;position:relative;flex:1;max-width:275px;min-width:135px}#fast input{width:100%;font-size:12px;padding:10px 12px;background:#0c1726}#results{position:absolute;z-index:5;top:105%;left:0;min-width:100%;width:285px;background:#102135;border-radius:12px;box-shadow:0 10px 32px #0007;overflow:hidden}#results button{display:flex;align-items:center;text-align:left;width:100%;gap:9px;font-size:12px;border-radius:0}#results small{display:block}#results .mark{width:20px;height:25px;flex:none}#results button:hover{background:#245066}
+@media(max-width:1400px){#nav button{padding:7px 8px;font-size:12px}#nav{gap:2px}}
+@media(max-width:1190px){#fast{margin-left:auto}#results{right:0;left:auto}.links{display:none}#nav{width:100%}}
+@media(max-width:940px){#nav button{font-size:11px;padding:5px}#fast{min-width:0}.switches .seg button{flex:0 0 auto}}
+@media(max-width:720px){#fast input{padding:7px;font-size:11px;min-height:32px}#nav button{font-size:10px;padding:3px 1px}.switches .seg button{padding:6px;font-size:10px}.switches .link{font-size:10px;max-width:60px}.plot text{font-size:13px}.plot .value{font-size:16px}}
+@media(max-width:365px){.switches .seg button{padding:5px 4px}.switches .link{max-width:49px}.toolbar .seg button{padding:5px 3px}.lineCtrl{font-size:10px}.lineCtrl button{padding:4px}.stats span{font-size:9px;padding:4px 2px}.teamTop small{font-size:9px}}
 </style></head><body data-sport="football">
 <div id="app">
 <aside>
 <button class="brand" data-view="home"><svg width="44" height="50" viewBox="0 0 44 50" aria-hidden="true"><path fill="#ffd277" d="M10 2l7 5 5-7 5 7 7-5-3 10H13z"/><path fill="#52dfae" d="M22 30C-1 31 4 9 18 16L22 25 26 16C40 9 45 31 22 30C45 29 40 51 26 44L22 35 18 44C4 51-1 29 22 30"/><circle cx="22" cy="30" r="4" fill="#ffcf70"/></svg><span>GOLDEN TIPS<small>A N A L Y T I C S</small></span></button>
-<p class="eyebrow">EXPLORAR</p><nav id="nav" aria-label="Navegación principal"></nav>
+<div id="fast"><input type="search" autocomplete="off" id="lookup" aria-label="Buscar jugador o equipo" placeholder="Buscar jugador o equipo…"><div id="results"></div></div><nav id="nav" aria-label="Navegación principal"></nav>
 <section class="links">
 <span>Acceso gratuito</span>
-<small>Golden Tips · Beta 13</small>
+<small>Golden Tips · Beta 14</small>
 </section></aside>
 <main>
-<header><div id="sports"></div><div class="filters"><label><span>Competición</span><select aria-label="Competición" id="competition"></select></label><label><span>Temporada</span><select aria-label="Temporada" id="season"></select></label></div></header>
-<div id="source"></div>
+<header><div id="sports"></div><div class="filters"><label><span>Competición</span><select aria-label="Competición" id="competition"></select></label><label><span>Temporada</span><select aria-label="Temporada" id="season"></select></label></div><div id="source"></div></header>
 <div id="stage"></div>
-<footer><span>Golden Tips Analytics · Beta 13 · Sin resultados en vivo</span> <button class="link" id="legal">Privacidad, fuentes y condiciones</button> · <a target="_blank" rel="noreferrer" href="https://github.com/ericksuarezdev/golden-tips-analytics/issues/new">Reportar un error ↗</a></footer>
+<footer><span>Golden Tips Analytics · Beta 14 · Sin resultados en vivo</span> <button class="link" id="legal">Privacidad, fuentes y condiciones</button> · <a target="_blank" rel="noreferrer" href="https://github.com/ericksuarezdev/golden-tips-analytics/issues/new">Reportar un error ↗</a></footer>
 </main></div>
 <dialog id="popup"><button id="close" aria-label="Cerrar">✕</button><div id="detail"></div></dialog>
 <div role="status" id="toast" hidden></div>
@@ -116,7 +157,7 @@ const glyphs={
  nba:"M22 12a10 10 0 1 0-20 0 10 10 0 0 0 20 0M5 5l14 14M5 19 19 5M2 12q10 0 10 10m0-20q0 10 10 10"
 };
 const icon=k=>`<svg aria-hidden="true" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="${glyphs[k]}"/></svg>`;
-const titles={home:"Resumen",games:"Partidos",table:"Clasificación",lab:"Simulador",players:"Jugadores",scores:"Rendimiento",saved:"Favoritos",data:"Mis datos"};
+const titles={home:"Análisis",games:"Partidos",table:"Clasificación",lab:"Simulador",players:"Jugadores",scores:"Validación",saved:"Favoritos",data:"Mis datos"};
 const names={football:"Fútbol",nba:"NBA"};
 const labels={football:["Goles","Tiros","Asistencias","Minutos"],nba:["Puntos","Rebotes","Asistencias","Minutos"]};
 function mark(t){
@@ -191,7 +232,7 @@ function matchGoals(i){
 }
 function featured(){
  const p=roster()[0];if(!p)return "";
- return `<button class="spot" data-pick="0"><div class="medal">${mark(p.team)}</div><div><small>${ds.events?"MÁXIMO GOLEADOR":"LÍDER EN WAR"} · ${ds.season}</small><b>${esc(p.name)}</b><span>${esc(p.team)}</span></div><div class="big">${statVal(p.stats[0])}<small>${ds.events?"GOLES":"WAR"}</small></div><span class="arrow">↗</span></button>`
+ return `<button class="spot" data-pick="0"><div class="medal">${mark(p.team)}</div><div><small>${ds.events?"MÁXIMO GOLEADOR":"LÍDER EN WAR"} · ${ds.season}</small><b>${esc(p.name)}</b><span>${esc(p.team)}</span></div><div class="big">${statVal(p.stats[0])}<small>${ds.events?"GOLES":"WAR"}</small></div><span class="arrow">›</span></button>`
 }
 function ranks(){
  const list=roster().filter(p=>(!rafilter||p.team===rafilter)&&p.search.includes(fold(query.trim())));
@@ -227,7 +268,7 @@ document.addEventListener("input",e=>{if(e.target.id==="searchPlayer"){query=e.t
 
 
 function choose(d){
- ds=d;rafilter="";useArchive=true;
+ ds=d;resetArena();rafilter="";useArchive=true;
  query="";pageNo=0;ra=0;rb=1;
 
 
@@ -314,12 +355,96 @@ function game(i){
  return `<div class="ticker"><time title="${d}">${date(d).slice(0,5)}</time><button class="fixture" data-game="${i}"><span>${esc(h)}${mark(h)}</span><b>${x} – ${y}</b><span>${mark(a)}${esc(a)}</span></button><button class="star ${selected?"on":""}" data-fav="${i}" aria-label="${selected?"Quitar de":"Añadir a"} favoritos" aria-pressed="${selected}">${selected?"★":"☆"}</button></div>`;
 }
 const recent=()=>ds.rows.map((r,i)=>i).reverse();
-function summary(){
- const scores=ds.rows.map(r=>r[3]+r[4]);
- return heading("Rendimiento",ds.name+" · "+ds.season,button("players","Ver jugadores →","gold"))+
- featured()+ nums([["Partidos",scores.length],["Equipos",teams.length],[isNBA()?"Puntos por partido":"Goles por partido",fmt(mean(scores),2)],["Victorias locales",pct(ds.rows.filter(r=>r[3]>r[4]).length/scores.length)]])+
- `<div class="grid"><div class="stack">${hero()}${card("Últimos resultados",recent().slice(0,6).map(game).join(""),button("games","Ver todos →"))}</div><div class="stack">${standings(true)}${card("Ritmo de anotación",`<p>${isNBA()?"Puntos":"Goles"} totales en los últimos 10 partidos de la selección.</p>${chart(scores.slice(-10))}<div class="row"><small>Más antiguo</small><small>Más reciente</small></div>`)}${card("Datos disponibles",`<p>${ds.events?roster().length+" registros de goleadores por equipo.":ds.profiles&&!ds.userPlayers?ds.profiles.length+" perfiles históricos de temporada regular.":ds.logs?.length?ds.logs.length+" registros individuales en esta muestra.":"El archivo histórico contiene resultados por equipo. Consulta Jugadores para ver la temporada con goleadores o cargar un CSV."}</p>${button("players","Abrir jugadores →")}`)}</div></div>`;
+let matchId=0,spanN=10,venue=0,mode=0,threshold=2.5,section=0,railX=0;
+const lineDefault=()=>isNBA()?[210.5,105.5,105.5][mode]:[2.5,1.5,1.5][mode];
+function resetArena(){
+ matchId=ds.rows.length-1;spanN=10;venue=mode=section=railX=0;threshold=lineDefault()
 }
+function abbr(s){
+ const w=s.toUpperCase().split(/\s+/).filter(t=>!["&","AC","SC","CF","FC","AFC","CD","DE","AS","RC","US","UD"].includes(t));
+ return esc((w.length>1?w[0].slice(0,2)+w[1][0]:(w[0]||s).slice(0,3)))
+}
+function samples(team){
+ const out=[];
+ for(let i=matchId;i>=0&&out.length<spanN;i--){
+ const [day,h,a,x,y]=ds.rows[i],local=h===team;
+ if((!local&&a!==team)||(venue===1&&!local)||(venue===2&&local))continue;
+ const f=local?x:y,c=local?y:x;
+ out.unshift({day,id:i,opp:local?a:h,f,c,v:[f+c,f,c][mode],result:f===c?"E":f>c?"G":"P"})
+ }
+ return out
+}
+function plot(team,idx){
+ const rows=samples(team),n=rows.length,v=rows.map(r=>r.v),hit=v.filter(x=>x>threshold).length;
+ const sorted=[...v].sort((a,b)=>a-b),med=n?mean([sorted[Math.floor((n-1)/2)],sorted[Math.floor(n/2)]]):null;
+ const max=Math.max(...v,threshold,1),scale=x=>x*119/max,y=x=>152-scale(x),W=Math.max(535,n*45+50),step=(W-48)/n;
+ const points=v.map((x,i)=>[step*(i+.5)+5,y(mean(v.slice(Math.max(0,i-2),i+1)))]);
+ return `<article class="graph g${idx}"><div class="teamTop">${mark(team)}<h2>${esc(team)}</h2>${n?`<div class="ring" style="--rate:${100*hit/n}%"><b>${Math.round(100*hit/n)}%</b></div><small><b>${hit} de ${n}</b>sobre ${fmt(threshold)}</small>`:""}</div>`+
+ (n?`<div class="stats">${[["Promedio",fmt(mean(v))],["Mediana",fmt(med)],["Rango",sorted[0]+" – "+sorted.at(-1)],["G · E · P",["G","E","P"].map(k=>rows.filter(r=>r.result===k).length).join(" · ")]].map(([l,x])=>`<span>${l} <b>${x}</b></span>`).join("")}</div>
+ <div class="field"><svg viewBox="0 0 ${W} 218" class="plot" style="min-width:${n<=10?0:n*39+45}px" aria-label="Historial de ${esc(team)}">
+ <defs>${["#52ebbb","#ff818c"].map((c,k)=>`<linearGradient id="bar${idx}${k}" x2="0" y2="1"><stop stop-color="${c}"/><stop offset="1" stop-color="${k?"#b64361":"#0d9b80"}"/></linearGradient>`).join("")}</defs>
+ ${[32,62,92,122,152].map(t=>`<path d="M0 ${t}H${W}" stroke="#2a4056" stroke-dasharray="3 4"/>`).join("")}
+ ${rows.map((r,i)=>`<g role="button" tabindex="0" data-game="${r.id}" transform="translate(${points[i][0]},0)" aria-label="${date(r.day)} frente a ${esc(r.opp)}, ${r.f} a ${r.c}"><title>${date(r.day)} · ${esc(team)} ${r.f} – ${r.c} ${esc(r.opp)}</title>
+ <rect x="${-step/2}" width="${step}" height="218" fill="transparent"/>
+ <rect x="${-step*.29}" y="${152-Math.max(2,scale(r.v))}" width="${step*.58}" height="${Math.max(2,scale(r.v))}" rx="4" fill="url(#bar${idx}${r.v>threshold?0:1})"/>
+ <text y="${y(r.v)-9}" class="value">${r.v}</text><text y="171" fill="#c9d9ee">${abbr(r.opp)}</text><text y="187" fill="#9db1c7">${date(r.day).slice(0,5)}</text><text y="205" fill="${r.result==="G"?"#56efbd":r.result==="P"?"#ff8298":"#ffda87"}">${r.result}</text></g>`).join("")}
+ <g pointer-events="none"><path d="M0 ${y(threshold)}H${W}" stroke="#cee2ff" stroke-dasharray="6 5" opacity=".8"/><rect x="${W-43}" y="${y(threshold)-10}" rx="6" width="43" height="20" fill="#ffcf75"/><text x="${W-21}" y="${y(threshold)+4}" fill="#132336">${fmt(threshold)}</text>
+ <polyline fill="none" stroke="#ffcf75" stroke-width="2.2" points="${points.map(p=>p.join(",")).join(" ")}"/>${points.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3" fill="#ffda89" stroke="#83501e"/>`).join("")}</g></svg></div>`:'<p class="notice">Sin partidos con este filtro. Elige otra sede.</p>')+'</article>'
+}
+function seg(key,labels,selected){return `<div class="seg">${labels.map((l,i)=>`<button data-option="${key}" data-val="${i}" aria-pressed="${selected===i}">${l}</button>`).join("")}</div>`}
+function panel(){
+ const [day,h,a,x,y]=ds.rows[matchId],nba=isNBA();
+ const names=[nba?"Puntos totales":"Goles totales","A favor","En contra"];
+ const direct=recent().filter(i=>i<=matchId&&ds.rows[i].slice(1,3).includes(h)&&ds.rows[i].slice(1,3).includes(a));
+ return `<div class="duelBar"><div>${mark(h)}<strong>${esc(h)}</strong></div><button data-game="${matchId}"><small>${date(day)} · FINAL</small><b>${x} <em>–</em> ${y}</b></button><div><strong>${esc(a)}</strong>${mark(a)}</div></div>
+ <div class="switches">${seg("section",["Tendencias","Cara a cara","Ficha"],section)}<button class="link" data-sim="1">Simular →</button></div>`+
+ (section===1?card("Cruces en esta temporada hasta el "+date(day),direct.map(game).join("")):section===2?card("Detalle del encuentro",game(matchId)+(ds.events?matchGoals(matchId):"<p>Consulta la ficha para ver la estimación previa y la cobertura disponible.</p>")+ `<button class="btn" data-game="${matchId}">Abrir ficha completa</button>`):
+ `<div class="toolbar">${seg("mode",names,mode)}${seg("venue",["Todos","Local","Visitante"],venue)}${seg("period",["5","10","20","Temporada"],[5,10,20,9999].indexOf(spanN))}<div class="lineCtrl">Línea <button aria-label="Bajar línea" data-delta="-1">−</button><b>${fmt(threshold)}</b><button aria-label="Subir línea" data-delta="1">+</button></div></div>
+ <div class="plots">${plot(h,0)}${plot(a,1)}</div>
+ <div class="key"><span>● Supera la línea</span><span>● No supera</span><span>━ Media móvil de 3</span><span>Incluye el partido seleccionado · Toca una barra para ver la ficha</span></div>`)
+}
+function summary(){
+ const list=recent().slice(0,24);
+ if(!list.includes(matchId))list.unshift(matchId);
+ return `<div class="arenaTop"><strong>Partidos recientes</strong><button data-view="games" class="link">Ver los ${ds.rows.length} →</button><button data-slide="-1" aria-label="Desplazar hacia la izquierda">‹</button><button data-slide="1" aria-label="Desplazar hacia la derecha">›</button></div>
+ <div id="rail">${list.map(i=>{const [d,h,a,x,y]=ds.rows[i];return `<button data-match="${i}" aria-pressed="${i===matchId}" title="${esc(h)} – ${esc(a)}"><div>${mark(h)}${abbr(h)}<b>${x} – ${y}</b>${abbr(a)}${mark(a)}</div><small>${date(d)} · Final</small></button>`}).join("")}</div>
+ <div id="arena">${panel()}</div>
+ <div class="below"><div>${featured()||button("players","Ver estadísticas de jugadores →","btn")}</div><div class="quick">${button("table","Clasificación →","btn")}${button("scores","Validar modelo →","btn")}</div></div>
+ <div class="grid equal">${standings(true)}${card("Últimos resultados",recent().slice(0,6).map(game).join(""),button("games","Ver todos →"))}</div>`
+}
+function refreshArena(){
+ $("#arena").innerHTML=panel();
+ for(const el of document.querySelectorAll(".field"))el.scrollLeft=el.scrollWidth
+}
+function clearLookup(){$("#lookup").value="";$("#results").innerHTML=""}
+$("#lookup").addEventListener("input",e=>{
+ const term=fold(e.target.value.trim());
+ if(!term)return clearLookup();
+ const people=roster().filter(p=>fold(p.name).includes(term)).slice(0,5);
+ const clubs=teams.filter(t=>fold(t).includes(term)).slice(0,4);
+ $("#results").innerHTML=people.map(p=>`<button data-pick="${p.id}">${mark(p.team)}<div>${esc(p.name)}<small>${esc(p.team)} · ${statVal(p.stats[0])} ${metricNames()[0]}</small></div></button>`).join("")+clubs.map(t=>`<button data-team="${esc(t)}">${mark(t)}${esc(t)}</button>`).join("")||'<button data-view="players">Sin coincidencias en esta selección · Ver jugadores →</button>'
+});
+document.addEventListener("click",e=>{if(e.target.id!=="lookup")clearLookup()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")clearLookup();if(e.target.id==="lookup"&&e.key==="Enter")$("#results button")?.click()});
+
+document.addEventListener("keydown",e=>{if(e.target.matches("g[data-game]")&&["Enter"," "].includes(e.key)){e.preventDefault();detail(+e.target.dataset.game)}})
+document.addEventListener("click",e=>{
+ const el=e.target.closest("g[data-game],button");if(!el)return;
+ const d=el.dataset;
+ if(el.matches("g[data-game]"))return detail(+d.game);
+ if(d.slide)return $("#rail").scrollBy({left:+d.slide*390,behavior:"smooth"});
+ if(d.sim){[,home,away]=ds.rows[matchId];view="lab";return render()}
+ if(d.analyze!=null){matchId=+d.analyze;section=0;view="home";$("#popup").close();render();return}
+ if(d.match!=null){matchId=+d.match;$("#rail").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.match===matchId));}
+ else if(d.option==="section")section=+d.val;
+ else if(d.option==="mode"){mode=+d.val;threshold=lineDefault()}
+ else if(d.option==="period")spanN=[5,10,20,9999][+d.val];
+ else if(d.option==="venue")venue=+d.val;
+ else if(d.delta)threshold=Math.max(.5,threshold+Number(d.delta));
+ else return;
+ refreshArena()
+})
+
 function chart(vals){
  const max=Math.max(1,...vals);
  return `<div class="chart">${vals.map(v=>`<i title="${v}" style="height:${85*v/max}%"><span>${v}</span></i>`).join("")}</div>`;
@@ -392,7 +517,7 @@ function detail(i){
  const [day,h,a,x,y]=ds.rows[i],prior=ds.rows.filter(r=>r[0]<day),d=calc(h,a,prior);
  const neutral=ds.neutral?.some(r=>r[0]===day&&r[1]===h&&r[2]===a);
  const logs=(ds.logs||[]).filter(r=>r[0]===day&&((r[1]===h&&r[2]===a)||(r[1]===a&&r[2]===h)));
- $("#detail").innerHTML=`<div class="eyebrow">CENTRO DE PARTIDO</div><p>${esc(ds.name)} · ${date(day)} · ${esc(ds.origin)}${neutral?" · Sede neutral":""}</p><div class="duel"><div>${mark(h)}<h2>${esc(h)}</h2></div><strong>${x} – ${y}</strong><div>${mark(a)}<h2>${esc(a)}</h2></div></div><h3>Simulación previa al encuentro</h3>${d?prob(d):noModel}<p>Calculada únicamente con resultados de fechas anteriores.</p><h3 class="gap">Jugadores</h3>${logs.length?`<div class="scroll"><table><thead><tr><th>Equipo</th><th>Jugador</th>${labels[ds.sport].map(k=>`<th>${k}</th>`).join("")}</tr></thead><tbody>${logs.map(r=>`<tr>${[r[1],...r.slice(3)].map(x=>`<td>${esc(x??"—")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`:ds.events?matchGoals(i):"<p>Sin estadísticas de jugadores para este partido. Consulta la sección Jugadores para ver la cobertura disponible.</p>"}<div class="actions"><button class="gold" data-pair="${i}">Comparar con toda la temporada</button></div>`;
+ $("#detail").innerHTML=`<div class="eyebrow">CENTRO DE PARTIDO</div><p>${esc(ds.name)} · ${date(day)} · ${esc(ds.origin)}${neutral?" · Sede neutral":""}</p><div class="duel"><div>${mark(h)}<h2>${esc(h)}</h2></div><strong>${x} – ${y}</strong><div>${mark(a)}<h2>${esc(a)}</h2></div></div><h3>Simulación previa al encuentro</h3>${d?prob(d):noModel}<p>Calculada únicamente con resultados de fechas anteriores.</p><h3 class="gap">Jugadores</h3>${logs.length?`<div class="scroll"><table><thead><tr><th>Equipo</th><th>Jugador</th>${labels[ds.sport].map(k=>`<th>${k}</th>`).join("")}</tr></thead><tbody>${logs.map(r=>`<tr>${[r[1],...r.slice(3)].map(x=>`<td>${esc(x??"—")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`:ds.events?matchGoals(i):"<p>Sin estadísticas de jugadores para este partido. Consulta la sección Jugadores para ver la cobertura disponible.</p>"}<div class="actions"><button class="gold" data-analyze="${i}">Ver tendencias</button><button class="btn" data-pair="${i}">Comparar con toda la temporada</button></div>`;
  $("#popup").showModal();
 }
 
@@ -479,6 +604,11 @@ function render(reset=true){
  lastDs=ds;}lastView=view;
  const page={home:summary,games:()=>games(false),saved:()=>games(true),lab,table:()=>heading("Clasificación",ds.name+" · "+ds.season+" · Elige un equipo para ver sus partidos.")+standings(),players:profiles,scores:performancePage,data:dataPage};
  $("#stage").innerHTML=page[view]()+(ds.profiles?fteCredit:ds.url?`<p class="credit"><a href="${esc(ds.url)}" target="_blank" rel="noreferrer">OpenFootball · Archivo original ↗</a>${ds.events?' · <a rel="noreferrer" target="_blank" href="'+esc(ds.sourceGoals)+'">Goleadores · OpenFootball ↗</a>':""} · CC0 1.0. Los símbolos de equipos son monogramas de Golden Tips.</p>`:"");
+ if(view==="home"){
+  const rail=$("#rail"),pick=rail.querySelector('[aria-pressed=true]');
+  rail.scrollLeft=pick.offsetLeft-rail.offsetLeft;
+  for(const el of document.querySelectorAll(".field"))el.scrollLeft=el.scrollWidth
+ }
  if(reset)window.scrollTo(0,0);
 }
 document.addEventListener("click",e=>{
