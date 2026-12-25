@@ -1,3 +1,17 @@
+# Golden Tips Analytics · Beta pública 12
+
+Edición gratuita de análisis histórico. Abre [el panel](https://golden-tips-analytics-v8.onrender.com/) o descarga public/index.html para usarlo sin instalación. Para servirlo localmente con Python 3, ejecuta `python run.py` y visita http://127.0.0.1:8123. No requiere claves, base de datos ni cuentas.
+
+La ruta pública solo entrega el HTML y /api/health. En Render se mantiene gunicorn con run:app. Los módulos anteriores siguen en el repositorio para desarrollo y pruebas. No se inicializan desde run.py. No expongas el backend histórico como parte de esta beta.
+
+* Fútbol · 3.743 marcadores de OpenFootball (CC0), temporadas 2024-25 a 2026-27. Se incluyen marcadores finales de score.ft o pares de resultado, ordenados por fecha. La temporada 2026-27 es parcial hasta el 20 de septiembre de 2026.
+* NBA · 2.460 partidos y 1.123 registros de jugadores por equipo de 2013-14 y 2014-15. Datos de FiveThirtyEight (Historical NBA Elo y RAPTOR, CC BY 4.0). Créditos y modificaciones en el panel.
+* Sin actualizaciones automáticas. Revisa la cobertura indicada en cada competición. Los archivos importados se procesan en el navegador.
+
+---
+
+## Documentación histórica de desarrollo · No corresponde al lanzamiento público
+
 # Golden Tips Analytics V8 — Inteligencia y calidad de datos
 
 **Versión actual: V8.** Lee [LEEME-PRIMERO.txt](LEEME-PRIMERO.txt), [CAMBIOS-V8.md](CAMBIOS-V8.md) y [DEPLOY-V8.md](DEPLOY-V8.md) antes de instalar o actualizar. La V8 conserva la aplicación V7 y agrega clasificación derivada, conciliación reversible de eventos, diagnóstico de calidad, validación cronológica de modelos, proyectos de video locales, copia completa y CI. Los apartados V7/V6/V5/V4 de abajo documentan versiones históricas: no seguir sus antiguas instrucciones de actualización de GitHub o Render en lugar de DEPLOY-V8.md. No contiene claves ni datos reales y no se ha desplegado.
@@ -65,3 +79,4 @@ No es posible ofrecer siete feeds de Colombia de manera instantánea y gratuita 
 ## 5. Pruebas y límites
 
 Ejecuta PROBAR.bat, o `python -m unittest discover -s tests -v`. Los tests verifican SQLite, aislamiento demo, endpoints, seguridad, registro histórico, modelo, simulación, cuenta local de cuota, pruebas con respuestas simuladas de proveedores. PostgreSQL está contemplado en el código y migraciones pero se debe verificar con tu conexión real de Render; no se incluye acceso a tus claves. No se prueba ningún precio vivo sin tus credenciales de API. La cobertura depende de licencias y temporadas.
+
