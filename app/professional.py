@@ -80,9 +80,11 @@ def present(row):
 def favorite_key(e,mode):
     return mode+":"+str(e["id"])
 
-def query_schedule(target,sport,day,status="all",search="",league="",page=1,favorites=None,only_favorites=False):
+def query_schedule(target,sport,day,status="all",search="",league="",page=1,favorites=None,only_favorites=False,allowed_sports=None):
     # Dates stored in canonical UTC. Fetch one day from the indexed date range.
     args=[];filters=[]
+    if allowed_sports:
+        filters.append("sport IN ("+",".join("?" for _ in allowed_sports)+")");args.extend(allowed_sports)
     if sport!="all": filters.append("sport=?");args.append(sport)
     if day:
         low,high=day_bounds(day)

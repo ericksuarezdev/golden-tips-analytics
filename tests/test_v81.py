@@ -38,6 +38,9 @@ class V81Tests(unittest.TestCase):
         with c.session_transaction() as s:t=s["csrf"]
         c.post("/registro",data={"username":"viewer81","password":"viewer-test-password","consent":"yes","_csrf":t})
         self.assertEqual(c.get("/api/v8/operations",headers={"X-Data-Mode":"demo"}).status_code,403)
+        self.assertEqual(c.get("/api/v8/player-stats",headers={"X-Data-Mode":"demo"}).status_code,403)
+        with db_session(self.real) as con:
+            con.execute("INSERT INTO commercial_plan_grants VALUES(?,?,?,?)",("viewer81","standard","2099-12-31","test"))
         self.assertEqual(c.get("/api/v8/player-stats",headers={"X-Data-Mode":"demo"}).status_code,200)
         self.assertEqual(c.get("/api/v8/player-stats",headers={"X-Data-Mode":"real"}).status_code,403)
     def test_nfl_metrics_and_negative_yards(self):
@@ -67,7 +70,7 @@ class V81Tests(unittest.TestCase):
         with patch("app.providers.odds_api.TheOddsAPIProvider.get_sports",return_value=[]):
             self.assertIn("0 deportes",probe_odds(self.app))
         with patch("app.automation.schedule_odds",return_value="ok") as call:
-            bootstrap_odds(self.app);self.assertEqual(call.call_count,6)
+            bootstrap_odds(self.app);self.assertEqual(call.call_count,3)
     def test_observed_timestamp_retained_and_corrected(self):
         old={"status":"finished","home_score":2,"away_score":1,"updated_at":"2026-11-02T00:00:00Z","result_observed_at":"2026-11-01T23:00:00Z"}
         now="2026-11-03T00:00:00Z"

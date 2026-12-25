@@ -43,7 +43,7 @@ class V6Tests(unittest.TestCase):
         self.assertEqual(self.c.get("/video").status_code,302)
         self.assertEqual(self.c.get("/calidad").status_code,403)
     def test_favorite_persistence_and_removal(self):
-        with db_session(self.demo) as con: eid=con.execute("SELECT id FROM events").fetchone()["id"]
+        with db_session(self.demo) as con: eid=con.execute("SELECT id FROM events WHERE sport='football'").fetchone()["id"]
         self.assertEqual(self.post("/registro",{"username":"fanv6","password":"long-private-pwd","consent":"yes"}).status_code,302)
         self.assertEqual(self.post(f"/favorito/{eid}",{"context":"match"}).status_code,302)
         with db_session(self.real) as con: self.assertEqual(con.execute("SELECT COUNT(*) AS n FROM commercial_favorites").fetchone()["n"],1)

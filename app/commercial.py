@@ -12,6 +12,8 @@ from flask import (Blueprint, Response, abort, current_app, g, jsonify, redirect
                    render_template, request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 from app.db import db_session
+from app.launch import public_sports, public_labels, sport_clause
+from app.plans import PLANS, SCHEMA as PLAN_SCHEMA, entitlement, viewer_plan, plan_at_least, today_co
 from app.analytics import event_to_dict, timestamp
 from app.team_logos import enrich
 from app.professional import (query_schedule, historical, present, local_day, STATUS_LABELS, coverage, favorite_key, state_of)
@@ -41,7 +43,7 @@ SCHEMA = [
 
 def init_commercial(target):
     with db_session(target) as con:
-        for statement in SCHEMA: con.execute(statement)
+        for statement in [*SCHEMA, PLAN_SCHEMA]: con.execute(statement)
 
 def database():
     return db_session(current_app.config["DATABASE_TARGET"])
@@ -129,9 +131,9 @@ def valid_url(value):
     return value
 
 def get_events(target,sport="all",limit=60):
-    if sport not in SPORTS: raise ValueError("Deporte no válido.")
-    where="" if sport=="all" else " WHERE sport=?"
-    args=() if sport=="all" else (sport,)
+    if sport not in public_labels(): raise ValueError("Deporte no válido.")
+    clause,args=sport_clause(sport,public=True)
+    where=" WHERE "+clause
     with db_session(target) as con:
         rows=con.execute("SELECT * FROM events"+where+" ORDER BY CASE WHEN start_time IS NULL THEN 1 ELSE 0 END,start_time DESC,id DESC LIMIT ?",(*args,limit)).fetchall()
         return enrich(con,[event_to_dict(r) for r in rows])
@@ -142,11 +144,18 @@ def current_campaigns():
         return [dict(r) for r in con.execute("SELECT * FROM commercial_sponsors WHERE active=1 AND starts<=? AND ends>=? ORDER BY starts DESC,id LIMIT 3",(today,today)).fetchall()]
 
 def page(template,**kwargs):
-    return render_template(template,role=session_role(),username=session.get("username"),token=csrf(),
-        real=public_real(),sports=SPORTS,**kwargs)
+    role=session_role()
+    plan=viewer_plan() if role=="public_viewer" else ("premium" if role=="admin" else "free")
+    return render_template(template,role=role,username=session.get("username"),token=csrf(),
+        real=public_real(),sports=public_labels(),plan=plan,plans=PLANS,**kwargs)
+
+def visible_campaigns():
+    role=session_role()
+    if role=="admin" or (role=="public_viewer" and viewer_plan()=="premium"): return []
+    return current_campaigns()
 
 def public_page(template,metric_id,**kwargs):
-    campaigns=current_campaigns()
+    campaigns=visible_campaigns()
     metric("page",metric_id)
     for campaign in campaigns: metric("impression",campaign["id"])
     return page(template,campaigns=campaigns,**kwargs)
@@ -166,7 +175,8 @@ def favorite_keys():
 def favorite(event_id):
     if event_id<1 or event_id>2**53-1: abort(404)
     with db_session(public_target()) as con:
-        if not con.execute("SELECT id FROM events WHERE id=?",(event_id,)).fetchone(): abort(404)
+        clause,args=sport_clause(public=True)
+        if not con.execute("SELECT id FROM events WHERE id=? AND "+clause,(event_id,*args)).fetchone(): abort(404)
     key=favorite_key({"id":event_id},"real" if public_real() else "demo")
     if session_role()=="public_viewer":
         with database() as con:
@@ -187,16 +197,17 @@ def landing():
     mode="real" if public_real() else "demo"
     today=local_day()
     with db_session(public_target()) as con:
-        metrics=dict(con.execute("SELECT COUNT(*) AS total, COUNT(DISTINCT sport) AS sports, COUNT(DISTINCT source) AS sources FROM events").fetchone())
-        metrics["logs"]=con.execute("SELECT COUNT(*) AS n FROM player_logs").fetchone()["n"]
-    summary=query_schedule(public_target(),"all",today,favorites=(mode,favorite_keys()))
+        clause,args=sport_clause(public=True)
+        metrics=dict(con.execute("SELECT COUNT(*) AS total, COUNT(DISTINCT sport) AS sports, COUNT(DISTINCT source) AS sources FROM events WHERE "+clause,args).fetchone())
+        metrics["logs"]=con.execute("SELECT COUNT(*) AS n FROM player_logs WHERE "+clause,args).fetchone()["n"]
+    summary=query_schedule(public_target(),"all",today,favorites=(mode,favorite_keys()),allowed_sports=public_sports())
     latest=[e for group in summary["groups"] for e in group["events"]][:4]
     return public_page("public.html","inicio",title="Inteligencia deportiva",view="home",metrics=metrics,latest=latest,today=today.isoformat())
 
 @commercial.get("/explorar")
 def explore():
     sport=request.args.get("sport","all");status=request.args.get("status","all")
-    if sport not in SPORTS or status not in STATUS_LABELS: abort(404)
+    if sport not in public_labels() or status not in STATUS_LABELS: abort(404)
     day_arg=request.args.get("day",local_day().isoformat())
     # Existing bookmarked sport-only URL shows available records; explicit date selector is default from portal.
     if "day" not in request.args: day_arg="all"
@@ -209,7 +220,7 @@ def explore():
     favorites=request.args.get("favorites","0")=="1"
     mode="real" if public_real() else "demo"
     today=local_day()
-    schedule=query_schedule(public_target(),sport,selected,status,q,league,p,(mode,favorite_keys()),favorites)
+    schedule=query_schedule(public_target(),sport,selected,status,q,league,p,(mode,favorite_keys()),favorites,allowed_sports=public_sports())
     def link(**overrides):
         params=dict(sport=sport,day=day_arg,status=status,q=q,league=league,favorites="1" if favorites else "0",page=1)
         params.update(overrides)
@@ -222,7 +233,8 @@ def explore():
 def match(event_id):
     if event_id<1 or event_id>2**53-1: abort(404)
     with db_session(public_target()) as con:
-        row=con.execute("SELECT * FROM events WHERE id=?",(event_id,)).fetchone()
+        clause,args=sport_clause(public=True)
+        row=con.execute("SELECT * FROM events WHERE id=? AND "+clause,(event_id,*args)).fetchone()
         if not row: abort(404)
         event=enrich(con,[present(row)])[0]
     event["favorite"]=favorite_key(event,"real" if public_real() else "demo") in favorite_keys()
@@ -236,6 +248,12 @@ def quality():
     admin_only()
     return page("quality.html",title="Calidad y cobertura",**coverage(current_app.config["DATABASE_TARGET"]))
 
+@commercial.get("/planes")
+def plans_page():
+    return page("plans.html",title="Planes y acceso",
+        standard_price=current_app.config["STANDARD_PRICE_COP"],premium_price=current_app.config["PREMIUM_PRICE_COP"],
+        contact=current_app.config.get("PUBLIC_CONTACT",""))
+
 @commercial.get("/desarrolladores")
 def developers():
     return page("developers.html",title="Datos para integraciones",api_mode="real" if api_real() else "demo",contact=current_app.config.get("PUBLIC_CONTACT",""))
@@ -243,6 +261,7 @@ def developers():
 @commercial.get("/video")
 def video_lab():
     if session_role() not in {"admin","public_viewer"}: return redirect(url_for("commercial.login"))
+    if session_role()=="public_viewer" and not plan_at_least("premium"): return redirect(url_for("commercial.plans_page"))
     return page("video.html",title="Laboratorio de video")
 
 @commercial.route("/acceso",methods=["GET","POST"])
@@ -288,11 +307,13 @@ def profile():
     user_only()
     if request.method=="POST":
         favorite=request.form.get("favorite","all")
-        if favorite not in SPORTS: abort(400)
+        if favorite not in public_labels(): abort(400)
         with database() as con: con.execute("UPDATE commercial_users SET favorite=? WHERE username=?",(favorite,session["username"]))
         return redirect(url_for("commercial.profile"))
     with database() as con: user=dict(con.execute("SELECT username,created,favorite FROM commercial_users WHERE username=?",(session["username"],)).fetchone())
-    return page("profile.html",title="Mi cuenta",user=user)
+    if user["favorite"] not in public_labels(): user["favorite"]="all"
+    _,expiry=entitlement(user["username"])
+    return page("profile.html",title="Mi cuenta",user=user,expiry=expiry)
 
 @commercial.post("/mi-cuenta/eliminar")
 def delete_account():
@@ -322,7 +343,7 @@ def change_password():
 
 @commercial.post("/patrocinador/<campaign_id>")
 def sponsor_click(campaign_id):
-    campaign=next((c for c in current_campaigns() if c["id"]==campaign_id),None)
+    campaign=next((c for c in visible_campaigns() if c["id"]==campaign_id),None)
     if not campaign: abort(404)
     if not throttle("sponsor-click",120): abort(429)
     metric("click",campaign_id)
@@ -345,7 +366,7 @@ def sitemap():
     from xml.sax.saxutils import escape
     base=current_app.config.get("PUBLIC_BASE_URL","").rstrip("/")
     if not base: abort(404)
-    paths=["/inicio","/explorar","/desarrolladores","/privacidad","/terminos"]+["/explorar?sport="+s for s in SPORTS if s!="all"]
+    paths=["/inicio","/explorar","/planes","/desarrolladores","/privacidad","/terminos"]+["/explorar?sport="+s for s in public_sports()]
     return Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join("<url><loc>"+escape(base+p)+"</loc></url>" for p in paths)+"</urlset>",mimetype="application/xml")
 
 def csv_response(filename, headers, rows):
@@ -359,9 +380,10 @@ def csv_response(filename, headers, rows):
 @commercial.get("/informe.csv")
 def report():
     user_only()
+    if not plan_at_least("premium"): abort(403)
     if not throttle("report",60): abort(429)
     sport=request.args.get("sport","all")
-    if sport not in SPORTS: abort(400)
+    if sport not in public_labels(): abort(400)
     events=get_events(public_target(),sport,200)
     headers=["modo","sport","league","home_team","away_team","start_time","status","home_score","away_score","source"]
     return csv_response("golden-informe.csv",headers,[["real" if public_real() else "demo"]+[r.get(k) for k in headers[1:]] for r in events])
@@ -407,7 +429,7 @@ def manage():
                 elif action=="income":
                     day=valid_date(form_text("day",10)); category=form_text("category",40);detail=form_text("detail",150)
                     amount=int(form_text("amount",15))
-                    if category not in {"Publicidad","Patrocinio","Licencia API","Informe","Otro"} or not 1<=amount<=1_000_000_000_000 or day>now_day(): raise ValueError("Confirma fecha, categoría y monto entero en COP.")
+                    if category not in {"Publicidad","Patrocinio","Licencia API","Informe","Suscripción","Otro"} or not 1<=amount<=1_000_000_000_000 or day>now_day(): raise ValueError("Confirma fecha, categoría y monto entero en COP.")
                     con.execute("INSERT INTO commercial_income VALUES(?,?,?,?,?,?)",(secrets.token_hex(12),day,category,detail,amount,timestamp()))
                 elif action=="income-remove":
                     con.execute("DELETE FROM commercial_income WHERE id=?",(request.form.get("id",""),))
@@ -418,6 +440,17 @@ def manage():
                     con.execute("INSERT INTO commercial_clients VALUES(?,?,?,?,?,?)",(secrets.token_hex(12),name,hashlib.sha256(secret.encode()).hexdigest(),limit,1,timestamp()))
                 elif action=="client-revoke":
                     con.execute("UPDATE commercial_clients SET active=0 WHERE id=?",(request.form.get("id",""),))
+                elif action=="user-plan":
+                    username=form_text("username",32);plan=form_text("plan",12)
+                    if plan not in PLANS or not con.execute("SELECT username FROM commercial_users WHERE username=?",(username,)).fetchone():
+                        raise ValueError("Usuario o plan inválido.")
+                    if plan=="free":
+                        con.execute("DELETE FROM commercial_plan_grants WHERE username=?",(username,))
+                    else:
+                        expires=valid_date(form_text("expires",10))
+                        if not today_co()<=expires<=(date.fromisoformat(today_co())+timedelta(days=730)).isoformat():
+                            raise ValueError("El vencimiento debe estar entre hoy y los próximos 730 días.")
+                        con.execute("INSERT INTO commercial_plan_grants VALUES(?,?,?,?) ON CONFLICT(username) DO UPDATE SET plan=excluded.plan,expires=excluded.expires,updated=excluded.updated",(username,plan,expires,timestamp()))
                 elif action=="user-remove":
                     con.execute("DELETE FROM commercial_users WHERE username=?",(request.form.get("username",""),))
                 else: raise ValueError("Acción inválida.")
@@ -425,7 +458,7 @@ def manage():
         except (ValueError, OverflowError) as exc: error=str(exc);secret=None
     data=dashboard_data()
     with database() as con:
-        accounts=[dict(r) for r in con.execute("SELECT username,created,favorite FROM commercial_users ORDER BY created DESC LIMIT 200").fetchall()]
+        accounts=[dict(r) for r in con.execute("SELECT u.username,u.created,u.favorite,p.plan,p.expires FROM commercial_users u LEFT JOIN commercial_plan_grants p ON u.username=p.username AND p.expires>=? ORDER BY u.created DESC LIMIT 200",(today_co(),)).fetchall()]
     return page("commercial_admin.html",title="Panel comercial",secret=secret,error=error,accounts=accounts,**data)
 
 @commercial.get("/comercial/exportar.csv")
@@ -451,7 +484,7 @@ def partner_events():
     if not client: return jsonify(error="Token inválido o revocado."),401
     if not reserve("api:"+client["id"],datetime.now(timezone.utc).date().isoformat(),client["daily_limit"]): return jsonify(error="Cuota diaria agotada."),429
     sport=request.args.get("sport","all")
-    if sport not in SPORTS: return jsonify(error="Deporte no válido."),400
+    if sport not in public_labels(): return jsonify(error="Deporte no válido."),400
     try: limit=max(1,min(100,int(request.args.get("limit","30"))))
     except ValueError: return jsonify(error="Límite inválido."),400
     mode="real" if api_real() else "demo"

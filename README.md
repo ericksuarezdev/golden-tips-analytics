@@ -65,3 +65,6 @@ No es posible ofrecer siete feeds de Colombia de manera instantánea y gratuita 
 ## 5. Pruebas y límites
 
 Ejecuta PROBAR.bat, o `python -m unittest discover -s tests -v`. Los tests verifican SQLite, aislamiento demo, endpoints, seguridad, registro histórico, modelo, simulación, cuenta local de cuota, pruebas con respuestas simuladas de proveedores. PostgreSQL está contemplado en el código y migraciones pero se debe verificar con tu conexión real de Render; no se incluye acceso a tus claves. No se prueba ningún precio vivo sin tus credenciales de API. La cobertura depende de licencias y temporadas.
+
+## V9 — lanzamiento comercial de prueba
+Consulta [CAMBIOS-V9.md](CAMBIOS-V9.md) para el alcance fútbol/NBA, los tres planes y el procedimiento de activación administrativa sin pagos. Los datos reales y su redistribución siguen sujetos a permisos y disponibilidad verificados.

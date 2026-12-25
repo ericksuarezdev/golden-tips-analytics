@@ -5,6 +5,12 @@ const titles={overview:"Panorama general",events:"Calendario y resultados",match
 const state={mode:"demo",sport:"all",page:"overview",overview:null,detail:null,eventId:null,search:"",filter:"all",model:"poisson",oddsFilter:"",seriesSelection:"",connections:null,predictions:null,leagueFilter:"",teamFilter:""};
 try{state.mode=localStorage.getItem("golden-mode")==="real"?"real":"demo"}catch{}
 const publicViewer=document.querySelector('meta[name="gta-viewer"]')?.content==="1",realAllowed=document.querySelector('meta[name="gta-real"]')?.content==="1",csrfToken=document.querySelector('meta[name="gta-csrf"]')?.content||"";
+const membership=document.querySelector('meta[name="gta-plan"]')?.content||"premium";
+const launchSports=document.querySelector('meta[name="gta-sports"]')?.content||"all";
+const planRank={free:0,standard:1,premium:2};
+const pageMin={standings:1,playerStats:1,props:1,radar:1,ratings:1,availability:1,markets:1,models:1,walkforward:2};
+function pageAllowed(page){return !publicViewer || (planRank[membership]??0)>=(pageMin[page]||0)}
+function membershipNotice(){notify("Esta herramienta requiere otro plan. Consulta Planes en el menú.",true)}
 if(publicViewer&&!realAllowed)state.mode="demo";
 if(publicViewer)document.body.classList.add("public-viewer");if(publicViewer&&!realAllowed)document.body.classList.add("demo-only");
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -225,7 +231,7 @@ async function renderPage(){
  }catch(e){if(token===renderPage.token)c.innerHTML='<div class="alert">'+esc(e.message)+'</div>'+btn("Reintentar","refresh","primary")}
 }
 renderPage.token=0;
-function navigate(page){if(!titles[page]||(publicViewer&&["data","admin","automation","validation","qualityReview","operations"].includes(page)))return;state.page=page;$("#sidebar").classList.remove("open");renderPage();window.scrollTo({top:0,behavior:"instant"})}
+function navigate(page){if(!pageAllowed(page)){membershipNotice();return}if(!titles[page]||(publicViewer&&["data","admin","automation","validation","qualityReview","operations"].includes(page)))return;state.page=page;$("#sidebar").classList.remove("open");renderPage();window.scrollTo({top:0,behavior:"instant"})}
 async function refresh(){state.overview=null;await renderPage();notify("Datos actualizados.")}
 function saveBlob(blob,filename){let url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
 function formValue(form,name){return form.elements[name]?.value??""}
@@ -286,5 +292,5 @@ document.addEventListener("click",async e=>{
 });
 window.addEventListener("resize",()=>{if(state.page==="markets")drawOdds()});
 function clock(){byId("clock").textContent=new Date().toLocaleString("es-CO",{dateStyle:"medium",timeStyle:"short"})}
-async function init(){clock();setInterval(clock,60000);try{const h=await api("/health"),c=await api("/analytics/connections");byId("apiStatus").textContent=h.status==="ok"?"API operativa":"API no disponible";byId("dbStatus").textContent=c.database+" · conexión local"}catch{byId("apiStatus").textContent="API no disponible";byId("apiDot").classList.add("off")}renderPage()}
+async function init(){if(publicViewer&&launchSports!=="all"){for(const key of Object.keys(sports)){if(key!=="all"&&!launchSports.split(",").includes(key))delete sports[key]}}if(publicViewer){document.querySelectorAll("#nav [data-page]").forEach(b=>{const page=b.dataset.page;if(!pageAllowed(page)){b.classList.add("plan-locked");b.title="Requiere "+(pageMin[page]===2?"Premium":"Estándar");const small=document.createElement("small");small.textContent=pageMin[page]===2?"Premium":"Estándar";small.className="plan-lock-label";b.append(small)}})}clock();setInterval(clock,60000);try{const h=await api("/health"),c=await api("/analytics/connections");byId("apiStatus").textContent=h.status==="ok"?"API operativa":"API no disponible";byId("dbStatus").textContent=c.database+" · conexión local"}catch{byId("apiStatus").textContent="API no disponible";byId("apiDot").classList.add("off")}renderPage()}
 window.addEventListener("DOMContentLoaded",init);

@@ -6,6 +6,8 @@ from datetime import datetime, timezone
 from collections import defaultdict
 from flask import Blueprint, current_app, request, jsonify, Response
 from app.db import db_session
+from app.launch import sport_clause, is_public_viewer, public_sports
+from app.plans import plan_at_least
 from app.team_logos import enrich
 from app.professional import state_of,parse_time,safe_score,result_observed_at
 from app.engine.advanced import number, poisson_match, elo_match, normal_margin, calibration
@@ -58,23 +60,25 @@ def invalid(exc):
 def overview():
     sport = request.args.get("sport","all")
     if sport != "all" and sport not in SPORTS: return error("Deporte no válido.")
-    where = "" if sport=="all" else " WHERE sport = ?"
-    args = () if sport=="all" else (sport,)
+    clause,args=sport_clause(sport)
+    where=" WHERE "+clause
+    odds_clause,odds_args=sport_clause(sport,"e.sport")
+    coverage_clause,coverage_args=sport_clause()
     with db() as con:
         events = enrich(con,[event_to_dict(r) for r in con.execute("SELECT * FROM events"+where+" ORDER BY start_time DESC, id DESC LIMIT 500", args).fetchall()])
         stat = con.execute("SELECT COUNT(*) AS n FROM events"+where,args).fetchone()
-        odds_count = con.execute("SELECT COUNT(*) AS n FROM odds o JOIN events e ON e.id=o.event_id"+(" WHERE e.sport=?" if args else ""),args).fetchone()["n"]
-        books = con.execute("SELECT COUNT(DISTINCT bookmaker) AS n FROM odds o JOIN events e ON e.id=o.event_id"+(" WHERE e.sport=?" if args else ""),args).fetchone()["n"]
-        coverage = [dict(r) for r in con.execute("SELECT sport, COUNT(*) AS count FROM events GROUP BY sport ORDER BY sport").fetchall()]
+        odds_count = con.execute("SELECT COUNT(*) AS n FROM odds o JOIN events e ON e.id=o.event_id"+" WHERE "+odds_clause,odds_args).fetchone()["n"]
+        books = con.execute("SELECT COUNT(DISTINCT bookmaker) AS n FROM odds o JOIN events e ON e.id=o.event_id"+" WHERE "+odds_clause,odds_args).fetchone()["n"]
+        coverage = [dict(r) for r in con.execute("SELECT sport, COUNT(*) AS count FROM events WHERE "+coverage_clause+" GROUP BY sport ORDER BY sport",coverage_args).fetchall()]
         sources = [dict(r) for r in con.execute("SELECT source, COUNT(*) AS count FROM events"+where+" GROUP BY source ORDER BY source",args).fetchall()]
-        pred = con.execute("SELECT COUNT(*) AS n FROM predictions").fetchone()["n"]
+        pred = 0 if is_public_viewer() else con.execute("SELECT COUNT(*) AS n FROM predictions").fetchone()["n"]
     return jsonify({"mode":data_mode(),"total_events":stat["n"],"odds_count":odds_count,"bookmakers":books,"predictions":pred,"events":events,"coverage":coverage,"sources":sources,"updated_at":timestamp(),"limit":500})
 
 @analytics.get("/event/<int:event_id>")
 def event_detail(event_id):
     with db() as con:
         event = event_or_404(con,event_id)
-        if not event: return error("Evento no encontrado.",404)
+        if not event or (is_public_viewer() and event["sport"] not in public_sports()): return error("Evento no encontrado.",404)
         enrich(con,[event])
         odds = [row_dict(r) for r in con.execute("SELECT * FROM odds WHERE event_id=? ORDER BY captured_at DESC,id DESC LIMIT 5000",(event_id,)).fetchall()]
         history = [event_to_dict(r) for r in con.execute("""SELECT * FROM events WHERE sport=? AND id<>? AND start_time<? AND home_score IS NOT NULL AND away_score IS NOT NULL AND
@@ -100,6 +104,7 @@ def event_detail(event_id):
             results.append({"opponent":e["away_team"] if ishome else e["home_team"],"opponent_logo":e["away_logo"] if ishome else e["home_logo"],"sport":e["sport"],"date":e["start_time"],"result":"W" if scored>allowed else "D" if scored==allowed else "L","for":scored,"against":allowed})
         r=results[:10]
         return {"team":team,"samples":len(r),"games":r,"wins":sum(x["result"]=="W" for x in r),"avg_for":sum(x["for"] for x in r)/len(r) if r else None,"avg_against":sum(x["against"] for x in r)/len(r) if r else None}
+    if is_public_viewer() and not plan_at_least("standard"): odds=[]
     latest = {}
     for r in odds: latest.setdefault((r["bookmaker"],r.get("region"),r["market"],r["selection"],r["point"]),r)
     return jsonify({"event":event,"forms":[form(event["home_team"]),form(event["away_team"])],"h2h":[e for e in eligible if {e["home_team"],e["away_team"]}=={event["home_team"],event["away_team"]}][:10],"latest_odds":list(latest.values()),"odds_history":odds,"history_limit":5000,"related_events":related})

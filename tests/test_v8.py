@@ -66,6 +66,9 @@ class V8Tests(unittest.TestCase):
         with client.session_transaction() as session:token=session["csrf"]
         self.assertEqual(client.post("/registro",data={"username":"testviewer","password":"viewer-password-long","consent":"yes","_csrf":token}).status_code,302)
         self.assertEqual(client.get("/api/v8/quality",headers={"X-Data-Mode":"demo"}).status_code,403)
+        self.assertEqual(client.get("/api/v8/standings/options",headers={"X-Data-Mode":"demo"}).status_code,403)
+        with db_session(self.real) as con:
+            con.execute("INSERT INTO commercial_plan_grants VALUES(?,?,?,?)",("testviewer","standard","2099-12-31","test"))
         self.assertEqual(client.get("/api/v8/standings/options",headers={"X-Data-Mode":"demo"}).status_code,200)
         self.assertEqual(client.get("/api/v8/standings/options",headers={"X-Data-Mode":"real"}).status_code,403)
     def test_stale_prop_update_ignored(self):
@@ -97,7 +100,7 @@ class V8Tests(unittest.TestCase):
         delayed=[dict(r,updated_at=(base+timedelta(days=100)).isoformat()) for r in rows]
         self.assertEqual(evaluate(delayed)["sports"][0]["samples"],0)
     def test_health_and_v8_assets(self):
-        self.assertEqual(self.c.get("/api/health").json["release"],"8.2.0")
+        self.assertEqual(self.c.get("/api/health").json["release"],"9.0.0")
         with self.c.get("/static/v8.js") as r:self.assertEqual(r.status_code,200)
         self.assertEqual(self.c.get("/api/").status_code,200)
         self.assertEqual(self.get("/walkforward").status_code,200)

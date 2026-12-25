@@ -9,6 +9,7 @@ from app.engine.intelligence import ratings_and_validation
 from app.providers.odds_api import TheOddsAPIProvider
 from app.providers.base import ProviderError
 from app.providers.public_sports import PublicSportsProvider
+from app.launch import configured_sports, odds_league_enabled
 from app.player_stats import ingest as ingest_player_stats
 from app.team_logos import store_catalog, remember, image_url, catalog_rows
 
@@ -39,7 +40,7 @@ def refresh_team_logos(app):
     provider=PublicSportsProvider(timeout=9)
     target=app.config["DATABASE_TARGET"]
     counts={}
-    for sport in ("nba","nfl","nhl","mlb"):
+    for sport in (s for s in ("nba","nfl","nhl","mlb") if s in configured_sports(app)):
         count=0
         try:
             rows=provider.team_catalog(sport)
@@ -165,7 +166,8 @@ def schedule_odds(app):
         row=con.execute("SELECT data FROM model_cache WHERE name='odds_cursor'").fetchone()
         i=int(row["data"]) if row else 0
         con.execute("INSERT INTO model_cache VALUES('odds_cursor',?,?) ON CONFLICT(name) DO UPDATE SET data=excluded.data,updated=excluded.updated",(timestamp(),str(i+1)))
-    leagues=ODDS_SPORTS+["tennis"]
+    leagues=[key for key in ODDS_SPORTS+["tennis"] if odds_league_enabled(key,configured_sports(app))]
+    if not leagues: return "Sin ligas de lanzamiento habilitadas."
     league=leagues[i%len(leagues)]
     if league=="tennis":
         with app.app_context():
@@ -180,7 +182,7 @@ def schedule_odds(app):
 def bootstrap_odds(app):
     """One bounded initial coverage pass; quota reservations remain authoritative."""
     outcomes=[]
-    for _ in range(6):
+    for _ in range(len([key for key in ODDS_SPORTS+["tennis"] if odds_league_enabled(key,configured_sports(app))])):
         try:outcomes.append(schedule_odds(app))
         except (ProviderError,ValueError) as exc:
             # Do not burn more requests if the local quota rejects the reservation.
@@ -306,7 +308,8 @@ def backfill(app):
     with db_session(target) as con:
         r=con.execute("SELECT data FROM model_cache WHERE name='history_cursor_v6'").fetchone()
         i=int(r["data"]) if r else 0
-        sport=SPORTS[i%len(SPORTS)]
+        active=configured_sports(app)
+        sport=active[i%len(active)]
         con.execute("INSERT INTO model_cache VALUES('history_cursor_v6',?,?) ON CONFLICT(name) DO UPDATE SET updated=excluded.updated,data=excluded.data",(timestamp(),str(i+1)))
         name="history_day_v6:"+sport
         r=con.execute("SELECT data FROM model_cache WHERE name=?",(name,)).fetchone()
@@ -340,16 +343,19 @@ def start_scheduler(app):
         time.sleep(15)
         target=app.config["DATABASE_TARGET"]
         while True:
-            jobs=[("futbol-publico",8*3600,lambda:public_soccer_schedule(app))]
-            jobs += [(f"historico-publico-{s}",24*3600,lambda s=s:public_history(app,s)) for s in ("nba","nfl","nhl","mlb","tennis")]
-            jobs += [("estadisticas-futbol-publico",1800,lambda:player_batch(app,"football","espn_football",3))]
-            jobs += [(f"jugadores-publicos-{s}",1800,lambda s=s:player_batch(app,s,limit=3)) for s in ("nfl","nhl","mlb")]
-            jobs += [("jugadores-nba-ampliado",1800,lambda:ingest_nba(app)),("escudos-futbol-publico",86400,lambda:public_soccer_logos(app))]
-            jobs += [("escudos-equipos",86400,lambda:refresh_team_logos(app))]+[(f"calendario-{s}",3600*4,lambda s=s:schedule_events(app,s)) for s in SPORTS if s!="football" or os.getenv("API_FOOTBALL_KEY")]
-            if os.getenv("API_FOOTBALL_KEY"):
+            active=configured_sports(app)
+            jobs=[("futbol-publico",8*3600,lambda:public_soccer_schedule(app))] if "football" in active else []
+            jobs += [(f"historico-publico-{s}",24*3600,lambda s=s:public_history(app,s)) for s in ("nba","nfl","nhl","mlb","tennis") if s in active]
+            if "football" in active: jobs += [("estadisticas-futbol-publico",1800,lambda:player_batch(app,"football","espn_football",3)),("escudos-futbol-publico",86400,lambda:public_soccer_logos(app))]
+            jobs += [(f"jugadores-publicos-{s}",1800,lambda s=s:player_batch(app,s,limit=3)) for s in ("nfl","nhl","mlb") if s in active]
+            if "nba" in active: jobs += [("jugadores-nba-ampliado",1800,lambda:ingest_nba(app))]
+            if any(s in active for s in ("nba","nfl","nhl","mlb")): jobs += [("escudos-equipos",86400,lambda:refresh_team_logos(app))]
+            jobs += [(f"calendario-{s}",3600*4,lambda s=s:schedule_events(app,s)) for s in active if s!="football" or os.getenv("API_FOOTBALL_KEY")]
+            if "football" in active and os.getenv("API_FOOTBALL_KEY"):
                 jobs += [("conexion-football",12*3600,lambda:probe_football(app)),("bajas-alineaciones",4*3600,lambda:football_availability(app)),("estadisticas-football",7200,lambda:ingest_player_stats(app,"football"))]
             if os.getenv("THE_ODDS_API_KEY") or os.getenv("ODDS_API_KEY"):
-                jobs += [("conexion-odds",12*3600,lambda:probe_odds(app)),("cuotas-cobertura-inicial",365*86400,lambda:bootstrap_odds(app)),("cuotas",4*3600,lambda:schedule_odds(app)),("props-nba",4*3600,lambda:schedule_props(app))]
+                jobs += [("conexion-odds",12*3600,lambda:probe_odds(app)),("cuotas-cobertura-inicial",365*86400,lambda:bootstrap_odds(app)),("cuotas",4*3600,lambda:schedule_odds(app))]
+                if "nba" in active: jobs += [("props-nba",4*3600,lambda:schedule_props(app))]
             jobs += [("historicos",1800,lambda:backfill(app)),("backtesting",3600,lambda:evaluate(app)),("copia-seguridad",86400,lambda:snapshot(target))]
             for name,interval,fn in jobs:
                 try:

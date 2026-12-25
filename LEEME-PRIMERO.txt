@@ -1,10 +1,10 @@
-GOLDEN TIPS ANALYTICS V8 — INTELIGENCIA Y CALIDAD
+GOLDEN TIPS ANALYTICS V9 — LANZAMIENTO FÚTBOL Y NBA
 =======================================
-Nueva versión de la V7 con clasificación, calidad de datos, validación temporal y mejoras de recuperación.
+Actualización de la rama V8.3: foco comercial en fútbol y NBA, planes Gratis, Estándar y Premium, publicidad según el plan y activación administrativa manual.
 
 PRUEBA EN WINDOWS SIN CAMBIAR TU VERSION ACTUAL
 1. Cierra la aplicación anterior (Ctrl+C en la ventana del servidor).
-2. Extrae este ZIP en una carpeta nueva, por ejemplo C:\golden-tips-v8.
+2. Extrae este ZIP en una carpeta nueva, por ejemplo C:\golden-tips-v9.
 3. Entra en la carpeta golden-tips-analytics, donde está run.py.
 4. Haz doble clic en ACTIVAR_COMERCIAL.bat.
 5. Si solicita una contraseña de administrador, crea una privada de
@@ -29,7 +29,9 @@ PARA USAR TUS FUENTES REALES
 
 PARA VERIFICAR
 - PROBAR.bat ejecuta las pruebas de la aplicación.
-- CAMBIOS-V8.md explica qué cambió, qué se comprobó y qué sigue pendiente.
+- CAMBIOS-V9.md explica los cambios, controles y límites.
+- Panel comercial > Usuarios y planes: activa un plan con vencimiento.
+- La página /planes muestra precios de referencia, no realiza cobros.
 - AUDITORIA-V6.md y LEEME-V6-PRIMERO.txt contienen los antecedentes
   técnicos y las precauciones para migrar una instalación existente.
 

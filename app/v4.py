@@ -5,6 +5,7 @@ from flask import Blueprint, request, jsonify, current_app, Response, g
 from werkzeug.security import generate_password_hash
 from app.analytics import db, data_mode, payload, timestamp, event_to_dict, SPORTS, label, row_dict
 from app.db import db_session
+from app.launch import sport_clause
 from app.v4data import put_log, put_quote, snapshot, alert
 from app.engine.intelligence import prop_summary, ratings_and_validation, monte_carlo, logistic
 
@@ -31,7 +32,8 @@ def props():
     sport=request.args.get("sport","all"); n=int(request.args.get("window",10))
     if n not in (5,10,20): raise ValueError("Ventana inválida.")
     with db() as con:
-        quotes=[dict(r) for r in con.execute("SELECT * FROM prop_quotes WHERE start_time>?"+(" AND sport=?" if sport!="all" else "")+" ORDER BY captured DESC LIMIT 1000",(timestamp(),sport) if sport!="all" else (timestamp(),)).fetchall()]
+        clause,args=sport_clause(sport)
+        quotes=[dict(r) for r in con.execute("SELECT * FROM prop_quotes WHERE start_time>? AND "+clause+" ORDER BY captured DESC LIMIT 1000",(timestamp(),*args)).fetchall()]
         # Group by exact line and market; not interchangeable across books/regions.
         groups={}
         for q in quotes:
@@ -63,7 +65,7 @@ def props():
                 q["headshot"]=profile["headshot"];q["team"]=profile["team"]
             q["age_minutes"]=max(0,(datetime.now(timezone.utc)-datetime.fromisoformat(dt(q["updated"]))).total_seconds()/60)
             out.append(q)
-        counts=con.execute("SELECT COUNT(*) AS n FROM player_logs").fetchone()["n"]
+        counts=con.execute("SELECT COUNT(*) AS n FROM player_logs WHERE "+clause,args).fetchone()["n"]
     # Rank only historical consistency, not probability; avoid stale entries.
     out.sort(key=lambda x:(x["stats"]["lower"] or -1,x["stats"]["samples"]),reverse=True)
     return jsonify(props=out,logs_count=counts,window=n,books=BOOKS,metrics=METRICS,mode=data_mode())
@@ -72,7 +74,8 @@ def props():
 def players():
     sport=request.args.get("sport","all")
     with db() as con:
-        raw=[dict(r) for r in con.execute("SELECT sport,player,metric,value,played_at,source FROM player_logs"+(" WHERE sport=?" if sport!="all" else "")+" ORDER BY played_at DESC LIMIT 30000",() if sport=="all" else (sport,)).fetchall()]
+        clause,args=sport_clause(sport)
+        raw=[dict(r) for r in con.execute("SELECT sport,player,metric,value,played_at,source FROM player_logs WHERE "+clause+" ORDER BY played_at DESC LIMIT 30000",args).fetchall()]
     series=defaultdict(dict)
     for r in raw:
         series[(r["sport"],r["player"],r["metric"])].setdefault(dt(r["played_at"]),r)
@@ -112,10 +115,11 @@ def import_quotes():
 @v4.get("/intelligence")
 def intel():
     with db() as con:
-        events=[event_to_dict(r) for r in con.execute("SELECT * FROM events WHERE home_score IS NOT NULL AND away_score IS NOT NULL ORDER BY start_time DESC LIMIT 30000").fetchall()]
+        clause,args=sport_clause(request.args.get("sport","all"))
+        events=[event_to_dict(r) for r in con.execute("SELECT * FROM events WHERE home_score IS NOT NULL AND away_score IS NOT NULL AND "+clause+" ORDER BY start_time DESC LIMIT 30000",args).fetchall()]
         # Current rating uses latest completed games; validation runs on chronological data.
         result=ratings_and_validation(events)
-        upcoming=[event_to_dict(r) for r in con.execute("SELECT * FROM events WHERE start_time>? ORDER BY start_time LIMIT 500",(timestamp(),)).fetchall()]
+        upcoming=[event_to_dict(r) for r in con.execute("SELECT * FROM events WHERE start_time>? AND "+clause+" ORDER BY start_time LIMIT 500",(timestamp(),*args)).fetchall()]
         models={m["sport"]:m for m in result["models"] if m["status"]=="evaluated" and m["brier"]<m["baseline_brier"]}
         teams={(r["sport"],r["team"]):r for r in result["teams"]}
         projections=[]
@@ -134,7 +138,8 @@ def simulation():
 
 @v4.get("/availability")
 def availability():
-    with db() as con: rows=[dict(r) for r in con.execute("SELECT * FROM availability ORDER BY updated DESC LIMIT 500").fetchall()]
+    clause,args=sport_clause(request.args.get("sport","all"))
+    with db() as con: rows=[dict(r) for r in con.execute("SELECT * FROM availability WHERE "+clause+" ORDER BY updated DESC LIMIT 500",args).fetchall()]
     return jsonify(items=rows)
 
 @v4.post("/availability")

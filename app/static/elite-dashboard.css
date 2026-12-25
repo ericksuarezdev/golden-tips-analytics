@@ -53,3 +53,5 @@ form[data-v8form="link"] input{min-width:170px;margin:4px 0}
 .v82-logo-card img{width:68px;height:68px;object-fit:contain}.v82-logo-card small{opacity:.7;font-size:12px}
 .v82-player{display:flex;align-items:center;gap:8px}.v82-player-photo{object-fit:contain;width:38px;height:38px;border-radius:8px;background:rgba(255,255,255,.05)}
 .v82-pager{display:flex;justify-content:flex-end;gap:8px;margin:12px 0}
+
+.plan-locked .plan-lock-label{font-size:9px;color:#d9bc81;margin-left:auto;flex-shrink:0}.plan-locked{opacity:.78}

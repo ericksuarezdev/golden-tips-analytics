@@ -21,9 +21,11 @@ class V7Tests(unittest.TestCase):
         self.env.stop()
     def test_portal_assets_and_sports(self):
         r = self.c.get("/inicio")
-        self.assertIn(b"elite-portal.css?v=8",r.data)
-        for sport in ("football","nba","tennis","nfl","nhl","mlb"):
+        self.assertIn(b"elite-portal.css?v=9",r.data)
+        for sport in ("football","nba"):
             self.assertIn(("sport-"+sport).encode(),r.data)
+        for sport in ("tennis","nfl","nhl","mlb"):
+            self.assertNotIn(("sport-"+sport).encode(),r.data)
         for path in ("elite-portal.css","elite-dashboard.css","assets/stadium.png"):
             with self.c.get("/static/"+path) as response:
                 self.assertEqual(response.status_code,200)
@@ -33,8 +35,8 @@ class V7Tests(unittest.TestCase):
             token=session["csrf"]
         self.c.post("/acceso",data={"username":"admin","password":"private-test-only-password","_csrf":token})
         r=self.c.get("/api/")
-        self.assertIn(b"elite-dashboard.css?v=8",r.data)
-        self.assertIn(b'class="version">V8',r.data)
+        self.assertIn(b"elite-dashboard.css?v=9",r.data)
+        self.assertIn(b'class="version">V9',r.data)
         demo=self.c.get("/api/analytics/overview",headers={"X-Data-Mode":"demo"}).json
         real=self.c.get("/api/analytics/overview",headers={"X-Data-Mode":"real"}).json
         self.assertGreater(demo["total_events"],0)

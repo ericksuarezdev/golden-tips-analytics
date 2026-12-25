@@ -3,7 +3,7 @@ Object.assign(titles,{props:"Player props",radar:"Radar del día",ratings:"Ratin
 Object.assign(sports,{nba:["NBA","🏀"],tennis:["Tenis","🎾"],nfl:["NFL","🏈"],nhl:["NHL","🏒"],mlb:["MLB","⚾"]});
 const V={window:10,search:"",metric:"all",book:"all",props:null};
 const bookNames=["Rushbet","Betano","BetPlay","Wplay","Stake","Betsson","Sportium"];
-function quick(icon,title,desc,page){return '<button class="quick-card" data-page="'+page+'"><span class="quick-icon">'+icon+'</span><div><b>'+title+'</b><small>'+desc+'</small></div></button>'}
+function quick(icon,title,desc,page){if(!pageAllowed(page))desc="Requiere "+(pageMin[page]===2?"Premium":"Estándar");return '<button class="quick-card" data-page="'+page+'"><span class="quick-icon">'+icon+'</span><div><b>'+title+'</b><small>'+desc+'</small></div></button>'}
 function bookCoverage(){return '<div class="coverage-grid">'+bookNames.map(b=>'<div class="coverage-book"><b>'+esc(b)+'</b><small>Colombia · sin feed verificado</small></div>').join("")+'</div><p class="note">Las cuotas internacionales se identifican por región. No se atribuyen a la versión colombiana de una casa sin un proveedor verificado.</p>'}
 const v7Colors={football:"#45d6a0",nba:"#f6a65f",tennis:"#e3db70",nfl:"#a59aff",nhl:"#67c7f7",mlb:"#f28298"};
 let v7Window="upcoming";
@@ -13,7 +13,7 @@ function v7Fixture(e){
 }
 function v7Coverage(covered){
  const total=covered.reduce((n,c)=>n+Number(c.count||0),0),max=Math.max(1,...covered.map(c=>c.count));
- return '<div class="coverage-summary"><strong>'+fmt(total)+'</strong><span>Encuentros registrados<br><b>'+covered.filter(c=>c.count>0).length+' de 6</b> deportes con datos</span></div><div class="chart-rows v7-chart">'+Object.entries(sports).filter(([k])=>k!=="all").map(([k,[label,icon]])=>{const n=covered.find(c=>c.sport===k)?.count||0;return '<div class="chart-row" style="--sport-color:'+v7Colors[k]+'"><span>'+icon+' '+label+'</span><div class="bar-bg"><div class="bar-fill" style="width:'+100*n/max+'%"></div></div><b>'+fmt(n)+'</b></div>'}).join("")+'</div>';
+ return '<div class="coverage-summary"><strong>'+fmt(total)+'</strong><span>Encuentros registrados<br><b>'+covered.filter(c=>c.count>0).length+' de '+(Object.keys(sports).length-1)+'</b> deportes con datos</span></div><div class="chart-rows v7-chart">'+Object.entries(sports).filter(([k])=>k!=="all").map(([k,[label,icon]])=>{const n=covered.find(c=>c.sport===k)?.count||0;return '<div class="chart-row" style="--sport-color:'+v7Colors[k]+'"><span>'+icon+' '+label+'</span><div class="bar-bg"><div class="bar-fill" style="width:'+100*n/max+'%"></div></div><b>'+fmt(n)+'</b></div>'}).join("")+'</div>';
 }
 async function dashboardV4(){
  const d=state.overview||{},events=currentEvents(),today=localDay();
@@ -21,7 +21,7 @@ async function dashboardV4(){
  const todays=events.filter(e=>e.start_time&&dayKey(e.start_time)===today).sort((a,b)=>String(a.start_time).localeCompare(String(b.start_time)));
  const upcoming=events.filter(e=>e.state==="scheduled"&&e.start_time&&new Date(e.start_time).getTime()>Date.now()).sort((a,b)=>a.start_time.localeCompare(b.start_time));
  const recent=events.filter(e=>e.is_final).sort((a,b)=>String(b.start_time).localeCompare(String(a.start_time)));
- const data=await Promise.allSettled([(publicViewer?Promise.resolve({}):api("/v4/system")),(publicViewer?Promise.resolve({}):api("/analytics/predictions")),api("/v4/props?sport="+state.sport+"&window=10")]);
+ const data=await Promise.allSettled([(publicViewer?Promise.resolve({}):api("/v4/system")),(publicViewer?Promise.resolve({}):api("/analytics/predictions")),pageAllowed("props")?api("/v4/props?sport="+state.sport+"&window=10"):Promise.resolve({})]);
  const sys=data[0].value||{},p=data[1].value||{},prop=data[2].value||{};
  const chosen=upcoming.find(e=>e.source==="the_odds_api")||upcoming[0];
  const chosenDetail=chosen?await api("/analytics/event/"+chosen.id).catch(()=>null):null;
@@ -32,7 +32,7 @@ async function dashboardV4(){
  return '<div class="v7-overview">'+
  '<div class="heading v7-pagehead"><div><h1>Centro de inteligencia</h1><p>Panorama general · '+esc(sportName(state.sport))+'</p></div><div class="actions">'+(!publicViewer?btn("Conectar fuentes","go-data","subtle"):"")+btn("Actualizar datos","refresh","")+'</div></div>'+
  '<section class="hero-v4"><div class="hero-copy"><span class="hero-overline">GOLDEN TIPS / INTELLIGENCE</span><h2>El juego cambia.<br><em>Los datos hablan.</em></h2><p>Explora encuentros, analiza rendimientos y compara información de mercado.</p><div class="actions">'+btn("Explorar partidos →","go-events","primary")+btn("Laboratorio de modelos","go-models","hero-secondary")+'</div></div><div class="hero-caption"><span></span>'+ (state.mode==="demo"?"ENTORNO DE PRUEBA":"BASE REAL / MANUAL")+'</div></section>'+
- '<div class="kpi-grid v7-kpis">'+kpi("Encuentros guardados",fmt(d.total_events||0),"Base completa · seis deportes","◷")+kpi("Capturas de cuotas",fmt(d.odds_count||0),"Histórico almacenado","≋")+kpi("Líneas de jugadores",fmt(prop.props?.length||0),"Próximos eventos · "+sportName(state.sport),"▥")+(publicViewer?kpi("Deportes cubiertos",covered.length,"Según la base seleccionada","◎"):kpi("Acierto registrado",metrics.samples?pct(metrics.accuracy):"—",metrics.samples?metrics.samples+" predicciones resueltas":"Sin muestra resuelta","◎"))+'</div>'+
+ '<div class="kpi-grid v7-kpis">'+kpi("Encuentros guardados",fmt(d.total_events||0),"Base disponible · "+(Object.keys(sports).length-1)+" deportes","◷")+kpi("Capturas de cuotas",fmt(d.odds_count||0),"Histórico almacenado","≋")+kpi("Líneas de jugadores",fmt(prop.props?.length||0),"Próximos eventos · "+sportName(state.sport),"▥")+(publicViewer?kpi("Deportes cubiertos",covered.length,"Según la base seleccionada","◎"):kpi("Acierto registrado",metrics.samples?pct(metrics.accuracy):"—",metrics.samples?metrics.samples+" predicciones resueltas":"Sin muestra resuelta","◎"))+'</div>'+
  '<div class="v7-analysis-grid"><section class="panel fixture-panel"><div class="panel-header"><div><h2>Encuentros</h2><p>Calendario · '+esc(sportName(state.sport))+'</p></div>'+btn("Calendario completo →","go-events","small subtle")+'</div><div class="window-tabs">'+tab("upcoming","Próximos",upcoming.length)+tab("today","Hoy",todays.length)+tab("recent","Finalizados",recent.length)+'</div>'+(list.length?'<div class="fixtures-grid">'+list.slice(0,4).map(v7Fixture).join("")+'</div>':empty("Sin encuentros para este filtro","Elige otro periodo o explora los registros disponibles."))+'</section>'+
  panel("Cobertura deportiva","Registros por disciplina",v7Coverage(covered))+'</div>'+
  '<div class="quick-grid v7-quick">'+quick("▥","Player props","Historial y estadísticas","props")+quick("✦","Radar estadístico","Tendencias de jugadores","radar")+quick("↗","Ratings y modelos","Evaluación cuantitativa","ratings")+(!publicViewer?quick("◴","Automatización","Estado de las fuentes","automation"):"")+'</div>'+

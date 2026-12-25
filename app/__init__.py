@@ -14,6 +14,8 @@ from app.routes import api
 from app.analytics import analytics
 from app.demo import seed_demo
 from app.commercial import commercial, init_commercial, session_role, verify_csrf, throttle
+from app.plans import api_requirement, plan_at_least
+from app.launch import configured_sports, public_sports
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
@@ -36,6 +38,12 @@ def create_app(test_config=None):
         SESSION_COOKIE_SECURE=os.getenv("RENDER")=="true" or os.getenv("SECURE_COOKIES")=="1",
         PERMANENT_SESSION_LIFETIME=timedelta(hours=8))
     if test_config: app.config.update(test_config)
+    configured_sports(app)
+    for key,default in (("STANDARD_PRICE_COP",9900),("PREMIUM_PRICE_COP",19900)):
+        value=int(app.config.get(key,os.getenv(key,str(default))))
+        if not 0<value<=10000000: raise ValueError("Precio del plan inválido.")
+        app.config[key]=value
+    if app.config["STANDARD_PRICE_COP"]>=app.config["PREMIUM_PRICE_COP"]: raise ValueError("El plan Premium debe superar el precio Estándar.")
     if app.config["COMMERCIAL_ENABLED"]:
         if len(os.getenv("APP_PASSWORD",""))<12 or (not app.config.get("TESTING") and len(os.getenv("SECRET_KEY",""))<32):
             raise RuntimeError("Modo comercial: configura APP_PASSWORD (12+) y SECRET_KEY (32+ caracteres).")
@@ -79,6 +87,12 @@ def create_app(test_config=None):
                 if request.headers.get("X-Data-Mode")!="demo" and not app.config["PUBLIC_REAL_DATA"]:
                     return jsonify(error="Datos reales no habilitados para usuarios públicos."),403
                 import re
+                sport=request.args.get("sport","all")
+                if sport!="all" and sport not in public_sports():
+                    return jsonify(error="Este deporte no está habilitado para el lanzamiento."),400
+                required=api_requirement(request.path)
+                if not plan_at_least(required):
+                    return jsonify(error="Consulta los planes para acceder a esta función.",required_plan=required),403
                 allowed_get={"/api/sports","/api/events","/api/analytics/overview","/api/v4/props","/api/v4/players","/api/v4/intelligence","/api/v4/availability","/api/v8/standings/options","/api/v8/standings","/api/v8/walkforward","/api/v8/player-stats","/api/v8/team-catalog"}
                 allowed_post={"/api/analytics/model/poisson","/api/analytics/model/elo","/api/analytics/model/margin","/api/analytics/market","/api/analytics/margin","/api/analytics/calibration","/api/v4/simulation"}
                 if request.method in {"GET","HEAD"} and (request.path in allowed_get or re.fullmatch(r"/api/analytics/event/\d+",request.path)): return

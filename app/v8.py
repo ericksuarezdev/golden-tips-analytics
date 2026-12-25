@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone, date
 from flask import Blueprint, request, jsonify, g
 from app.analytics import db, data_mode, payload, timestamp, event_to_dict, label
 from app.db import db_session, is_postgres
+from app.launch import sport_clause
 from app.professional import parse_time, safe_score, state_of, SPORTS
 from app.engine.walkforward import evaluate
 
@@ -58,8 +59,8 @@ def eligible_pair(a,b):
     return True
 
 def list_events(con, sport="all", only_final=False, max_rows=MAX_ROWS):
-    where=[];args=[]
-    if sport!="all": where.append("sport=?");args.append(sport)
+    clause,params=sport_clause(sport)
+    where=[clause];args=list(params)
     if only_final: where.append("home_score IS NOT NULL AND away_score IS NOT NULL")
     query="SELECT * FROM events"+(" WHERE "+" AND ".join(where) if where else "")+" ORDER BY start_time DESC,id DESC LIMIT ?"
     rows=con.execute(query,(*args,max_rows+1)).fetchall()
@@ -175,8 +176,8 @@ def quality():
 def standings_options():
     sport=sport_arg()
     with db() as con:
-        sql="SELECT sport,league,source,COUNT(*) AS n FROM events"+(" WHERE sport=?" if sport!="all" else "")+" GROUP BY sport,league,source ORDER BY n DESC,league LIMIT 301"
-        args=(sport,) if sport!="all" else ()
+        clause,args=sport_clause(sport)
+        sql="SELECT sport,league,source,COUNT(*) AS n FROM events WHERE "+clause+" GROUP BY sport,league,source ORDER BY n DESC,league LIMIT 301"
         rows=con.execute(sql,args).fetchall()
     return jsonify(options=[dict(r) for r in rows[:300]],limited=len(rows)>300,mode=data_mode())
 
@@ -251,8 +252,8 @@ def player_stats():
     search=request.args.get("q","").strip()[:100]
     metric=request.args.get("metric","")
     event_id=request.args.get("event_id","")
-    where=[]; args=[]
-    if sport!="all": where.append("p.sport=?");args.append(sport)
+    clause,params=sport_clause(sport,"p.sport")
+    where=[clause];args=list(params)
     if metric:
         if metric not in METRICS:raise ValueError("Métrica inválida.")
         where.append("p.metric=?");args.append(metric)
@@ -277,8 +278,8 @@ def team_catalog():
     """One row per stored source image, not a claim of unique teams."""
     from app.team_logos import image_url
     sport=sport_arg(); page=page_number(); search=request.args.get("q","").strip()[:100]
-    where=[];args=[]
-    if sport!="all":where.append("sport=?");args.append(sport)
+    clause,params=sport_clause(sport)
+    where=[clause];args=list(params)
     if search:
         where.append("(LOWER(canonical) LIKE ? OR LOWER(name_key) LIKE ?)")
         args.extend(["%"+search.lower()+"%"]*2)

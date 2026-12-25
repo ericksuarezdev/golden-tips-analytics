@@ -2,6 +2,7 @@ from math import isfinite
 import re
 from datetime import datetime, timezone
 from app.analytics import db
+from app.launch import sport_clause, public_sports, is_public_viewer
 from app.professional import normalize_time, safe_score, state_of, result_observed_at
 from app.team_logos import image_url, remember, enrich
 from flask import Blueprint, current_app, jsonify, request, send_from_directory, render_template, g
@@ -27,7 +28,7 @@ def health():
         "status": "ok",
         "app": "Golden Tips Analytics",
         "version": "6.0.0" if current_app.config.get("COMMERCIAL_ENABLED") else "4.0.0",
-        "release": "8.2.0"
+        "release": "9.0.0"
     })
 
 
@@ -315,14 +316,15 @@ def public_sport_statistics(sport, event_id):
 
 @api.get("/sports")
 def sports():
-    return jsonify({"sports": [
+    items = [
         {"id": "football", "name": "Fútbol", "statistics_source": "API-Football (clave) / ESPN público (no oficial; ligas seleccionadas)", "odds_source": "The Odds API (optional key)", "status": "public_data_available"},
         {"id": "nba", "name": "NBA", "statistics_source": "ESPN public scoreboard/summary (unofficial)", "odds_source": "The Odds API (optional key)", "status": "public_data_available"},
         {"id": "tennis", "name": "Tenis", "statistics_source": "ESPN ATP/WTA scoreboard/summary (unofficial)", "odds_source": "The Odds API (optional key)", "status": "public_data_available"},
         {"id": "nfl", "name": "NFL", "statistics_source": "ESPN public scoreboard/summary (unofficial)", "odds_source": "The Odds API (optional key)", "status": "public_data_available"},
         {"id": "nhl", "name": "NHL", "statistics_source": "NHL public web API (undocumented)", "odds_source": "The Odds API (optional key)", "status": "public_data_available"},
         {"id": "mlb", "name": "MLB", "statistics_source": "MLB Stats API public endpoints", "odds_source": "The Odds API (optional key)", "status": "public_data_available"}
-    ]})
+    ]
+    return jsonify(sports=[x for x in items if not is_public_viewer() or x["id"] in public_sports()])
 
 
 @api.get("/events")
@@ -332,7 +334,8 @@ def list_events():
         offset=max(0,min(1000000,int(request.args.get("offset","0"))))
     except ValueError: return jsonify(error="Paginación inválida."),400
     with db() as con:
-        rows = con.execute("SELECT * FROM events ORDER BY start_time DESC, id DESC LIMIT ? OFFSET ?",(limit,offset)).fetchall()
+        clause,args=sport_clause()
+        rows = con.execute("SELECT * FROM events WHERE "+clause+" ORDER BY start_time DESC, id DESC LIMIT ? OFFSET ?",(*args,limit,offset)).fetchall()
 
         events = enrich(con,[dict(r) for r in rows])
     return jsonify({"events": events,"limit":limit,"offset":offset})
@@ -531,12 +534,13 @@ def backtest_binary():
 @api.get("/")
 def dashboard():
     if current_app.config.get("COMMERCIAL_ENABLED"):
-        from app.commercial import csrf, session_role, current_campaigns, metric
-        campaigns=current_campaigns() if g.role=="public_viewer" else []
+        from app.commercial import csrf, session_role, visible_campaigns, metric
+        from app.plans import viewer_plan
+        campaigns=visible_campaigns() if g.role=="public_viewer" else []
         if g.role=="public_viewer":
             metric("page","dashboard")
             for c in campaigns: metric("impression",c["id"])
-        return render_template("dashboard.html",public_viewer=g.role=="public_viewer",real_allowed=current_app.config["PUBLIC_REAL_DATA"],token=csrf() if session_role() else "",admin=g.role=="admin",campaigns=campaigns)
+        return render_template("dashboard.html",public_viewer=g.role=="public_viewer",real_allowed=current_app.config["PUBLIC_REAL_DATA"],token=csrf() if session_role() else "",admin=g.role=="admin",campaigns=campaigns,plan=viewer_plan() if g.role=="public_viewer" else "premium",launch_sports=",".join(public_sports()) if g.role=="public_viewer" else "all")
     return send_from_directory(
         current_app.static_folder,
         "index.html"

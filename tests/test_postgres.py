@@ -69,5 +69,20 @@ class PostgresTests(unittest.TestCase):
                     self.assertEqual(c.get("/api/v8/player-stats?sport=nfl",headers=headers).json["rows"][0]["team_logo"],catalog["rows"][0]["logo_url"])
                     self.assertGreater(snapshot(scoped)["bytes"],0)
                     self.assertEqual(c.get("/calidad").status_code,200)
+                    # V9: grant storage, account expiry and launch filtering on PostgreSQL.
+                    viewer=app.test_client();viewer.get("/inicio")
+                    with viewer.session_transaction() as ss: vtoken=ss["csrf"]
+                    self.assertEqual(viewer.post("/registro",data={"username":"postgresfan","password":"postgres-private-test-password","consent":"yes","_csrf":vtoken}).status_code,302)
+                    self.assertEqual(viewer.get("/informe.csv").status_code,403)
+                    expires=(now+timedelta(days=3)).date().isoformat()
+                    self.assertEqual(c.post("/comercial",data={"action":"user-plan","username":"postgresfan","plan":"premium","expires":expires,"_csrf":token}).status_code,302)
+                    self.assertEqual(viewer.get("/informe.csv").status_code,200)
+                    view_headers={"X-Data-Mode":"demo"}
+                    self.assertTrue(viewer.get("/api/events",headers=view_headers).json["events"])
+                    self.assertLessEqual({e["sport"] for e in viewer.get("/api/events",headers=view_headers).json["events"]},{"football","nba"})
+                    self.assertEqual(viewer.get("/api/v8/walkforward",headers=view_headers).status_code,200)
+                    self.assertEqual(viewer.get("/api/v8/walkforward",headers={"X-Data-Mode":"real"}).status_code,403)
+                    with db_session(scoped) as con: con.execute("UPDATE commercial_plan_grants SET expires='2000-01-01' WHERE username='postgresfan'")
+                    self.assertEqual(viewer.get("/informe.csv").status_code,403)
             finally:
                 root.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))

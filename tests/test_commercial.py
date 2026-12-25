@@ -47,8 +47,8 @@ class CommercialTests(unittest.TestCase):
         self.assertEqual(self.c.post("/api/events",json={},headers=headers).status_code,403)
         self.assertEqual(self.c.post("/api/v4/simulation",json={"home":1,"away":1},headers=headers).status_code,403)
         headers["X-CSRF-Token"]=self.token()
-        self.assertEqual(self.c.post("/api/v4/simulation",json={"home":1,"away":1},headers=headers).status_code,200)
-        self.assertIn(b"demo",self.c.get("/informe.csv").data)
+        self.assertEqual(self.c.post("/api/v4/simulation",json={"home":1,"away":1},headers=headers).status_code,403)
+        self.assertEqual(self.c.get("/informe.csv").status_code,403)
     def test_registration_csrf_and_account_delete(self):
         self.assertEqual(self.c.post("/registro",data={}).status_code,403)
         self.register()
