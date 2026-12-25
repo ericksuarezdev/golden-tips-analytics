@@ -57,6 +57,7 @@ def recovery_reset():
 @commercial.post("/solicitar-plan/<plan>")
 def plan_request(plan):
     user_only()
+    if current_app.config.get("BETA_MODE"):abort(409)
     if plan not in {"standard","premium"}:abort(400)
     if not throttle("plan-request",15):abort(429)
     price=int(current_app.config["STANDARD_PRICE_COP" if plan=="standard" else "PREMIUM_PRICE_COP"])
@@ -86,6 +87,7 @@ def plan_requests():
 def review_request(request_id):
     admin_only()
     action=request.form.get("action")
+    if action=="approved" and current_app.config.get("BETA_MODE"):abort(409)
     if action not in {"approved","rejected"} or (action=="approved" and request.form.get("payment_confirmed")!="yes"):abort(400)
     with database() as con:
         r=con.execute("SELECT * FROM commercial_plan_requests WHERE id=? AND status='pending'",(request_id,)).fetchone()

@@ -28,7 +28,7 @@ def health():
         "status": "ok",
         "app": "Golden Tips Analytics",
         "version": "6.0.0" if current_app.config.get("COMMERCIAL_ENABLED") else "4.0.0",
-        "release": "10.0.0"
+        "release": "11.0.0"
     })
 
 
@@ -538,9 +538,12 @@ def dashboard():
         from app.plans import viewer_plan
         campaigns=visible_campaigns() if g.role=="public_viewer" else []
         if g.role=="public_viewer":
+            from app.beta import record_activity
+            from flask import session
+            record_activity(session.get("username"))
             metric("page","dashboard")
             for c in campaigns: metric("impression",c["id"])
-        return render_template("dashboard.html",public_viewer=g.role=="public_viewer",real_allowed=current_app.config["PUBLIC_REAL_DATA"],token=csrf() if session_role() else "",admin=g.role=="admin",campaigns=campaigns,plan=viewer_plan() if g.role=="public_viewer" else "premium",launch_sports=",".join(public_sports()) if g.role=="public_viewer" else "all")
+        return render_template("dashboard.html",public_viewer=g.role=="public_viewer",real_allowed=current_app.config["PUBLIC_REAL_DATA"],token=csrf() if session_role() else "",admin=g.role=="admin",campaigns=campaigns,beta=current_app.config.get("BETA_MODE",False),plan=viewer_plan() if g.role=="public_viewer" else "premium",launch_sports=",".join(public_sports()) if g.role=="public_viewer" else "all")
     return send_from_directory(
         current_app.static_folder,
         "index.html"

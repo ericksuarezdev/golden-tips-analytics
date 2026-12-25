@@ -1,10 +1,10 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title Golden Tips Analytics - V8
+title Golden Tips Analytics - V11
 echo.
 echo ===============================================
-echo           GOLDEN TIPS ANALYTICS V8
+echo           GOLDEN TIPS ANALYTICS V11
 echo ===============================================
 if not exist ".env" copy /y ".env.example" ".env" >nul
 if not exist ".venv\Scripts\python.exe" (
@@ -26,6 +26,8 @@ echo.
 echo Abre la direccion que aparece junto a Running on.
 echo Para detener Golden Tips, cierra esta ventana o pulsa Ctrl+C.
 set GOLDEN_OPEN_BROWSER=1
+if not defined GTA_BETA_CONFIGURED ".venv\Scripts\python.exe" ACTIVAR_COMERCIAL.py
+if errorlevel 1 goto :fail
 ".venv\Scripts\python.exe" run.py
 if errorlevel 1 goto :fail
 pause

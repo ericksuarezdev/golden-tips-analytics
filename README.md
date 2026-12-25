@@ -1,3 +1,7 @@
+# Golden Tips Analytics V11 · Fútbol abierto
+
+En Windows ejecuta ACTIVAR_BETA.bat. Consulta [la guía](LEEME-PRIMERO.txt) y [las fuentes y limitaciones](CAMBIOS-V11.md). La documentación de versiones anteriores que sigue es histórica.
+
 # Golden Tips Analytics V10 — Professional Analytics
 
 Versión de prueba V10. Lee [LEEME-PRIMERO.txt](LEEME-PRIMERO.txt) y [CAMBIOS-V10.md](CAMBIOS-V10.md). Conserva V9, incorpora centro de partido cronológico de fútbol y NBA, estadísticas de equipo almacenadas, perfil de jugadores, dashboard responsive y solicitudes administrativas de suscripción. Los apartados inferiores son documentación histórica. No se ha activado un procesador de pagos ni publicado datos reales; prueba y respalda antes de cambiar tu servicio.

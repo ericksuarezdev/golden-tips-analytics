@@ -44,7 +44,8 @@ SCHEMA = [
 def init_commercial(target):
     with db_session(target) as con:
         from app.account_v10 import SCHEMA as ACCOUNT_SCHEMA
-        for statement in [*SCHEMA, PLAN_SCHEMA, *ACCOUNT_SCHEMA]: con.execute(statement)
+        from app.beta import SCHEMA as BETA_SCHEMA
+        for statement in [*SCHEMA, PLAN_SCHEMA, *ACCOUNT_SCHEMA, *BETA_SCHEMA]: con.execute(statement)
 
 def database():
     return db_session(current_app.config["DATABASE_TARGET"])
@@ -147,10 +148,15 @@ def current_campaigns():
 def page(template,**kwargs):
     role=session_role()
     plan=viewer_plan() if role=="public_viewer" else ("premium" if role=="admin" else "free")
+    from app.beta import beta_enabled
+    beta=beta_enabled()
     return render_template(template,role=role,username=session.get("username"),token=csrf(),
-        real=public_real(),sports=public_labels(),plan=plan,plans=PLANS,**kwargs)
+        real=public_real(),sports=public_labels(),plan=plan,plans=PLANS,beta=beta,
+        indexable=(not beta or current_app.config["BETA_INDEXABLE"]),base_url=current_app.config["PUBLIC_BASE_URL"],
+        **kwargs)
 
 def visible_campaigns():
+    if current_app.config.get("BETA_MODE"): return []
     role=session_role()
     if role=="admin" or (role=="public_viewer" and viewer_plan()=="premium"): return []
     return current_campaigns()
@@ -195,6 +201,9 @@ def favorite(event_id):
 
 @commercial.get("/inicio")
 def landing():
+    if current_app.config.get("BETA_MODE"):
+        from app.open_archive import archive
+        return archive()
     mode="real" if public_real() else "demo"
     today=local_day()
     with db_session(public_target()) as con:
@@ -207,6 +216,9 @@ def landing():
 
 @commercial.get("/explorar")
 def explore():
+    if current_app.config.get("BETA_MODE"):
+        from app.open_archive import archive
+        return archive()
     sport=request.args.get("sport","all");status=request.args.get("status","all")
     if sport not in public_labels() or status not in STATUS_LABELS: abort(404)
     day_arg=request.args.get("day",local_day().isoformat())
@@ -274,7 +286,7 @@ def login():
     admin=os.getenv("APP_PASSWORD","")
     if username=="admin" and admin and hmac.compare_digest(password.encode(),admin.encode()):
         signin("admin","admin",fingerprint("admin:"+admin))
-        return redirect(url_for("commercial.manage"))
+        return redirect(url_for("commercial.beta_admin" if current_app.config.get("BETA_MODE") else "commercial.manage"))
     with database() as con:
         row=con.execute("SELECT * FROM commercial_users WHERE username=?",(username,)).fetchone()
     if row and len(password)<=128 and check_password_hash(row["password_hash"],password):
@@ -306,6 +318,8 @@ def logout():
 @commercial.route("/mi-cuenta",methods=["GET","POST"])
 def profile():
     user_only()
+    from app.beta import record_activity
+    if request.method=="GET": record_activity(session.get("username"))
     if request.method=="POST":
         favorite=request.form.get("favorite","all")
         if favorite not in public_labels(): abort(400)
@@ -364,14 +378,16 @@ def terms():
 
 @commercial.get("/robots.txt")
 def robots():
-    return Response("User-agent: *\nAllow: /inicio\nAllow: /explorar\nDisallow: /api/\nDisallow: /partido/\nDisallow: /comercial\nDisallow: /mi-cuenta\nDisallow: /acceso\nDisallow: /registro\n"+("Sitemap: "+current_app.config["PUBLIC_BASE_URL"].rstrip("/")+"/sitemap.xml\n" if current_app.config.get("PUBLIC_BASE_URL") else ""),mimetype="text/plain")
+    if current_app.config.get("BETA_MODE") and not current_app.config.get("BETA_INDEXABLE"):
+        return Response("User-agent: *\nDisallow: /\n",mimetype="text/plain")
+    return Response("User-agent: *\nAllow: /inicio\nAllow: /explorar\nDisallow: /api/\nDisallow: /partido/\nDisallow: /comercial\nDisallow: /mi-cuenta\nDisallow: /acceso\nDisallow: /registro\nDisallow: /recuperar\nDisallow: /sugerencias\nDisallow: /video\nDisallow: /informe.csv\n"+("Sitemap: "+current_app.config["PUBLIC_BASE_URL"].rstrip("/")+"/sitemap.xml\n" if current_app.config.get("PUBLIC_BASE_URL") else ""),mimetype="text/plain")
 
 @commercial.get("/sitemap.xml")
 def sitemap():
     from xml.sax.saxutils import escape
     base=current_app.config.get("PUBLIC_BASE_URL","").rstrip("/")
-    if not base: abort(404)
-    paths=["/inicio","/explorar","/planes","/desarrolladores","/privacidad","/terminos"]+["/explorar?sport="+s for s in public_sports()]
+    if not base or (current_app.config.get("BETA_MODE") and not current_app.config.get("BETA_INDEXABLE")): abort(404)
+    paths=["/inicio","/cobertura","/privacidad","/terminos"] if current_app.config.get("BETA_MODE") else ["/inicio","/explorar","/planes","/desarrolladores","/privacidad","/terminos","/cobertura"]+["/explorar?sport="+s for s in public_sports()]
     return Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join("<url><loc>"+escape(base+p)+"</loc></url>" for p in paths)+"</urlset>",mimetype="application/xml")
 
 def csv_response(filename, headers, rows):
@@ -389,9 +405,14 @@ def report():
     if not throttle("report",60): abort(429)
     sport=request.args.get("sport","all")
     if sport not in public_labels(): abort(400)
+    if current_app.config.get("BETA_MODE"):
+        from app.open_archive import context
+        data=context()
+        return csv_response("openfootball-"+data["season"]+"-"+data["league"]+".csv",["fecha","local","visitante","goles_local","goles_visitante","fuente"],[list(r)+["OpenFootball CC0"] for r in data["results"]])
+    export_real=public_real()
     events=get_events(public_target(),sport,200)
     headers=["modo","sport","league","home_team","away_team","start_time","status","home_score","away_score","source"]
-    return csv_response("golden-informe.csv",headers,[["real" if public_real() else "demo"]+[r.get(k) for k in headers[1:]] for r in events])
+    return csv_response("golden-informe.csv",headers,[["real" if export_real else "demo"]+[r.get(k) for k in headers[1:]] for r in events])
 
 def dashboard_data():
     cutoff=(date.fromisoformat(now_day())-timedelta(days=29)).isoformat()
@@ -446,6 +467,7 @@ def manage():
                 elif action=="client-revoke":
                     con.execute("UPDATE commercial_clients SET active=0 WHERE id=?",(request.form.get("id",""),))
                 elif action=="user-plan":
+                    if current_app.config.get("BETA_MODE"): raise ValueError("La beta gratuita no permite asignar nuevos planes de pago.")
                     username=form_text("username",32);plan=form_text("plan",12)
                     if plan not in PLANS or not con.execute("SELECT username FROM commercial_users WHERE username=?",(username,)).fetchone():
                         raise ValueError("Usuario o plan inválido.")
@@ -499,3 +521,6 @@ def partner_events():
 
 # Register account workflow routes before the application registers its blueprint.
 from app import account_v10  # noqa: E402,F401
+
+from app.beta import register_routes as register_beta_routes
+register_beta_routes(commercial)

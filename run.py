@@ -1,4 +1,6 @@
 import os
+# V11 public entrypoint always isolates legacy sports sources.
+os.environ.update(BETA_MODE="1", COMMERCIAL_ENABLED="1", AUTO_SYNC="0")
 from app import create_app
 app=create_app()
 if __name__=="__main__":

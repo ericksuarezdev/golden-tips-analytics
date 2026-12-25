@@ -19,6 +19,7 @@ from app.demo import seed_demo
 from app.commercial import commercial, init_commercial, session_role, verify_csrf, throttle
 from app.plans import api_requirement, plan_at_least
 from app.launch import configured_sports, public_sports
+from app.beta import configure as configure_beta
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
@@ -37,16 +38,21 @@ def create_app(test_config=None):
     app.config.update(COMMERCIAL_ENABLED=os.getenv("COMMERCIAL_ENABLED","0")=="1",
         PUBLIC_REAL_DATA=os.getenv("PUBLIC_REAL_DATA","0")=="1", COMMERCIAL_API_REAL=os.getenv("COMMERCIAL_API_REAL","0")=="1",
         PUBLIC_BASE_URL=os.getenv("PUBLIC_BASE_URL",""), PUBLIC_CONTACT=os.getenv("PUBLIC_CONTACT",""),
+        BETA_MODE=os.getenv("BETA_MODE","0")=="1",
+        PUBLIC_INDEXING=os.getenv("PUBLIC_INDEXING","0")=="1",
         SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=os.getenv("RENDER")=="true" or os.getenv("SECURE_COOKIES")=="1",
         PERMANENT_SESSION_LIFETIME=timedelta(hours=8))
     if test_config: app.config.update(test_config)
+    configure_beta(app)
     configured_sports(app)
     for key,default in (("STANDARD_PRICE_COP",9900),("PREMIUM_PRICE_COP",19900)):
         value=int(app.config.get(key,os.getenv(key,str(default))))
         if not 0<value<=10000000: raise ValueError("Precio del plan inválido.")
         app.config[key]=value
     if app.config["STANDARD_PRICE_COP"]>=app.config["PREMIUM_PRICE_COP"]: raise ValueError("El plan Premium debe superar el precio Estándar.")
+    if app.config["BETA_MODE"] and not app.config["COMMERCIAL_ENABLED"]:
+        raise RuntimeError("Activa el portal con ACTIVAR_BETA.bat o COMMERCIAL_ENABLED=1.")
     if app.config["COMMERCIAL_ENABLED"]:
         if len(os.getenv("APP_PASSWORD",""))<12 or (not app.config.get("TESTING") and len(os.getenv("SECRET_KEY",""))<32):
             raise RuntimeError("Modo comercial: configura APP_PASSWORD (12+) y SECRET_KEY (32+ caracteres).")
@@ -54,28 +60,48 @@ def create_app(test_config=None):
         app.config["DATABASE_TARGET"]=app.config["DATABASE_TARGET"].replace("postgres://","postgresql://",1)
     if str(app.config["DATABASE_TARGET"])==str(app.config["DEMO_TARGET"]) or (not str(app.config["DATABASE_TARGET"]).startswith("postgres") and Path(app.config["DATABASE_TARGET"]).resolve()==Path(app.config["DEMO_TARGET"]).resolve()):
         raise RuntimeError("La base real y demo deben ser distintas.")
-    init_db(app.config["DATABASE_TARGET"])
-    init_db(app.config["DEMO_TARGET"])
-    seed_demo(app.config["DEMO_TARGET"])
-    init_v4(app.config["DATABASE_TARGET"])
-    init_v4(app.config["DEMO_TARGET"])
-    seed_props(app.config["DEMO_TARGET"])
-    init_v8(app.config["DATABASE_TARGET"])
-    init_v8(app.config["DEMO_TARGET"])
-    init_match_stats(app.config["DATABASE_TARGET"])
-    init_match_stats(app.config["DEMO_TARGET"])
-    seed_v10(app.config["DEMO_TARGET"])
+    if not app.config["BETA_MODE"]:
+        init_db(app.config["DATABASE_TARGET"])
+        init_db(app.config["DEMO_TARGET"])
+        seed_demo(app.config["DEMO_TARGET"])
+        init_v4(app.config["DATABASE_TARGET"])
+        init_v4(app.config["DEMO_TARGET"])
+        seed_props(app.config["DEMO_TARGET"])
+        init_v8(app.config["DATABASE_TARGET"])
+        init_v8(app.config["DEMO_TARGET"])
+        init_match_stats(app.config["DATABASE_TARGET"])
+        init_match_stats(app.config["DEMO_TARGET"])
+        seed_v10(app.config["DEMO_TARGET"])
     if app.config["COMMERCIAL_ENABLED"]:
+        if app.config["BETA_MODE"] and not str(app.config["DATABASE_TARGET"]).startswith("postgresql://"):
+            Path(app.config["DATABASE_TARGET"]).parent.mkdir(parents=True,exist_ok=True)
         init_commercial(app.config["DATABASE_TARGET"])
         app.register_blueprint(commercial)
-    app.register_blueprint(v4,url_prefix="/api/v4")
-    app.register_blueprint(v8,url_prefix="/api/v8")
-    app.register_blueprint(v10,url_prefix="/api/v10")
-    app.register_blueprint(api,url_prefix="/api")
-    app.register_blueprint(analytics,url_prefix="/api/analytics")
+    if not app.config["BETA_MODE"]:
+        app.register_blueprint(v4,url_prefix="/api/v4")
+        app.register_blueprint(v8,url_prefix="/api/v8")
+        app.register_blueprint(v10,url_prefix="/api/v10")
+        app.register_blueprint(api,url_prefix="/api")
+        app.register_blueprint(analytics,url_prefix="/api/analytics")
+
+    else:
+        @app.get("/api/health")
+        def beta_health():
+            return jsonify(status="ok",app="Golden Tips Analytics",release="11.0.0",mode="openfootball")
+        @app.get("/api/")
+        def beta_panel():
+            return redirect("/inicio")
 
     @app.before_request
     def guard():
+        if app.config["BETA_MODE"]:
+            if request.path.startswith("/static/") and request.path not in {"/static/assets/golden-logo.png","/static/assets/stadium.png","/static/commercial.css","/static/professional.css","/static/portal.js","/static/elite-portal.css","/static/archive.css"}:return "",404
+            if request.blueprint=="commercial" and request.endpoint.split(".")[-1] not in {
+                "landing","explore","coverage_page","login","register","logout","profile","delete_account","change_password",
+                "privacy","terms","robots","sitemap","feedback","beta_admin","beta_review","recovery_create","recovery_reset","report"
+            }:return "",404
+            if request.path.startswith("/api/") and request.path not in ("/api/","/api/health"):return "",404
+            if request.path=="/api/":return redirect("/inicio")
         password=os.getenv("APP_PASSWORD")
         g.role="admin"
         # Apply provider-mode guard before any role-specific early return.
@@ -157,7 +183,7 @@ def create_app(test_config=None):
     def server_error(_): return jsonify(error="Error interno; revisa el registro del servidor."),500
     @app.route("/")
     def home(): return redirect("/inicio" if app.config["COMMERCIAL_ENABLED"] else "/api/")
-    if not app.config.get("TESTING") and os.getenv("AUTO_SYNC","1")=="1":
+    if not app.config["BETA_MODE"] and not app.config.get("TESTING") and os.getenv("AUTO_SYNC","1")=="1":
         from app.automation import start_scheduler
         start_scheduler(app)
     return app

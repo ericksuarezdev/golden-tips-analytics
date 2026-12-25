@@ -1,40 +1,8 @@
-GOLDEN TIPS ANALYTICS V10 — PROFESSIONAL ANALYTICS
-=======================================
-Actualización de V9: centro de partido automático y cronológico, estadísticas de equipos y jugadores, dashboard responsive, recuperación por código y solicitudes de planes sin cobro automático. Consulta CAMBIOS-V10.md.
-
-PRUEBA EN WINDOWS SIN CAMBIAR TU VERSION ACTUAL
-1. Cierra la aplicación anterior (Ctrl+C en la ventana del servidor).
-2. Extrae este ZIP en una carpeta nueva, por ejemplo C:\golden-tips-v10.
-3. Entra en la carpeta golden-tips-analytics, donde está run.py.
-4. Haz doble clic en ACTIVAR_COMERCIAL.bat.
-5. Si solicita una contraseña de administrador, crea una privada de
-   al menos 12 caracteres. El asistente genera el secreto de sesión.
-6. Espera a que termine la instalación inicial de dependencias.
-7. Abre http://127.0.0.1:5000 si no se abre automáticamente.
-8. Ingresa como admin con la contraseña que acabas de crear.
-   En el panel comercial pulsa Análisis para entrar al dashboard.
-
-La primera visita al dashboard empieza en Demo (salvo que el navegador
-recuerde que elegiste Datos reales). No necesitas claves para la demo.
-Todos los partidos, jugadores, cuotas y métricas de la demo son ficticios.
-La base real está separada: no contiene esos partidos.
-
-PARA USAR TUS FUENTES REALES
-- Conserva tu proyecto y base anterior; haz primero copias de .env y datos.
-- Usa CONFIGURAR.bat para abrir .env y configura tus claves privadas.
-- No compartas las claves en chat ni las subas a GitHub.
-- Deja AUTO_SYNC=0 durante pruebas; cámbialo a 1 solo cuando estés listo.
-- Selecciona Datos reales, entra en Datos y conexiones y sincroniza
-  los proveedores disponibles dentro de los límites de tu plan.
-
-PARA VERIFICAR
-- PROBAR.bat ejecuta las pruebas de la aplicación.
-- CAMBIOS-V9.md explica los cambios, controles y límites.
-- Panel comercial > Usuarios y planes: activa un plan con vencimiento.
-- La página /planes muestra precios de referencia, no realiza cobros.
-- AUDITORIA-V6.md y LEEME-V6-PRIMERO.txt contienen los antecedentes
-  técnicos y las precauciones para migrar una instalación existente.
-
-COPIA_COMPLETA.bat permite crear una copia completa privada de tu base local.
-DEPLOY-V8.md describe cómo actualizar GitHub y Render preservando el historial.
-Esta versión no incluye tus claves ni modifica la configuración de Render.
+Golden Tips Analytics V11 · Fútbol abierto
+1. Extrae el ZIP en una carpeta nueva de Windows. Conserva tus copias anteriores y no copies el archivo .env anterior.
+2. Abre ACTIVAR_BETA.bat. Necesitas Python 3.10 o superior e internet para la primera instalación.
+3. Crea una contraseña privada de administrador de 12 o más caracteres. Mientras la escribes no se muestra en pantalla.
+4. Abre http://127.0.0.1:5000/inicio y elige liga y temporada.
+5. El archivo y simulador son gratuitos y funcionan sin registro. Una cuenta permite comentar y descargar resultados. El administrador entra con admin y su contraseña en /acceso.
+6. Pulsa Ctrl+C en el servidor para cerrar. No publiques .env ni tus archivos de base de datos.
+Consulta CAMBIOS-V11.md para conocer la procedencia y limitaciones.

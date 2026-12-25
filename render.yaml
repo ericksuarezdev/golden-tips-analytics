@@ -1,11 +1,10 @@
-# Adopt only the current web service; the existing database and legacy
-# credential source remain under their own Blueprint.
+# V11: existing database and private credentials. No sports API keys.
 services:
   - type: web
     name: golden-tips-analytics-v8
     runtime: python
     repo: https://github.com/ericksuarezdev/golden-tips-analytics
-    branch: main
+    branch: v11-futbol-abierto
     plan: free
     region: oregon
     buildCommand: pip install -r requirements.txt
@@ -17,18 +16,16 @@ services:
         fromDatabase:
           name: golden-tips-db
           property: connectionString
-      - key: API_FOOTBALL_KEY
-        fromService:
-          name: golden-tips-analytics-v3
-          type: web
-          envVarKey: API_FOOTBALL_KEY
-      - key: THE_ODDS_API_KEY
-        fromService:
-          name: golden-tips-analytics-v3
-          type: web
-          envVarKey: THE_ODDS_API_KEY
-      - key: AUTO_SYNC
+      - key: BETA_MODE
         value: "1"
+      - key: AUTO_SYNC
+        value: "0"
+      - key: PUBLIC_INDEXING
+        value: "0"
+      - key: APP_PASSWORD
+        sync: false
+      - key: SECRET_KEY
+        sync: false
       - key: GUNICORN_CMD_ARGS
         value: "--access-logfile -"
       - key: COMMERCIAL_ENABLED

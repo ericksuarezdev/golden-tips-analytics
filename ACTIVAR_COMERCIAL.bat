@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title Activar portal Golden Tips V8
+title Activar portal Golden Tips V11
 where py >nul 2>nul
 if errorlevel 1 (
     python ACTIVAR_COMERCIAL.py
@@ -13,4 +13,5 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
+set GTA_BETA_CONFIGURED=1
 call INICIAR.bat

@@ -1,4 +1,4 @@
-"""Local-only helper: enables V8 without replacing existing provider credentials."""
+"""Local-only helper: enables V11 without replacing existing provider credentials."""
 from pathlib import Path
 import getpass,re,secrets,shutil
 base=Path(__file__).resolve().parent
@@ -22,6 +22,8 @@ if len(get("APP_PASSWORD"))<12:
     setvar("APP_PASSWORD",'"'+password+'"')
 if len(get("SECRET_KEY"))<32: setvar("SECRET_KEY",secrets.token_urlsafe(48))
 setvar("COMMERCIAL_ENABLED","1")
+setvar("BETA_MODE","1")
+setvar("AUTO_SYNC","0")
 # Preserve already configured real-data consent; absent values default safely.
 if not get("PUBLIC_REAL_DATA"): setvar("PUBLIC_REAL_DATA","0")
 if not get("COMMERCIAL_API_REAL"): setvar("COMMERCIAL_API_REAL","0")

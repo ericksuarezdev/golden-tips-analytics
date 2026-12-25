@@ -1,0 +1,9 @@
+@echo off
+setlocal
+cd /d "%~dp0"
+set BETA_MODE=1
+set COMMERCIAL_ENABLED=1
+set AUTO_SYNC=0
+set PUBLIC_REAL_DATA=0
+set COMMERCIAL_API_REAL=0
+call ACTIVAR_COMERCIAL.bat

@@ -23,6 +23,8 @@ def entitlement(username):
     return (row["plan"],row["expires"]) if row and row["plan"] in PLANS else ("free",None)
 
 def viewer_plan():
+    # Effective access only: the beta never creates or modifies paid grants.
+    if current_app.config.get("BETA_MODE"): return "premium"
     if not hasattr(g,"commercial_plan"):
         g.commercial_plan, g.plan_expiry = entitlement(session.get("username",""))
     return g.commercial_plan
