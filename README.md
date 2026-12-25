@@ -1,10 +1,11 @@
-# Golden Tips Analytics · Beta pública 12
+# Golden Tips Analytics · Beta pública 13
 
 Edición gratuita de análisis histórico. Abre [el panel](https://golden-tips-analytics-v8.onrender.com/) o descarga public/index.html para usarlo sin instalación. Para servirlo localmente con Python 3, ejecuta `python run.py` y visita http://127.0.0.1:8123. No requiere claves, base de datos ni cuentas.
 
 La ruta pública solo entrega el HTML y /api/health. En Render se mantiene gunicorn con run:app. Los módulos anteriores siguen en el repositorio para desarrollo y pruebas. No se inicializan desde run.py. No expongas el backend histórico como parte de esta beta.
 
 * Fútbol · 3.743 marcadores de OpenFootball (CC0), temporadas 2024-25 a 2026-27. Se incluyen marcadores finales de score.ft o pares de resultado, ordenados por fecha. La temporada 2026-27 es parcial hasta el 20 de septiembre de 2026.
+* Jugadores · Los archivos de goleadores de OpenFootball (Inglaterra, España, Alemania, Italia y Francia) se enlazan por competición y revisión en la página. Se cotejaron fecha, equipos y marcador en 1.751 partidos de 2025-26. Se excluyen los autogoles del ranking y se cuentan por separado los penales. No se infieren asistencias ni minutos. En NBA se compara WAR y RAPTOR por equipo y temporada.
 * NBA · 2.460 partidos y 1.123 registros de jugadores por equipo de 2013-14 y 2014-15. Datos de FiveThirtyEight (Historical NBA Elo y RAPTOR, CC BY 4.0). Créditos y modificaciones en el panel.
 * Sin actualizaciones automáticas. Revisa la cobertura indicada en cada competición. Los archivos importados se procesan en el navegador.
 
