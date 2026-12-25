@@ -1,3 +1,7 @@
+# Golden Tips Analytics V10 — Professional Analytics
+
+Versión de prueba V10. Lee [LEEME-PRIMERO.txt](LEEME-PRIMERO.txt) y [CAMBIOS-V10.md](CAMBIOS-V10.md). Conserva V9, incorpora centro de partido cronológico de fútbol y NBA, estadísticas de equipo almacenadas, perfil de jugadores, dashboard responsive y solicitudes administrativas de suscripción. Los apartados inferiores son documentación histórica. No se ha activado un procesador de pagos ni publicado datos reales; prueba y respalda antes de cambiar tu servicio.
+
 # Golden Tips Analytics V8 — Inteligencia y calidad de datos
 
 **Versión actual: V8.** Lee [LEEME-PRIMERO.txt](LEEME-PRIMERO.txt), [CAMBIOS-V8.md](CAMBIOS-V8.md) y [DEPLOY-V8.md](DEPLOY-V8.md) antes de instalar o actualizar. La V8 conserva la aplicación V7 y agrega clasificación derivada, conciliación reversible de eventos, diagnóstico de calidad, validación cronológica de modelos, proyectos de video locales, copia completa y CI. Los apartados V7/V6/V5/V4 de abajo documentan versiones históricas: no seguir sus antiguas instrucciones de actualización de GitHub o Render en lugar de DEPLOY-V8.md. No contiene claves ni datos reales y no se ha desplegado.

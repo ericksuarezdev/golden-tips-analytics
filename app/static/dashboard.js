@@ -33,6 +33,7 @@ const mini=(label,value,klass="")=>'<div class="result-value"><span>'+esc(label)
 const initials=name=>esc(String(name).split(/\s+/).slice(0,2).map(x=>x[0]||"").join("").toUpperCase());
 const badge=e=>tag(...status(e));
 // The name is always visible. Initials are a fallback, never a fabricated crest.
+document.addEventListener("error",e=>{if(e.target.matches?.("img[data-fallback-logo]"))e.target.hidden=true},true);
 function teamLogoUrl(name,sport,provided){
  if(provided)return provided;
  if(!sport)return null;
@@ -43,7 +44,7 @@ function teamLogoUrl(name,sport,provided){
  }
  return null;
 }
-function identityMark(name,sport,url,klass=""){const safe=teamLogoUrl(name,sport,url);return '<span class="identity-mark '+klass+'"><span class="identity-initials">'+initials(name)+'</span>'+(safe?'<img src="'+esc(safe)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true">':'')+'</span>'}
+function identityMark(name,sport,url,klass=""){const safe=teamLogoUrl(name,sport,url);return '<span class="identity-mark '+klass+'"><span class="identity-initials">'+initials(name)+'</span>'+(safe?'<img src="'+esc(safe)+'" alt="" loading="lazy" referrerpolicy="no-referrer" data-fallback-logo>':'')+'</span>'}
 const logo=(name,away=false,sport=null,url=null)=>'<div class="team-logo '+(away?"away":"")+'">'+identityMark(name,sport,url,"large")+'</div>';
 function teamText(name,sport,url){return '<span class="team-with-logo">'+identityMark(name,sport,url)+'<span>'+esc(name)+'</span></span>'}
 function eventPair(e){return '<div class="fixture-pair"><div>'+teamText(e.home_team,e.sport,e.home_logo)+'</div><div>'+teamText(e.away_team,e.sport,e.away_logo)+'</div></div>'}
@@ -231,7 +232,7 @@ async function renderPage(){
  }catch(e){if(token===renderPage.token)c.innerHTML='<div class="alert">'+esc(e.message)+'</div>'+btn("Reintentar","refresh","primary")}
 }
 renderPage.token=0;
-function navigate(page){if(!pageAllowed(page)){membershipNotice();return}if(!titles[page]||(publicViewer&&["data","admin","automation","validation","qualityReview","operations"].includes(page)))return;state.page=page;$("#sidebar").classList.remove("open");renderPage();window.scrollTo({top:0,behavior:"instant"})}
+function navigate(page){if(!pageAllowed(page)){membershipNotice();return}if(!titles[page]||(publicViewer&&["data","admin","automation","validation","qualityReview","operations"].includes(page)))return;state.page=page;$("#sidebar").classList.remove("open");$("#mobileMenu").setAttribute("aria-expanded","false");renderPage();window.scrollTo({top:0,behavior:"instant"})}
 async function refresh(){state.overview=null;await renderPage();notify("Datos actualizados.")}
 function saveBlob(blob,filename){let url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
 function formValue(form,name){return form.elements[name]?.value??""}
@@ -270,7 +271,7 @@ document.addEventListener("change",e=>{const el=e.target;
 });
 document.addEventListener("click",async e=>{
  const b=e.target.closest("button");if(!b)return;
- if(b.id==="mobileMenu"){$("#sidebar").classList.toggle("open");return}
+ if(b.id==="mobileMenu"){const open=$("#sidebar").classList.toggle("open");b.setAttribute("aria-expanded",String(open));return}
  if(b.dataset.page){navigate(b.dataset.page);return}
  if(b.dataset.mode){if(publicViewer&&!realAllowed&&b.dataset.mode==="real")return;if(state.mode!==b.dataset.mode){state.mode=b.dataset.mode;try{localStorage.setItem("golden-mode",state.mode)}catch{}state.overview=null;state.eventId=null;state.detail=null;state.oddsFilter="";renderPage()}return}
  if(b.dataset.sport){state.sport=b.dataset.sport;state.leagueFilter="";state.teamFilter="";state.eventId=currentEvents().find(x=>!x.is_final)?.id||currentEvents()[0]?.id||null;state.oddsFilter="";renderPage();return}

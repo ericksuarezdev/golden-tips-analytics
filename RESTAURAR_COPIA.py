@@ -7,7 +7,8 @@ from pathlib import Path
 from app.db import init_db,db_session
 from app.v4data import init_v4
 from app.v8 import init_v8
-TABLES=("events","odds","predictions","team_logos","player_logs","player_profiles","prop_quotes","prop_history","availability","alerts","model_cache","event_links")
+from app.match_stats import init_match_stats
+TABLES=("events","odds","predictions","team_logos","player_logs","player_profiles","prop_quotes","prop_history","availability","alerts","model_cache","event_links","match_stats")
 if len(sys.argv)!=3:
     raise SystemExit("Uso: python RESTAURAR_COPIA.py copia.json.gz restaurada.db")
 src,dest=Path(sys.argv[1]),Path(sys.argv[2])
@@ -15,7 +16,7 @@ if dest.exists(): raise SystemExit("Destino ya existe; elige otro nombre.")
 with gzip.open(src,"rt",encoding="utf-8") as f: data=json.load(f)
 if data.get("version")!=4 or not isinstance(data.get("tables"),dict): raise SystemExit("Formato de copia inválido.")
 try:
-    init_db(str(dest));init_v4(str(dest));init_v8(str(dest))
+    init_db(str(dest));init_v4(str(dest));init_v8(str(dest));init_match_stats(str(dest))
     with db_session(str(dest)) as con:
         for table in TABLES:
             fields={r["name"] for r in con.execute("PRAGMA table_info("+table+")").fetchall()}

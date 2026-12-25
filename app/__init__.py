@@ -7,6 +7,9 @@ from werkzeug.security import check_password_hash
 from app.db import db_session
 from app.v4 import v4
 from app.v8 import v8, init_v8
+from app.v10 import v10
+from app.match_stats import init_match_stats
+from app.demo_v10 import seed_v10
 from app.v4data import init_v4, seed_props
 from dotenv import load_dotenv
 from app.db import init_db
@@ -59,11 +62,15 @@ def create_app(test_config=None):
     seed_props(app.config["DEMO_TARGET"])
     init_v8(app.config["DATABASE_TARGET"])
     init_v8(app.config["DEMO_TARGET"])
+    init_match_stats(app.config["DATABASE_TARGET"])
+    init_match_stats(app.config["DEMO_TARGET"])
+    seed_v10(app.config["DEMO_TARGET"])
     if app.config["COMMERCIAL_ENABLED"]:
         init_commercial(app.config["DATABASE_TARGET"])
         app.register_blueprint(commercial)
     app.register_blueprint(v4,url_prefix="/api/v4")
     app.register_blueprint(v8,url_prefix="/api/v8")
+    app.register_blueprint(v10,url_prefix="/api/v10")
     app.register_blueprint(api,url_prefix="/api")
     app.register_blueprint(analytics,url_prefix="/api/analytics")
 
@@ -95,7 +102,7 @@ def create_app(test_config=None):
                     return jsonify(error="Consulta los planes para acceder a esta función.",required_plan=required),403
                 allowed_get={"/api/sports","/api/events","/api/analytics/overview","/api/v4/props","/api/v4/players","/api/v4/intelligence","/api/v4/availability","/api/v8/standings/options","/api/v8/standings","/api/v8/walkforward","/api/v8/player-stats","/api/v8/team-catalog"}
                 allowed_post={"/api/analytics/model/poisson","/api/analytics/model/elo","/api/analytics/model/margin","/api/analytics/market","/api/analytics/margin","/api/analytics/calibration","/api/v4/simulation"}
-                if request.method in {"GET","HEAD"} and (request.path in allowed_get or re.fullmatch(r"/api/analytics/event/\d+",request.path)): return
+                if request.method in {"GET","HEAD"} and (request.path in allowed_get or re.fullmatch(r"/api/analytics/event/\d+",request.path) or re.fullmatch(r"/api/v10/match/\d+",request.path) or request.path=="/api/v10/player"): return
                 if request.method=="POST" and request.path in allowed_post:
                     verify_csrf()
                     return
@@ -139,7 +146,7 @@ def create_app(test_config=None):
         if request.path.startswith("/api/") or (app.config["COMMERCIAL_ENABLED"] and not request.path.startswith("/static/")): response.headers["Cache-Control"]="no-store"
         response.headers["X-Frame-Options"]="DENY"
         response.headers["Permissions-Policy"]="camera=(), microphone=(), geolocation=()"
-        if app.config["COMMERCIAL_ENABLED"] and request.blueprint=="commercial":
+        if (app.config["COMMERCIAL_ENABLED"] and request.blueprint=="commercial") or request.path in {"/api/","/static/index.html"}:
             response.headers["Content-Security-Policy"]="default-src 'self'; media-src 'self' blob:; img-src 'self' https:; style-src 'self' 'unsafe-inline'; form-action 'self' https:; frame-ancestors 'none'; base-uri 'none'"
             response.headers["Referrer-Policy"]="no-referrer"
         return response

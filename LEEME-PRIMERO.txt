@@ -1,10 +1,10 @@
-GOLDEN TIPS ANALYTICS V9 — LANZAMIENTO FÚTBOL Y NBA
+GOLDEN TIPS ANALYTICS V10 — PROFESSIONAL ANALYTICS
 =======================================
-Actualización de la rama V8.3: foco comercial en fútbol y NBA, planes Gratis, Estándar y Premium, publicidad según el plan y activación administrativa manual.
+Actualización de V9: centro de partido automático y cronológico, estadísticas de equipos y jugadores, dashboard responsive, recuperación por código y solicitudes de planes sin cobro automático. Consulta CAMBIOS-V10.md.
 
 PRUEBA EN WINDOWS SIN CAMBIAR TU VERSION ACTUAL
 1. Cierra la aplicación anterior (Ctrl+C en la ventana del servidor).
-2. Extrae este ZIP en una carpeta nueva, por ejemplo C:\golden-tips-v9.
+2. Extrae este ZIP en una carpeta nueva, por ejemplo C:\golden-tips-v10.
 3. Entra en la carpeta golden-tips-analytics, donde está run.py.
 4. Haz doble clic en ACTIVAR_COMERCIAL.bat.
 5. Si solicita una contraseña de administrador, crea una privada de

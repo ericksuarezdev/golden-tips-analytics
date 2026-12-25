@@ -11,6 +11,7 @@ from app.providers.base import ProviderError
 from app.providers.public_sports import PublicSportsProvider
 from app.launch import configured_sports, odds_league_enabled
 from app.player_stats import ingest as ingest_player_stats
+from app.match_stats import batch as batch_team_stats
 from app.team_logos import store_catalog, remember, image_url, catalog_rows
 
 SPORTS=["football","nba","tennis","nfl","nhl","mlb"]
@@ -356,7 +357,7 @@ def start_scheduler(app):
             if os.getenv("THE_ODDS_API_KEY") or os.getenv("ODDS_API_KEY"):
                 jobs += [("conexion-odds",12*3600,lambda:probe_odds(app)),("cuotas-cobertura-inicial",365*86400,lambda:bootstrap_odds(app)),("cuotas",4*3600,lambda:schedule_odds(app))]
                 if "nba" in active: jobs += [("props-nba",4*3600,lambda:schedule_props(app))]
-            jobs += [("historicos",1800,lambda:backfill(app)),("backtesting",3600,lambda:evaluate(app)),("copia-seguridad",86400,lambda:snapshot(target))]
+            jobs += [("estadisticas-equipos",3600,lambda:batch_team_stats(app)),("historicos",1800,lambda:backfill(app)),("backtesting",3600,lambda:evaluate(app)),("copia-seguridad",86400,lambda:snapshot(target))]
             for name,interval,fn in jobs:
                 try:
                     if claim(target,name,interval):

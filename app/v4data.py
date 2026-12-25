@@ -55,7 +55,7 @@ def quota(target, periods, cost):
 
 def snapshot(target):
     # No secrets or account credentials. Compressed snapshot stored in same DB.
-    tables=["events","odds","predictions","team_logos","player_logs","player_profiles","prop_quotes","prop_history","availability","alerts","model_cache","event_links"]
+    tables=["events","odds","predictions","team_logos","player_logs","player_profiles","prop_quotes","prop_history","availability","alerts","model_cache","event_links","match_stats"]
     with db_session(target) as con:
         total=sum(con.execute("SELECT COUNT(*) AS n FROM "+name).fetchone()["n"] for name in tables)
         if total>70000: raise ValueError("Copia superior a 70.000 filas; exporta datos por separado para proteger la memoria.")

@@ -28,7 +28,7 @@ def health():
         "status": "ok",
         "app": "Golden Tips Analytics",
         "version": "6.0.0" if current_app.config.get("COMMERCIAL_ENABLED") else "4.0.0",
-        "release": "9.0.0"
+        "release": "10.0.0"
     })
 
 

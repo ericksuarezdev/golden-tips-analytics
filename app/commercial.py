@@ -43,7 +43,8 @@ SCHEMA = [
 
 def init_commercial(target):
     with db_session(target) as con:
-        for statement in [*SCHEMA, PLAN_SCHEMA]: con.execute(statement)
+        from app.account_v10 import SCHEMA as ACCOUNT_SCHEMA
+        for statement in [*SCHEMA, PLAN_SCHEMA, *ACCOUNT_SCHEMA]: con.execute(statement)
 
 def database():
     return db_session(current_app.config["DATABASE_TARGET"])
@@ -313,7 +314,10 @@ def profile():
     with database() as con: user=dict(con.execute("SELECT username,created,favorite FROM commercial_users WHERE username=?",(session["username"],)).fetchone())
     if user["favorite"] not in public_labels(): user["favorite"]="all"
     _,expiry=entitlement(user["username"])
-    return page("profile.html",title="Mi cuenta",user=user,expiry=expiry)
+    with database() as con:
+        requests=[dict(r) for r in con.execute("SELECT * FROM commercial_plan_requests WHERE username=? ORDER BY created DESC LIMIT 10",(user["username"],)).fetchall()]
+        recovery=bool(con.execute("SELECT 1 FROM commercial_recovery WHERE username=?",(user["username"],)).fetchone())
+    return page("profile.html",title="Mi cuenta",user=user,expiry=expiry,requests=requests,recovery=recovery)
 
 @commercial.post("/mi-cuenta/eliminar")
 def delete_account():
@@ -338,6 +342,7 @@ def change_password():
         user=con.execute("SELECT password_hash FROM commercial_users WHERE username=?",(username,)).fetchone()
         if not user or not check_password_hash(user["password_hash"],request.form.get("password","")[:128]): abort(403)
         con.execute("UPDATE commercial_users SET password_hash=?,session_key=? WHERE username=?",(generate_password_hash(password),key,username))
+        con.execute("DELETE FROM commercial_recovery WHERE username=?",(username,))
     signin("public_viewer",username,key)
     return redirect(url_for("commercial.profile"))
 
@@ -491,3 +496,6 @@ def partner_events():
     events=get_events(current_app.config["DATABASE_TARGET" if mode=="real" else "DEMO_TARGET"],sport,limit)
     fields=("id","sport","league","home_team","away_team","start_time","status","home_score","away_score","source","updated_at")
     return jsonify(mode=mode,events=[{k:e.get(k) for k in fields} for e in events],limit=limit)
+
+# Register account workflow routes before the application registers its blueprint.
+from app import account_v10  # noqa: E402,F401

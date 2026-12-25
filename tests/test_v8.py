@@ -100,7 +100,7 @@ class V8Tests(unittest.TestCase):
         delayed=[dict(r,updated_at=(base+timedelta(days=100)).isoformat()) for r in rows]
         self.assertEqual(evaluate(delayed)["sports"][0]["samples"],0)
     def test_health_and_v8_assets(self):
-        self.assertEqual(self.c.get("/api/health").json["release"],"9.0.0")
+        self.assertEqual(self.c.get("/api/health").json["release"],"10.0.0")
         with self.c.get("/static/v8.js") as r:self.assertEqual(r.status_code,200)
         self.assertEqual(self.c.get("/api/").status_code,200)
         self.assertEqual(self.get("/walkforward").status_code,200)

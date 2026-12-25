@@ -21,7 +21,7 @@ class V7Tests(unittest.TestCase):
         self.env.stop()
     def test_portal_assets_and_sports(self):
         r = self.c.get("/inicio")
-        self.assertIn(b"elite-portal.css?v=9",r.data)
+        self.assertIn(b"elite-portal.css?v=10",r.data)
         for sport in ("football","nba"):
             self.assertIn(("sport-"+sport).encode(),r.data)
         for sport in ("tennis","nfl","nhl","mlb"):
@@ -35,8 +35,8 @@ class V7Tests(unittest.TestCase):
             token=session["csrf"]
         self.c.post("/acceso",data={"username":"admin","password":"private-test-only-password","_csrf":token})
         r=self.c.get("/api/")
-        self.assertIn(b"elite-dashboard.css?v=9",r.data)
-        self.assertIn(b'class="version">V9',r.data)
+        self.assertIn(b"elite-dashboard.css?v=10",r.data)
+        self.assertIn(b'class="version">V10',r.data)
         demo=self.c.get("/api/analytics/overview",headers={"X-Data-Mode":"demo"}).json
         real=self.c.get("/api/analytics/overview",headers={"X-Data-Mode":"real"}).json
         self.assertGreater(demo["total_events"],0)

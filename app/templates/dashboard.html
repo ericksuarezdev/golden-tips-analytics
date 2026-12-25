@@ -3,18 +3,20 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="gta-plan" content="{{plan}}"><meta name="gta-sports" content="{{launch_sports}}"><meta name="gta-viewer" content="{{ 1 if public_viewer else 0 }}"><meta name="gta-real" content="{{ 1 if real_allowed else 0 }}"><meta name="gta-csrf" content="{{ token }}"><meta name="theme-color" content="#0d1114"><title>Golden Tips Analytics · Intelligence Suite</title>
-<link rel="stylesheet" href="/static/dashboard.css?v=v9">
-<script src="/static/dashboard.js?v=v9" defer></script>
-<script src="/static/v4.js?v=v9" defer></script>
-<script src="/static/v8.js?v=9" defer></script>
-<link rel="stylesheet" href="/static/v4.css?v=v9"><link rel="stylesheet" href="/static/dashboard-pro.css?v=9">
-<link rel="stylesheet" href="/static/elite-dashboard.css?v=9">
+<link rel="stylesheet" href="/static/dashboard.css?v=v10">
+<script src="/static/dashboard.js?v=v10" defer></script>
+<script src="/static/v4.js?v=v10" defer></script>
+<script src="/static/v8.js?v=10" defer></script>
+<link rel="stylesheet" href="/static/v4.css?v=v10"><link rel="stylesheet" href="/static/dashboard-pro.css?v=10">
+<link rel="stylesheet" href="/static/elite-dashboard.css?v=10">
+<script src="/static/v10.js?v=10" defer></script>
+<link rel="stylesheet" href="/static/v10.css?v=10">
 </head>
 <body>
 <div class="shell">
 <aside class="sidebar" id="sidebar">
  <div class="brand v4-brand"><img src="/static/assets/golden-logo.png" alt="Trébol dorado coronado"><div><b>GOLDEN TIPS</b><small>ANALYTICS</small></div></div>
- <div class="workstation"><span class="status-dot"></span><div><b>Intelligence Suite</b><small>Estación de análisis</small></div><span class="version">V9.0</span></div>
+ <div class="workstation"><span class="status-dot"></span><div><b>Intelligence Suite</b><small>Estación de análisis</small></div><span class="version">V10.0</span></div>
  <div class="nav-label">GENERAL</div>
  <nav id="nav">
  <button data-page="overview" class="nav-item active"><span>▦</span> Inicio · Dashboard</button>
@@ -43,13 +45,13 @@
  <div class="nav-label">PORTAL</div><a class="nav-item" href="/inicio">Inicio público</a><a class="nav-item" href="/explorar?day=all">Centro de competición</a>{% if admin or plan=="premium" %}<a class="nav-item" href="/video">Análisis de video</a>{% endif %}<a class="nav-item" href="/planes">Planes{% if public_viewer %} · {{plan|capitalize}}{% endif %}</a>{% if admin %}<a class="nav-item" href="/calidad">Calidad y cobertura</a><a class="nav-item" href="/comercial">Panel comercial</a>{% else %}<a class="nav-item" href="/mi-cuenta">Mi cuenta</a>{% endif %}<div class="side-bottom"><div class="side-status"><span class="status-dot" id="apiDot"></span><div><b id="apiStatus">Comprobando API</b><small id="dbStatus">Base de datos</small></div></div><p>Herramienta de análisis experimental. Las estimaciones no garantizan resultados.</p></div>
 </aside>
 <main>
- <header class="topbar"><div class="top-left"><button id="mobileMenu" class="icon-btn" aria-label="Abrir navegación">☰</button><input id="globalSearch" class="global-search" type="search" placeholder="Buscar equipos, ligas o jugadores…" aria-label="Buscar"><span class="breadcrumb">Golden Tips / <b id="crumb">Panorama</b></span></div><div class="top-right"><span id="clock" class="clock"></span><div class="segmented" aria-label="Modo de datos"><button data-mode="demo">Demo</button><button data-mode="real">Datos reales</button></div><button class="icon-btn" data-action="refresh" title="Actualizar datos" aria-label="Actualizar datos">↻</button></div></header>
+ <header class="topbar"><div class="top-left"><button id="mobileMenu" aria-controls="sidebar" aria-expanded="false" class="icon-btn" aria-label="Abrir navegación">☰</button><input id="globalSearch" class="global-search" type="search" placeholder="Buscar equipos, ligas o jugadores…" aria-label="Buscar"><span class="breadcrumb">Golden Tips / <b id="crumb">Panorama</b></span></div><div class="top-right"><span id="clock" class="clock"></span><div class="segmented" aria-label="Modo de datos"><button data-mode="demo">Demo</button><button data-mode="real">Datos reales</button></div><button class="icon-btn" data-action="refresh" title="Actualizar datos" aria-label="Actualizar datos">↻</button></div></header>
  <div class="workspace">
  <div id="modeBanner" class="mode-banner"><span>◈</span><div><b>Entorno de demostración</b> · Equipos, cuotas y resultados ficticios. No son información deportiva real.</div><button data-mode="real">Usar datos reales ↗</button></div>
  {% for ad in campaigns %}<aside class="gta-sponsor"><div><small>PUBLICIDAD · {{ad.brand}}</small><b>{{ad.headline}}</b><span>{{ad.description}}</span></div><form action="/patrocinador/{{ad.id}}" method="post"><input type="hidden" name="_csrf" value="{{token}}"><button class="btn primary">Visitar patrocinador ↗</button></form></aside>{% endfor %}
  <section class="sport-switch" id="sportSwitch" aria-label="Filtrar por deporte"></section>
  <div id="content" aria-live="polite"><div class="loading">Iniciando Golden Tips Analytics…</div></div>
- <footer><span>GOLDEN TIPS ANALYTICS</span><span>Donde la suerte encuentra la estrategia · Modelos transparentes · Datos con fuente identificada · V9.0</span></footer>
+ <footer><span>GOLDEN TIPS ANALYTICS</span><span>Donde la suerte encuentra la estrategia · Modelos transparentes · Datos con fuente identificada · V10.0</span></footer>
  </div>
 </main>
 </div>

@@ -33,7 +33,7 @@ def plan_at_least(plan):
 def api_requirement(path):
     if path in {"/api/v8/walkforward","/api/analytics/calibration"}:
         return "premium"
-    if path.startswith("/api/analytics/model/") or path in {
+    if path.startswith(("/api/analytics/model/","/api/v10/")) or path in {
         "/api/v4/props","/api/v4/players","/api/v4/intelligence","/api/v4/availability",
         "/api/v4/simulation","/api/v8/player-stats","/api/v8/standings","/api/v8/standings/options",
         "/api/analytics/market","/api/analytics/margin",
