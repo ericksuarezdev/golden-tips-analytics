@@ -1,4 +1,6 @@
-# Golden Tips Analytics · Beta pública 13
+# Golden Tips Analytics · Beta pública 14
+
+En Análisis, selecciona un partido y compara las tendencias de cada equipo. Se incluye el encuentro seleccionado y se excluyen los posteriores. Las barras indican si el resultado supera la línea ajustable. La curva dorada muestra el promedio de hasta tres encuentros consecutivos dentro de la selección.
 
 Edición gratuita de análisis histórico. Abre [el panel](https://golden-tips-analytics-v8.onrender.com/) o descarga public/index.html para usarlo sin instalación. Para servirlo localmente con Python 3, ejecuta `python run.py` y visita http://127.0.0.1:8123. No requiere claves, base de datos ni cuentas.
 
