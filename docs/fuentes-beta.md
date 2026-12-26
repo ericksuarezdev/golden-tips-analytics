@@ -1,0 +1,15 @@
+# Golden Data · revisión del 26 de diciembre de 2026
+
+Volver a revisar las condiciones antes de ampliar el uso o monetizar. El acceso gratuito y el permiso para publicar son verificaciones independientes.
+
+| Fuente | Decisión y alcance |
+| --- | --- |
+| [The Odds API](https://the-odds-api.com/terms-and-conditions.html#restrictions) | Jornada. Mostrar análisis y comparaciones con identificación de las casas. Conservar cálculos para gráficos del proyecto. Sin logotipos ni descarga de cuotas en bruto, API competidora o reventa del suministro. Respetar los créditos y límites. |
+| [OpenFootball](https://github.com/openfootball/football.json) | Archivo de fútbol de dominio público. Revisar por separado el [repositorio sudamericano](https://github.com/openfootball/south-america) y [torneos europeos](https://github.com/openfootball/champions-league). Validar temporada, formato y cobertura antes de publicar. |
+| [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing) | Datos estructurados CC0 para identificar entidades. No extender esta condición a archivos gráficos enlazados. |
+| [BALLDONTLIE](https://www.balldontlie.io/terms.html) | Candidato NBA. Sección 6 permite almacenamiento, publicación y uso comercial de datos obtenidos legalmente. Revisar [niveles](https://nba.balldontlie.io/) y derechos de terceros. Usar únicamente el plan gratuito, sin activar pruebas con cobro automático. |
+| [football-data.org](https://www.football-data.org/documentation/faq) | Candidato. Mostrar “Data provided by football-data.org” de forma visible si se incorpora. Confirmar retención y alcance comercial antes de integrar. |
+| [StatsBomb](https://github.com/hudl/open-data) | Análisis e investigación con condiciones de crédito y marca. No publicar en la beta comercial sin confirmar alcance. |
+| [API-Football](https://www.api-football.com/terms) | Pendiente de derechos de publicación. La clave no los acredita. |
+
+Las diferencias mostradas en Jornada comparan la probabilidad media sin margen entre dos capturas. No se genera historial retroactivo, no se comparan eventos reprogramados y puede cambiar el conjunto de casas. El dato se conserva junto a la última captura. No es una serie histórica completa.

@@ -1,11 +1,12 @@
 import os
+import copy
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 from werkzeug.test import Client
 from app.db import db_session
-from golden_data.matchday import cards, compare, normalize, refresh, reserve
+from golden_data.matchday import add_movement, cards, compare, normalize, refresh, reserve
 from golden_data.public_update import validate
 from run import app
 
@@ -122,3 +123,37 @@ class Journey(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual([call.args[0] for call in refresh_mock.call_args_list], [expected, expected])
                 self.assertNotIn(b"postgresql://", response.data)
+
+    @patch("golden_data.matchday.requests.get")
+    def test_market_movement(self, get):
+        get.return_value.status_code=200
+        get.return_value.json.return_value=[self.game]
+        first=refresh(self.db,"test","epl","odds",self.now)
+        self.assertNotIn("compared_at",first[1]["internal"]["market"])
+        later=self.now+timedelta(hours=11)
+        for book in self.game["bookmakers"]:
+            book["last_update"]=later.isoformat()
+            book["markets"][0]["outcomes"][0]["price"]=1.5
+        second=refresh(self.db,"test","epl","odds",later)
+        market=second[1]["internal"]["market"]
+        self.assertGreater(market["rows"][0]["delta"],0)
+        self.assertLess(market["rows"][1]["delta"],0)
+        self.assertEqual(second,refresh(self.db,"test","epl","odds",later))
+        self.assertEqual(get.call_count,2)
+        with patch.dict(os.environ, RENDER="true", DATABASE_URL="postgresql://test", THE_ODDS_API_KEY="test"), \
+                patch("golden_data.matchday.refresh", side_effect=[second,(None,{})]), \
+                patch("golden_data.matchday.datetime", wraps=datetime) as clock:
+            clock.now.return_value=later
+            page=Client(app).get("/jornada/").data
+            self.assertIn(b"Cambio desde",page)
+            self.assertEqual(page.count(b" pp</small>"),3)
+
+    def test_no_unrelated_movement(self):
+        original=normalize([self.game],"epl","odds",self.now)
+        for field in ("home","away","start","market"):
+            changed=copy.deepcopy(original)
+            changed["internal"][field]=None
+            add_movement(changed,(self.now,original),self.now+timedelta(hours=10))
+            self.assertEqual(changed["internal"]["market"],original["internal"]["market"] if field!="market" else None)
+        add_movement(original,(self.now,original),self.now+timedelta(hours=37))
+        self.assertNotIn("compared_at",original["internal"]["market"])

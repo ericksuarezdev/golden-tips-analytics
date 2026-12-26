@@ -109,6 +109,28 @@ def normalize(data, league, kind, now):
     return games
 
 
+def add_movement(games, previous, now):
+    """Compare two pregame consensus snapshots, without retaining raw feeds."""
+    captured, prior = previous
+    if not captured or not timedelta(0) < now - captured <= timedelta(hours=36):
+        return
+    for key, game in games.items():
+        old = prior.get(key)
+        if not old or any(game[field] != old.get(field) for field in ("home", "away", "start")):
+            continue
+        market, before = game.get("market"), old.get("market")
+        if not market or not before:
+            continue
+        rows, baseline = market["rows"], before["rows"]
+        if [r["label"] for r in rows] != [r["label"] for r in baseline]:
+            continue
+        market["compared_at"] = stamp(captured)
+        market["previous_count"] = before["count"]
+        for row, original in zip(rows, baseline):
+            change = round(100 * (row["probability"] - original["probability"]), 1)
+            row["delta"] = change or 0.0
+
+
 def refresh(target, secret, league, kind, now):
     name="golden-day-v1-"+league+"-"+kind
     with db_session(target) as db:
@@ -126,6 +148,8 @@ def refresh(target, secret, league, kind, now):
             log.warning("Golden day %s %s HTTP %s",league,kind,response.status_code)
             return previous
         games=normalize(response.json(),league,kind,now)
+        if kind == "odds":
+            add_movement(games, previous, now)
         with db_session(target) as db:
             db.execute("""INSERT INTO model_cache(name,updated,data) VALUES(?,?,?)
             ON CONFLICT(name) DO UPDATE SET updated=excluded.updated,data=excluded.data
