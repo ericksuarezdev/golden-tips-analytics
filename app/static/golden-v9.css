@@ -69,3 +69,16 @@ body{background:var(--v9-bg)!important;color:#eef2f8;font-family:Inter,system-ui
 #gd-results th{background:#1a3826}#gd-results tbody tr:nth-child(even){background:#13271b}#gd-results tbody tr:hover{background:#214731}
 #gd-results td,#gd-results th{border-color:#294335}
 .v9-actions button+button,#golden-data-panel [data-gd-sport]{background:#143b26;color:#e7c36b;border-color:#426747}
+
+body{background:#080b09;color:#e8eee9}.workspace{max-width:1800px;margin:auto}.workspace #content :is(.card,.panel,.stat-card,.metric-card,.table-wrap){background:linear-gradient(150deg,#14251b,#0c130f)!important;border-color:#34513c!important;border-radius:16px;box-shadow:0 8px 24px #0003}
+.workspace #content :is(h1,h2,h3){letter-spacing:-.025em;color:#f3d58b}
+.workspace #content table{border-collapse:separate;border-spacing:0;width:100%}
+.workspace #content th{background:#183624;color:#e7c36b}
+.workspace #content td{border-color:#294335}
+.workspace #content tr:hover td{background:#193626}
+.workspace #content :is(input,select){background:#0b1710;color:#e8eee9;border-color:#34513c}
+.workspace #content .btn.primary{background:linear-gradient(135deg,#f4d98e,#c49a40);color:#102017;border:0;font-weight:750}
+.sport-switch button{border-radius:12px;min-height:44px}.sport-switch button.active{background:#174c30!important;color:#f4d98e!important;border-color:#b7954e!important}
+.gta-emblem{transform:none;background:radial-gradient(circle at 35% 20%,#226c42,#071a10 75%);box-shadow:0 0 0 3px #d4af371a,0 6px 20px #0008}
+.gta-emblem svg{filter:drop-shadow(0 2px 2px #0009)}
+@media(max-width:640px){.workspace{padding-inline:12px}.workspace #content :is(.card,.panel){border-radius:12px}.v9-quicklinks{grid-template-columns:repeat(3,minmax(0,1fr))}.v9-quicklinks button{padding:9px;overflow-wrap:anywhere}.v9-quicklinks span{font-size:9px}.v9-quicklinks b{font-size:12px}}
