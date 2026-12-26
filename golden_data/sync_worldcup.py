@@ -12,9 +12,9 @@ SOURCE = "openfootball-worldcup"
 def sync(target):
     initialize(target)
     with db_session(target) as con:
-        con.execute("INSERT INTO gd_sources (source_id,source_url,license_name,license_url,reviewed_at,approved) VALUES (?,?,?,?,?,?) ON CONFLICT DO NOTHING",
-                    (SOURCE,"https://github.com/openfootball/worldcup.json","Public domain (declared)",
-                     "https://github.com/openfootball/worldcup.json#readme","2026-12-25",1))
+        row = con.execute("SELECT approved FROM gd_sources WHERE source_id = ?", (SOURCE,)).fetchone()
+        if not row or not row["approved"]:
+            raise PermissionError("Source requires explicit license review before synchronization")
     with urlopen(URL,timeout=30) as response:
         data = response.read(5_000_001)
     if len(data)>5_000_000:
