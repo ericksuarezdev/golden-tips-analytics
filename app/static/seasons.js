@@ -21,6 +21,7 @@
     const groups = seasons.map(s=>[s.competition_id+"/"+s.season,s.name+" · "+s.season]);
     const latestNBA=groups.find(([key])=>key.startsWith("nba/"));
     if(!group&&state.sport==="nba"&&latestNBA)group=latestNBA[0];
+    if (!group && window.livePanel && groups.some(([key])=>key==="epl/2025-26")) group="epl/2025-26";
     if (!groups.some(([id])=>id===group)) group=groups[0][0];
     const [league,season]=group.split("/");
     const nba=league==="nba"||league==="nba-playoffs";
@@ -132,6 +133,7 @@
     const avg=margins.reduce((sum,n)=>sum+n,0)/margins.length;
     currentTeams=teams;
     marginSD=nba?Math.sqrt(margins.reduce((sum,n)=>sum+(n-avg)**2,0)/margins.length):null;
+    if(window.livePanel) return window.livePanel({screens,view,league,season,nba,playoff,seasons,teams,results,upcoming,players,model,creditLine,coverage,controls,history,form,recent,star,standingsNote,fixtures,summary,table,row,options});
     return html;
   };
   let currentTeams=[],marginSD=null,currentPlayers=[],currentMetrics=[];
@@ -149,7 +151,7 @@
   });
   document.addEventListener("input",e=>{
     if(!["matchFilter","playerFilter"].includes(e.target.id))return;
-    if(e.target.id==="matchFilter"&&![1,2].includes(view))document.querySelector('.st-nav [data-view="2"]').click();
+    if(e.target.id==="matchFilter"&&![1,2].includes(view))document.querySelector('#subnav [data-view="2"],.st-nav [data-view="2"]').click();
     const q=e.target.value.trim().toLowerCase();
     document.querySelectorAll(e.target.id==="matchFilter"?"[data-screen='1'] tbody tr,[data-screen='2'] tbody tr":"#seasonPlayers tbody tr").forEach(tr=>tr.hidden=!tr.textContent.toLowerCase().includes(q));
   });
