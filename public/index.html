@@ -136,6 +136,18 @@ aside{position:sticky;top:0;z-index:20;border-bottom:1px solid #ffd700;padding-b
 .card,.graph,.duelBar{border-radius:12px}#stage{scroll-margin-top:150px}.arenaTop{margin-block:14px}.teamTop{gap:12px}.brand small{letter-spacing:3px}#fast input::placeholder{color:#ddd;opacity:1}
 @media(max-width:800px){aside{position:static;padding:12px;gap:10px}#nav{gap:6px}#nav button{min-height:48px;font-size:11px;line-height:1.25}#nav button svg.icon{width:19px;height:19px}#fast input{font-size:13px;min-height:42px}.filters select,#sports button{min-height:40px}.seg button{min-height:38px}.arenaTop{margin-block:12px}.teamTop{gap:7px}#stage{scroll-margin-top:12px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style><style>
+/* Unified analytical workspace */
+#workspace-context{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:20px 0 14px;border-bottom:1px solid #333;margin-bottom:12px}
+#workspace-context h1{font-size:clamp(23px,2.7vw,34px);margin:4px 0;color:#ffe600}#workspace-context p{font-size:13px}#workspace-context .context-tag{font-size:10px;font-weight:750;letter-spacing:2px;color:#ffe600}
+#workspace-context .context-count{text-align:right;flex:none;border-left:1px solid #554719;padding-left:16px}#workspace-context .context-count strong{display:block;font-size:25px;color:#fff}#workspace-context .context-count small{font-size:11px}
+.card,.graph,.numbers>div,.duelBar,.spot,.duo>div{border-color:#51431d!important;border-radius:14px!important;box-shadow:0 8px 24px #0008}
+.card:hover,.graph:hover{border-color:#d4af37!important}.card h2,.graph h2{padding-bottom:7px}.numbers>div{border-top:2px solid #ffe600!important}.numbers strong{color:#fff!important}
+#nav button{border-radius:8px}#nav button.active{font-weight:800}#nav button:not(.active){border-color:transparent!important}#nav button .icon{color:#ffe600}#nav button.active .icon{color:#000}
+#rail button{border-color:#554719!important}#rail button[aria-pressed=true]{border-color:#ffe600!important}
+#source{border-bottom:1px solid #333;padding-bottom:8px}.plot .value{fill:#fff}.plot text{font-family:inherit}
+@media(min-width:1200px){#app{display:grid;grid-template-columns:230px minmax(0,1fr);max-width:1800px}aside{height:100dvh;position:sticky;top:0;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;flex-wrap:nowrap;padding:24px 16px;border-right:1px solid #554719;border-bottom:0;overflow:auto}#nav{display:flex;flex-direction:column;flex:0 0 auto;gap:6px;align-items:stretch}#nav button{justify-content:flex-start;padding:12px;font-size:14px;gap:12px}#fast{flex:0 0 auto;max-width:none;width:100%;margin:12px 0}aside .links{display:grid;margin-top:auto}main{padding:0 30px}}
+@media(max-width:800px){#workspace-context{padding:10px 0;gap:8px}#workspace-context h1{font-size:23px}#workspace-context p{font-size:11px}#workspace-context .context-count{padding-left:8px}#workspace-context .context-count strong{font-size:19px}#workspace-context .context-tag{font-size:9px;letter-spacing:1px}#nav button{font-size:11px;min-height:46px}}
 </style></head><body data-sport="football">
 <div id="app">
 <aside>
@@ -147,7 +159,7 @@ aside{position:sticky;top:0;z-index:20;border-bottom:1px solid #ffd700;padding-b
 </section></aside>
 <main>
 <header><div id="sports"></div><div class="filters"><label><span>Competición</span><select aria-label="Competición" id="competition"></select></label><label><span>Temporada</span><select aria-label="Temporada" id="season"></select></label></div><div id="source"></div></header>
-<div id="stage"></div>
+<section id="workspace-context" aria-label="Contexto de análisis"></section><div id="stage"></div>
 <footer><span>Golden Tips Analytics · Beta 14 · Sin resultados en vivo</span> <button class="link" id="legal">Privacidad, fuentes y condiciones</button> · <a target="_blank" rel="noreferrer" href="https://github.com/ericksuarezdev/golden-tips-analytics/issues/new">Reportar un error ↗</a></footer>
 </main></div>
 <dialog id="popup"><button id="close" aria-label="Cerrar">✕</button><div id="detail"></div></dialog>
@@ -619,6 +631,8 @@ function render(reset=true){
  const expected=ds.profiles?1230:teams.length*(teams.length-1);
  $("#source").innerHTML=`<span class="pill ${ds.demo?"demo":""}">${ds.demo?"DEMO · DATOS FICTICIOS":ds.local?"CSV PRIVADO":ds.profiles?"HISTÓRICO · FIVETHIRTYEIGHT":"HISTÓRICO · OPENFOOTBALL"}</span><span>${ds.url?ds.rows.length+" de "+expected+" partidos"+(ds.rows.length<expected?" · Cobertura parcial":""):ds.rows.length+" partidos"}${ds.userPlayers?" · Jugadores de CSV propio":""} · Hasta ${date(ds.rows.at(-1)[0])} · Sin datos en vivo</span>`;
  lastDs=ds;}lastView=view;
+ $("#workspace-context").innerHTML=`<div><div class="context-tag">GOLDEN TIPS / ${esc(names[ds.sport])}</div><h1>${esc(titles[view])}</h1><p>${esc(ds.name)} · ${esc(ds.season)}</p></div><div class="context-count"><strong>${ds.rows.length.toLocaleString("es-CO")}</strong><small>Partidos del archivo</small></div>`;
+ $("#nav").querySelectorAll("button").forEach(b=>{if(b.dataset.view===view)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
  const page={home:summary,games:()=>games(false),saved:()=>games(true),lab,table:()=>heading("Clasificación",ds.name+" · "+ds.season+" · Elige un equipo para ver sus partidos.")+standings(),players:profiles,scores:performancePage,data:dataPage};
  $("#stage").innerHTML=page[view]()+(ds.profiles?fteCredit:ds.url?`<p class="credit"><a href="${esc(ds.url)}" target="_blank" rel="noreferrer">OpenFootball · Archivo original ↗</a>${ds.events?' · <a rel="noreferrer" target="_blank" href="'+esc(ds.sourceGoals)+'">Goleadores · OpenFootball ↗</a>':""} · CC0 1.0. Los símbolos de equipos son monogramas de Golden Tips.</p>`:"");
  if(view==="home"){
