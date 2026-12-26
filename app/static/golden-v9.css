@@ -1,0 +1,19 @@
+:root{color-scheme:dark;--gold:#e6bd63;--gold-muted:#b18a43;--v9-bg:#090d14;--v9-panel:#131c29;--v9-line:#283447}
+body{background:var(--v9-bg)!important;color:#eef2f8;font-family:Inter,system-ui,sans-serif}
+.shell{background:radial-gradient(ellipse at 85% 0%,#202b3b 0%,transparent 48%),var(--v9-bg)}
+.sidebar{background:linear-gradient(165deg,#141e2b,#090e16)!important;border-right:1px solid var(--v9-line)!important}
+.brand{padding-block:18px!important}.brand b{color:var(--gold)!important;letter-spacing:.08em}.brand small{letter-spacing:.2em}
+.nav-item{border-radius:9px!important;transition:background .18s,color .18s,transform .18s}
+.nav-item:hover{background:#263244!important;color:#fff!important;transform:translateX(2px)}
+.nav-item.active{background:linear-gradient(90deg,#6d542e55,#293344)!important;color:#ffe1a0!important;box-shadow:inset 3px 0 var(--gold)}
+.topbar{background:#0d1420ed!important;border-bottom:1px solid var(--v9-line)!important;backdrop-filter:blur(12px)}
+.workspace{max-width:1700px;margin-inline:auto}
+.v9-hero{position:relative;overflow:hidden;padding:clamp(18px,3vw,36px);margin:0 0 20px;border:1px solid #b18a4366;border-radius:18px;background:radial-gradient(ellipse at 90% 20%,#98713845,transparent 55%),linear-gradient(120deg,#182638,#111925);box-shadow:0 12px 32px #0003}
+.v9-hero h1{font-size:clamp(24px,4vw,42px);line-height:1.1;margin:8px 0;color:#fff;letter-spacing:-.04em}
+.v9-hero p{color:#b8c5d7;margin:8px 0 18px;max-width:62ch}
+.v9-eyebrow{color:#f1cc7b;font-size:11px;font-weight:800;letter-spacing:.18em}
+.v9-actions{display:flex;flex-wrap:wrap;gap:10px}.v9-actions button{cursor:pointer;border:1px solid #a98a51;border-radius:9px;padding:10px 15px;background:#e6bd63;color:#17130c;font-weight:750}.v9-actions button+button{background:#182435;color:#f4d28a}
+.v9-actions button:focus-visible,.nav-item:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.card,.panel,.kpi{border-radius:14px!important;border-color:var(--v9-line)!important;background-color:var(--v9-panel)!important}
+@media(max-width:640px){.v9-hero{margin-bottom:12px}.v9-actions button{flex:1 1 130px}.workspace{min-width:0}.global-search{max-width:40vw}}
+@media(prefers-reduced-motion:reduce){.nav-item{transition:none}.nav-item:hover{transform:none}}
