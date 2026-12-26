@@ -5,7 +5,6 @@ from pathlib import Path
 from urllib.request import urlopen
 from urllib.error import HTTPError, URLError
 import time
-from datetime import datetime, timezone
 from app.db import db_session
 from golden_data import initialize
 from golden_data.import_json import import_file
@@ -46,7 +45,7 @@ def sync(target, seasons=SEASONS):
                 with tempfile.TemporaryDirectory() as tmp:
                     path = Path(tmp)/"matches.json"
                     path.write_bytes(data)
-                    count = import_file(target,path,SOURCE,competition,season)
+                    count = import_file(target,path,SOURCE,competition,season,refresh=True)
                 print(competition,season,count,"processed")
             except Exception as exc:
                 failures.append((competition,season,str(exc)))

@@ -39,3 +39,12 @@ CREATE TABLE IF NOT EXISTS gd_player_stats (
  PRIMARY KEY(source_id,external_id,player_id,metric),
  FOREIGN KEY(source_id,external_id) REFERENCES gd_matches(source_id,external_id)
 );
+CREATE TABLE IF NOT EXISTS gd_profiles (
+ source_id TEXT NOT NULL REFERENCES gd_sources(source_id),
+ competition_id TEXT NOT NULL, season TEXT NOT NULL,
+ player_key TEXT NOT NULL, player_name TEXT NOT NULL, team TEXT NOT NULL,
+ metrics TEXT NOT NULL,
+ PRIMARY KEY(source_id,competition_id,season,player_key,team),
+ FOREIGN KEY(competition_id,season) REFERENCES gd_seasons(competition_id,season)
+);
+CREATE INDEX IF NOT EXISTS gd_archive ON gd_matches(source_id,competition_id,season,match_date);

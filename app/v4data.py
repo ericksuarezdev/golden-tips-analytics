@@ -57,6 +57,9 @@ def snapshot(target):
     # No secrets or account credentials. Compressed snapshot stored in same DB.
     tables=["events","odds","predictions","team_logos","player_logs","player_profiles","prop_quotes","prop_history","availability","alerts","model_cache","event_links"]
     with db_session(target) as con:
+        # Keep all tables at the same point in time, including concurrent imports.
+        from app.db import is_postgres
+        con.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ" if is_postgres(target) else "BEGIN IMMEDIATE")
         total=sum(con.execute("SELECT COUNT(*) AS n FROM "+name).fetchone()["n"] for name in tables)
         if total>70000: raise ValueError("Copia superior a 70.000 filas; exporta datos por separado para proteger la memoria.")
         data={}

@@ -1,3 +1,4 @@
+import json
 from datetime import date, timedelta
 from flask import Blueprint, jsonify, request
 from app.db import db_session
@@ -51,7 +52,7 @@ def seasons():
             SELECT c.competition_id, c.name, m.season, COUNT(*) AS total
             FROM gd_matches m JOIN gd_sources s ON m.source_id=s.source_id
             JOIN gd_competitions c ON c.competition_id=m.competition_id
-            WHERE s.approved=1 AND m.source_id='openfootball-json'
+            WHERE s.approved=1 AND m.source_id IN ('openfootball-json','538-nba') AND m.status<>'superseded'
             GROUP BY c.competition_id,c.name,m.season
             ORDER BY m.season DESC,c.name
         """).fetchall()
@@ -67,9 +68,14 @@ def season():
             FROM gd_matches m JOIN gd_sources s ON m.source_id=s.source_id
             JOIN gd_teams h ON m.home_id=h.team_id
             JOIN gd_teams a ON m.away_id=a.team_id
-            WHERE s.approved=1 AND m.source_id='openfootball-json'
+            WHERE s.approved=1 AND m.source_id IN ('openfootball-json','538-nba') AND m.status<>'superseded'
               AND m.competition_id=? AND m.season=?
-            ORDER BY m.match_date,m.external_id LIMIT 1000
+            ORDER BY m.match_date,m.external_id
+        """, (request.args.get("league"), request.args.get("season"))).fetchall()
+        profiles = con.execute("""
+            SELECT p.player_name,p.team,p.metrics,s.source_url FROM gd_profiles p
+            JOIN gd_sources s ON s.source_id=p.source_id
+            WHERE s.approved=1 AND p.competition_id=? AND p.season=?
         """, (request.args.get("league"), request.args.get("season"))).fetchall()
     if not rows:
         return jsonify(error="Temporada sin registros autorizados"), 404
@@ -79,4 +85,14 @@ def season():
         if match["status"] == "scheduled" and match["day"] < today:
             match["status"] = "unknown"
     from golden_data.stats import standings
-    return jsonify(matches=matches, **standings(matches))
+    sport = "nba" if request.args.get("league") == "nba" else "football"
+    players = sorted([[p["player_name"], p["team"], *json.loads(p["metrics"])] for p in profiles],
+                     key=lambda row: (-row[2], row[0]))
+    credit = ("FiveThirtyEight · Historical NBA Elo (Basketball-Reference.com) y RAPTOR · "
+              "https://github.com/fivethirtyeight/data · CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ · "
+              "Temporadas regulares seleccionadas, métricas redondeadas y fechas normalizadas. "
+              "En sede neutral se usa el equipo de referencia como local."
+              if sport == "nba" else "OpenFootball · CC0 1.0")
+    return jsonify(matches=matches, players=players, credit=credit,
+                   player_source=profiles[0]["source_url"] if profiles else None,
+                   **standings(matches, sport))

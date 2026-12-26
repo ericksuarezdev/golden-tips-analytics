@@ -30,6 +30,7 @@ def create_app(test_config=None):
     if not demo.is_absolute(): demo=BASE_DIR/demo
     app.config.update(DATABASE_TARGET=url or str(path),DEMO_TARGET=str(demo))
     app.config.update(COMMERCIAL_ENABLED=os.getenv("COMMERCIAL_ENABLED","0")=="1",
+        PUBLIC_ARCHIVE=os.getenv("PUBLIC_ARCHIVE","0")=="1",
         PUBLIC_REAL_DATA=os.getenv("PUBLIC_REAL_DATA","0")=="1", COMMERCIAL_API_REAL=os.getenv("COMMERCIAL_API_REAL","0")=="1",
         PUBLIC_BASE_URL=os.getenv("PUBLIC_BASE_URL",""), PUBLIC_CONTACT=os.getenv("PUBLIC_CONTACT",""),
         SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
@@ -71,6 +72,8 @@ def create_app(test_config=None):
         # Apply provider-mode guard before any role-specific early return.
         if request.method in {"POST","PUT","DELETE","PATCH"} and request.headers.get("Sec-Fetch-Site")=="cross-site":
             return jsonify(error="Origen no autorizado."),403
+        if request.path.startswith("/api/golden-data/") and request.headers.get("X-Data-Mode") == "demo":
+            return jsonify(error="Selecciona datos reales."), 403
         if app.config["COMMERCIAL_ENABLED"]:
             if request.blueprint=="commercial" or request.path=="/" or request.path=="/api/health" or request.path.startswith("/static/"):
                 return
@@ -80,6 +83,10 @@ def create_app(test_config=None):
                 if not throttle("viewer:"+session.get("username","unknown"),1000): return jsonify(error="Límite temporal de consultas."),429
                 if request.path in {"/api/","/api/analytics/connections"}:
                     if request.path.endswith("connections"): return jsonify(database="Datos almacenados",providers=[],access_protected=True)
+                    return
+                if (app.config["PUBLIC_ARCHIVE"] and request.method in {"GET", "HEAD"}
+                        and request.endpoint in {"golden_data_public.seasons", "golden_data_public.season"}
+                        and request.headers.get("X-Data-Mode") == "archive"):
                     return
                 if request.headers.get("X-Data-Mode")!="demo" and not app.config["PUBLIC_REAL_DATA"]:
                     return jsonify(error="Datos reales no habilitados para usuarios públicos."),403
@@ -109,7 +116,10 @@ def create_app(test_config=None):
                 return Response("Credenciales incorrectas.",401,{"WWW-Authenticate":'Basic realm="Golden Tips"'})
             if app.config["COMMERCIAL_ENABLED"] and not throttle("basic",300):
                 return jsonify(error="Límite temporal de acceso."),429
-            if not hmac.compare_digest((auth.password or "").encode(),password.encode()):
+            admin_match = hmac.compare_digest((auth.password or "").encode(), password.encode())
+            if app.config["COMMERCIAL_ENABLED"] and auth.username != "admin":
+                admin_match = False
+            if not admin_match:
                 with db_session(app.config["DATABASE_TARGET"]) as con:
                     user=con.execute("SELECT * FROM accounts WHERE username=?",(auth.username or "",)).fetchone()
                 if not user or not check_password_hash(user["password_hash"],auth.password or ""):
@@ -131,6 +141,10 @@ def create_app(test_config=None):
         response.headers["X-Content-Type-Options"]="nosniff"
         response.headers["Referrer-Policy"]="same-origin"
         if request.path.startswith("/api/") or (app.config["COMMERCIAL_ENABLED"] and not request.path.startswith("/static/")): response.headers["Cache-Control"]="no-store"
+        if request.path.startswith("/api/"):
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; "
+                "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
         response.headers["X-Frame-Options"]="DENY"
         response.headers["Permissions-Policy"]="camera=(), microphone=(), geolocation=()"
         if app.config["COMMERCIAL_ENABLED"] and request.blueprint=="commercial":

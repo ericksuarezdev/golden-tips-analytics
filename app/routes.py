@@ -537,7 +537,7 @@ def dashboard():
         if g.role=="public_viewer":
             metric("page","dashboard")
             for c in campaigns: metric("impression",c["id"])
-        return render_template("dashboard.html",public_viewer=g.role=="public_viewer",real_allowed=current_app.config["PUBLIC_REAL_DATA"],has_data=has_data and (g.role=="admin" or current_app.config["PUBLIC_REAL_DATA"]),token=csrf() if session_role() else "",admin=g.role=="admin",campaigns=campaigns)
+        return render_template("dashboard.html",public_viewer=g.role=="public_viewer",real_allowed=current_app.config["PUBLIC_REAL_DATA"],has_data=has_data and (g.role=="admin" or current_app.config["PUBLIC_REAL_DATA"]), archive=has_data and current_app.config["PUBLIC_ARCHIVE"],token=csrf() if session_role() else "",admin=g.role=="admin",campaigns=campaigns)
     if has_data:
         return render_template("dashboard.html", has_data=True, public_viewer=False, real_allowed=True, admin=g.role=="admin", token="", campaigns=[])
     return send_from_directory(

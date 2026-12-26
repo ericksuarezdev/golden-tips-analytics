@@ -37,7 +37,7 @@ function teamLogoUrl(name,sport,provided){
  }
  return null;
 }
-function identityMark(name,sport,url,klass=""){const safe=teamLogoUrl(name,sport,url);return '<span class="identity-mark '+klass+'"><span class="identity-initials">'+initials(name)+'</span>'+(safe?'<img src="'+esc(safe)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.hidden=true">':'')+'</span>'}
+function identityMark(name,sport,url,klass=""){const safe=teamLogoUrl(name,sport,url);return '<span class="identity-mark '+klass+'"><span class="identity-initials">'+initials(name)+'</span>'+(safe?'<img src="'+esc(safe)+'" alt="" loading="lazy" referrerpolicy="no-referrer" data-hide-broken>':'')+'</span>'}
 const logo=(name,away=false,sport=null,url=null)=>'<div class="team-logo '+(away?"away":"")+'">'+identityMark(name,sport,url,"large")+'</div>';
 function teamText(name,sport,url){return '<span class="team-with-logo">'+identityMark(name,sport,url)+'<span>'+esc(name)+'</span></span>'}
 function eventPair(e){return '<div class="fixture-pair"><div>'+teamText(e.home_team,e.sport,e.home_logo)+'</div><div>'+teamText(e.away_team,e.sport,e.away_logo)+'</div></div>'}
@@ -48,7 +48,7 @@ const eventOptions=()=>currentEvents().map(e=>[e.id,e.home_team+" vs "+e.away_te
 function notify(msg,error=false){let el=byId("toast");el.textContent=msg;el.className="show"+(error?" error":"");clearTimeout(notify.timer);notify.timer=setTimeout(()=>el.className="",4200)}
 async function api(path,body,options={}){
  const method=options.method||(body===undefined?"GET":"POST");
- const r=await fetch("/api"+path,{method,headers:{"Content-Type":"application/json","X-Data-Mode":state.mode,"X-CSRF-Token":csrfToken},body:body===undefined?undefined:JSON.stringify(body),signal:options.signal});
+ const r=await fetch("/api"+path,{method,headers:{"Content-Type":"application/json","X-Data-Mode":path.startsWith("/golden-data/season")?"archive":state.mode,"X-CSRF-Token":csrfToken},body:body===undefined?undefined:JSON.stringify(body),signal:options.signal});
  if(!r.ok){let d;try{d=await r.json()}catch{}throw new Error(d?.error||"Error "+r.status+" al consultar el servidor.")}
  return options.raw?r:r.json();
 }
@@ -59,6 +59,7 @@ async function loadOverview(){
  if(!currentEvents().some(e=>e.id===state.eventId))state.eventId=currentEvents().find(e=>!e.is_final)?.id||currentEvents()[0]?.id||null;
 }
 function renderChrome(){
+ document.body.classList.toggle("archive-open",state.page==="archive");
  $("#crumb").textContent=titles[state.page];document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===state.page));
  document.querySelectorAll(".segmented [data-mode]").forEach(b=>{const active=b.dataset.mode===state.mode;b.classList.toggle("active",active);b.setAttribute("aria-pressed",String(active))});
  $("#modeBanner").className="mode-banner"+(state.mode==="real"?" real":"");
@@ -288,3 +289,7 @@ window.addEventListener("resize",()=>{if(state.page==="markets")drawOdds()});
 function clock(){byId("clock").textContent=new Date().toLocaleString("es-CO",{dateStyle:"medium",timeStyle:"short"})}
 async function init(){clock();setInterval(clock,60000);try{const h=await api("/health"),c=await api("/analytics/connections");byId("apiStatus").textContent=h.status==="ok"?"API operativa":"API no disponible";byId("dbStatus").textContent=c.database+" · conexión local"}catch{byId("apiStatus").textContent="API no disponible";byId("apiDot").classList.add("off")}renderPage()}
 window.addEventListener("DOMContentLoaded",init);
+
+document.addEventListener("error", event => {
+ if (event.target.matches?.("img[data-hide-broken]")) event.target.hidden = true;
+}, true);

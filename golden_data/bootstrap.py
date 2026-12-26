@@ -5,13 +5,20 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from app.db import db_session
+from golden_data import initialize
 from golden_data.approved_sources import register_openfootball
 from golden_data.environments import targets
 from golden_data.import_json import import_file
 
 
-def seed(target):
-    register_openfootball(target)
+def seed_football(target):
+    initialize(target)
+    with db_session(target) as con:
+        source = con.execute("SELECT approved FROM gd_sources WHERE source_id=?", ("openfootball-json",)).fetchone()
+    if not source:
+        register_openfootball(target)
+    elif not source["approved"]:
+        return
     data = Path(__file__).with_name("data") / "openfootball.json.gz"
     groups = json.loads(gzip.decompress(data.read_bytes()))
     with TemporaryDirectory() as tmp:
@@ -24,6 +31,68 @@ def seed(target):
                     continue
             path.write_text(json.dumps(matches), encoding="utf8")
             print(group, import_file(target, path, "openfootball-json", league, season))
+
+
+
+
+
+def seed_profiles(target):
+    """Read only the reviewed JSON archive, never scripts or demo generators."""
+    import re
+    from golden_data.sync_openfootball import LEAGUES
+    html = (Path(__file__).parents[1] / "public/index.html").read_text(encoding="utf8")
+    archive = json.loads(re.search(r'<script type="application/json" id="archive">(.*?)</script>', html, re.S)[1])
+    leagues = {code: name for name, code in LEAGUES.items()}
+    for dataset in archive:
+        nba = dataset["sport"] == "nba"
+        if nba:
+            source, league = "538-nba", "nba"
+            license_name = "CC BY 4.0"
+            license_url = "https://creativecommons.org/licenses/by/4.0/"
+            url = "https://github.com/fivethirtyeight/data"
+        elif "events" in dataset:
+            league = leagues[dataset["id"].split("-")[0]]
+            source, url = "scorers-" + league, dataset["sourceGoals"]
+            license_name = "CC0-1.0"
+            license_url = "https://creativecommons.org/publicdomain/zero/1.0/"
+        else:
+            continue
+        season = dataset["season"]
+        with db_session(target) as con:
+            con.execute("INSERT INTO gd_sources VALUES (?,?,?,?,?,1) ON CONFLICT DO NOTHING",
+                        (source, url, license_name, license_url, "2026-12-26"))
+            if not con.execute("SELECT 1 FROM gd_sources WHERE source_id=? AND approved=1", (source,)).fetchone():
+                continue
+            if con.execute("SELECT 1 FROM gd_profiles WHERE source_id=? AND season=? LIMIT 1", (source, season)).fetchone():
+                continue
+        if nba:
+            matches = [dict(date=d,team1=h,team2=a,score=[x,y]) for d,h,a,x,y in dataset["rows"]]
+            with TemporaryDirectory() as tmp:
+                path = Path(tmp) / "nba.json"
+                path.write_text(json.dumps(matches), encoding="utf8")
+                import_file(target, path, source, league, season)
+            profiles = {(pid, name, team): [war, total, off, defense, minutes, poss]
+                        for name, team, minutes, poss, off, defense, total, war, pid in dataset["profiles"]}
+        else:
+            profiles = {}
+            for index, events in dataset["events"].items():
+                match = dataset["rows"][int(index)]
+                for side, number, minute, tag in events:
+                    if tag == "og":
+                        continue
+                    player = (str(number), dataset["scorers"][number], match[1 + side])
+                    counts = profiles.setdefault(player, [0, 0])
+                    counts[0] += 1
+                    counts[1] += int(tag == "p")
+        with db_session(target) as con:
+            for (pid, name, team), metrics in profiles.items():
+                con.execute("INSERT INTO gd_profiles VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
+                            (source, league, season, pid, name, team, json.dumps(metrics)))
+
+
+def seed(target):
+    seed_football(target)
+    seed_profiles(target)
 
 
 if __name__ == "__main__":

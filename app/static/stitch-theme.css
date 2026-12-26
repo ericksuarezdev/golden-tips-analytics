@@ -38,3 +38,9 @@ body,button,input,select{font-family:Inter,sans-serif!important}
 .archive .fav{color:#ffd700;background:none;border:none;font-size:20px;padding:8px;cursor:pointer}
 .nav-item[hidden]{display:none!important}
 @media(prefers-reduced-motion:no-preference){.archive{animation:reveal .22s ease-out}@keyframes reveal{from{opacity:0;transform:translateY(5px)}}}
+.archive :is(.source-credit,#seasonPlayers+p){overflow-wrap:anywhere;color:#aaa;font-size:12px;line-height:1.6}
+.archive-open #sportSwitch,.archive-open.demo-only #modeBanner,.archive-open.demo-only .segmented{display:none!important}
+body :is(.pro-hero h1,.module h2,.auth h1,.score-head h1){font-family:Manrope,sans-serif!important}
+.archive #gtaDuel{margin:16px 0}
+.archive #gtaDuel td:nth-child(2){color:#ffda45!important}
+.archive #gtaDuel td:nth-child(3){color:#50dca8!important}
