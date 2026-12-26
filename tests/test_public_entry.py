@@ -8,7 +8,8 @@ class PublicEntry(unittest.TestCase):
         c = Client(app)
         self.assertIn(b'/archivo/', c.get('/').data)
         for path in ('', 'archive.js', 'stitch-theme.css', 'seasons.js'):
-            self.assertEqual(c.get('/archivo/' + path).status_code, 200)
+            with c.get('/archivo/' + path) as response:
+                self.assertEqual(response.status_code, 200)
         for path in ('/api/intelligence/v1/coverage', '/archivo/golden-data/players',
                      '/archivo/golden-data/upcoming', '/archivo/../run.py'):
             self.assertEqual(c.get(path).status_code, 404)

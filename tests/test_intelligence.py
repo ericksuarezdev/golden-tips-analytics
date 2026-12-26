@@ -58,13 +58,26 @@ class Methods(unittest.TestCase):
         self.assertFalse(json.loads(raw)["matches"])
 
 
-@unittest.skipUnless(os.getenv("DI_TEST_EMPTY"), "Needs disposable empty PostgreSQL")
+
 class Store(unittest.TestCase):
     def test_store(self):
         import psycopg
         from app import create_app
 
-        dsn = os.environ["DI_TEST_EMPTY"]
+        dsn = os.getenv("DI_TEST_EMPTY")
+        if not dsn and os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("GTA_TEST_POSTGRES_URL"):
+            from psycopg.conninfo import conninfo_to_dict, make_conninfo
+            from uuid import uuid4
+            service = os.environ["GTA_TEST_POSTGRES_URL"]
+            params = conninfo_to_dict(service)
+            self.assertEqual((params["host"], params["dbname"]), ("127.0.0.1", "gta_ci"))
+            # The workflow discards this local service container at the end of the job.
+            name = "di_test_" + uuid4().hex
+            with psycopg.connect(service, autocommit=True) as admin:
+                admin.execute(psycopg.sql.SQL("CREATE DATABASE {}").format(psycopg.sql.Identifier(name)))
+            dsn = make_conninfo(service, dbname=name)
+        if not dsn:
+            self.skipTest("Needs disposable empty PostgreSQL")
         with psycopg.connect(dsn, autocommit=True) as db:
             self.assertIsNone(db.execute("SELECT to_regnamespace('di')").fetchone()[0])
             for _ in range(2):
