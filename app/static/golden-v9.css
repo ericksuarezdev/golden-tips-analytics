@@ -102,3 +102,14 @@ body,.shell,.sidebar,.topbar{background:#000!important}
 .workspace #content th,#gd-results th{background:#151005!important;color:#ffdb45!important}
 .gta-mobile-dock{background:#000!important;border-top-color:#d4a017!important}
 .gta-premium-logo{box-shadow:0 0 16px #ffd70030!important}
+
+/* Approved polished gold / pure black / pure white */
+:root{--gold:#ffe600;--gold-muted:#ffd700;--v9-bg:#000000;--v9-panel:#000000;--v9-line:#ffd700;--gta-metal:linear-gradient(155deg,#fff7b0 0%,#ffe600 30%,#ffb800 50%,#ffee55 72%,#eaa900 100%)}
+body,.shell,.sidebar,.topbar,.workspace,.gta-mobile-dock{background:#000!important;color:#fff!important}
+.workspace>.v9-hero:first-child,.v9-hero,#golden-data-panel,.workspace #content :is(.card,.panel,.stat-card,.metric-card,.table-wrap),.v9-quicklinks button,#gd-results>section{background:#000!important;border-color:#ffd700!important}
+.brand b,.v9-hero h1,.v9-hero h1 em,.v9-eyebrow,.sidebar .nav-label,.workspace #content :is(h1,h2,h3),#gd-results h3{color:#ffe600!important}
+.v9-hero p,.brand small,.workspace #content :is(p,small,td,label),#gd-results :is(p,td),.nav-item,.gta-mobile-dock button,.v9-quicklinks b{color:#fff!important}
+.nav-item.active,.sport-switch button.active,.gta-mobile-dock button[aria-current=page]{background:#171100!important;color:#ffe600!important;box-shadow:inset 3px 0 #ffd700}
+.v9-actions button:first-child,.workspace #content .btn.primary,#golden-data-panel [data-gd-sport][aria-pressed=true]{background:var(--gta-metal)!important;color:#000!important;border-color:#ffd700!important;font-weight:800}
+.workspace #content th,#gd-results th{background:#000!important;color:#ffe600!important;border-bottom:1px solid #ffd700}
+.gta-mobile-dock{border-top-color:#ffd700!important}
