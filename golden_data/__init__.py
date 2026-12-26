@@ -12,7 +12,7 @@ COMPETITIONS = {
     "uefa-supercup": "Supercopa de Europa", "club-world-cup": "Mundial de Clubes",
     "intercontinental": "Copa Intercontinental", "libertadores": "Copa Libertadores",
     "sudamericana": "Copa Sudamericana", "recopa": "Recopa Sudamericana",
-    "epl": "Premier League", "bundesliga": "Bundesliga",
+    "laliga": "La Liga", "epl": "Premier League", "bundesliga": "Bundesliga",
     "serie-a": "Serie A", "ligue-1": "Ligue 1", "primeira": "Primeira Liga",
     "eredivisie": "Eredivisie", "championship": "Championship",
     "belgium": "Liga de Bélgica", "colombia": "Liga colombiana",
@@ -26,7 +26,7 @@ COMPETITIONS = {
     "paraguay": "Primera División Paraguay", "bolivia": "Primera División Bolivia",
     "venezuela": "Liga FUTVE", "concacaf-champions": "Concacaf Champions Cup",
     "leagues-cup": "Leagues Cup",
-    "nba": "NBA",
+    "nba": "NBA", "nba-playoffs": "NBA · Playoffs",
 }
 
 def initialize(target):
@@ -38,7 +38,7 @@ def initialize(target):
         for key, name in COMPETITIONS.items():
             con.execute(
                 "INSERT INTO gd_competitions VALUES (?,?,?) ON CONFLICT DO NOTHING",
-                (key, "nba" if key == "nba" else "football", name),
+                (key, "nba" if key in ("nba", "nba-playoffs") else "football", name),
             )
 
 def public_matches(target, competition_id):

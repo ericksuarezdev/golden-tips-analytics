@@ -351,6 +351,10 @@ def start_scheduler(app):
             if os.getenv("THE_ODDS_API_KEY") or os.getenv("ODDS_API_KEY"):
                 jobs += [("conexion-odds",12*3600,lambda:probe_odds(app)),("cuotas-cobertura-inicial",365*86400,lambda:bootstrap_odds(app)),("cuotas",4*3600,lambda:schedule_odds(app)),("props-nba",4*3600,lambda:schedule_props(app))]
             jobs += [("historicos",1800,lambda:backfill(app)),("backtesting",3600,lambda:evaluate(app)),("copia-seguridad",86400,lambda:snapshot(target))]
+            if os.getenv("AUTO_SYNC","1") != "1":
+                jobs = [job for job in jobs if job[0] == "copia-seguridad"]
+            if os.getenv("GOLDEN_SYNC") == "1":
+                jobs.append(("openfootball", 86400, refresh_openfootball))
             for name,interval,fn in jobs:
                 try:
                     if claim(target,name,interval):
@@ -362,3 +366,12 @@ def start_scheduler(app):
                 except Exception: app.logger.warning("No se pudo actualizar estado de tarea %s",name)
             time.sleep(60)
     threading.Thread(target=worker,name="golden-automation",daemon=True).start()
+
+
+def refresh_openfootball():
+    from golden_data.environments import targets
+    from golden_data.sync_openfootball import sync, SEASONS
+    failures = sync(targets()["production"], SEASONS[-1:])
+    if failures:
+        raise ValueError(f"{len(failures)} competiciones sin actualizar")
+    return "OpenFootball actualizado"

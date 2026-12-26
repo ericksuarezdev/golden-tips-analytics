@@ -1,0 +1,57 @@
+"""Read-only public archive. No private Flask routes or provider databases."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Lock
+from flask import Flask, abort, request, send_from_directory
+from golden_data.bootstrap import seed
+from golden_data.public_api import season, seasons
+
+ROOT = Path(__file__).resolve().parent
+archive = Flask(__name__, static_folder=None)
+_lock = Lock()
+_cache = TemporaryDirectory(prefix="golden-public-")
+
+
+@archive.before_request
+def prepare():
+    if request.method not in ("GET", "HEAD"):
+        abort(405)
+    if request.endpoint in ("season", "seasons"):
+        with _lock:
+            if not archive.config.get("SNAPSHOT_DB"):
+                with TemporaryDirectory(dir=_cache.name) as temp:
+                    path = Path(temp) / "snapshot.db"
+                    seed(str(path))
+                    target = Path(_cache.name) / "archive.db"
+                    path.replace(target)
+                    archive.config["SNAPSHOT_DB"] = str(target)
+
+
+@archive.after_request
+def headers(response):
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; "
+        "base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+@archive.get("/archivo/")
+def page():
+    return send_from_directory(ROOT / "public", "archivo.html")
+
+
+@archive.get("/archivo/<path:name>")
+def asset(name):
+    if name == "archive.js":
+        return send_from_directory(ROOT / "public", name)
+    if name not in {"stitch-theme.css", "seasons.js", "fonts/inter.woff2",
+                    "fonts/manrope.woff2", "fonts/geist-mono.woff2"}:
+        abort(404)
+    return send_from_directory(ROOT / "app/static", name)
+
+
+archive.add_url_rule("/archivo/golden-data/seasons", view_func=seasons)
+archive.add_url_rule("/archivo/golden-data/season", view_func=season)
