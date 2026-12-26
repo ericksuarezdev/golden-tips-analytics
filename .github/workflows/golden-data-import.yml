@@ -19,7 +19,9 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements.txt
       - run: python -m golden_data.approved_sources --database golden-validation.db
-      - run: python -m golden_data.sync_openfootball --database golden-validation.db
+      - id: sync
+        continue-on-error: true
+        run: python -m golden_data.sync_openfootball --database golden-validation.db
       - run: |
           python - <<'PY'
           import sqlite3
@@ -35,3 +37,5 @@ jobs:
           name: golden-data-validation
           path: golden-validation.db
           retention-days: 7
+      - if: steps.sync.outcome == 'failure'
+        run: exit 1
