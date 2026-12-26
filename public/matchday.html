@@ -64,17 +64,47 @@ article time{font-variant-numeric:tabular-nums}
 .fixture{margin:14px 0}.fixture b{background:#0f151c;padding:6px 9px;border-radius:8px}
 [data-phase=done] .fixture{margin-bottom:0}
 @media(max-width:540px){.modes{display:grid;grid-template-columns:1fr 1fr}.tools input{flex-basis:100%}.fixture{gap:7px}.fixture b{font-size:15px}}
+body{font-family:Inter,system-ui,sans-serif;max-width:1120px}
+header{padding-bottom:5px}
+h1+p{margin:0;font-size:13px}
+nav{margin:16px 0 10px}
+.updates{margin:6px 0;padding:0;background:none;border:none}
+.updates summary{color:#b6c5d5;font-size:12px}
+.cut{margin:0}
+#filters{margin:8px 0}
+.tools input,.tools select,.tools button{font-size:14px}
+.modes button{font-weight:600}
+article[data-day]{margin-bottom:8px}
+[data-phase=next] article[data-day]{padding:0}
+.gameCard{margin:0;border:0;padding:0 16px}
+.gameCard summary{display:grid;grid-template-columns:62px minmax(0,1fr) auto;align-items:center;gap:15px;list-style:none;min-height:78px}
+.gameCard summary::-webkit-details-marker{display:none}
+.gameCard time{font:700 15px "Geist Mono",monospace;color:#f7d583}
+.gameCard time small{display:block;font:500 12px Inter,sans-serif;color:#acbbcd;margin-top:6px}
+.gameCard .fixture{border-left:1px solid #324152;padding-left:15px;display:grid;grid-template-columns:1fr;gap:7px;margin:0;font:600 15px/1.3 Inter,sans-serif;color:#f1f5fa}
+.gameCard .fixture span{text-align:left}
+.moreOdds{font-size:12px;display:flex;align-items:center;gap:10px;color:#8be6c5}
+.moreOdds:after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:-3px 3px 0 0}
+.gameCard[open] .moreOdds:after{transform:rotate(225deg)}
+.gameCard[open]{background:#182432}
+.gameCard[open] summary{border-bottom:1px solid #344455;margin-bottom:12px}
+@media(max-width:600px){
+ .gameCard{padding:0 11px}.gameCard summary{grid-template-columns:46px minmax(0,1fr) auto;gap:9px}
+ .gameCard .fixture{padding-left:10px;font-size:14px}
+ .gameCard time{font-size:13px}.moreOdds{gap:6px;font-size:11px}
+ .modes{display:flex;gap:5px;flex-wrap:wrap}.modes button{padding:7px 10px;font-size:12px;flex:auto}
+ .tools{display:grid;grid-template-columns:minmax(0,1fr) auto}.tools input{grid-column:1/-1}
+ .eyebrow{margin-top:14px}nav{margin-bottom:4px}
+}
 </style><script defer src="/archivo/matchday.js"></script></head><body>
 <header><a href="/{% if league=='nba' %}?sport=nba{% endif %}">← Golden Tips</a><a href="/copas/">Copas ↗</a><b>JORNADA</b></header>
 <div class="eyebrow">JORNADA · HORA DE COLOMBIA</div>
 <h1>{{ leagues[league][0] }}</h1>
-<p>Partidos recientes y próximos · Cuotas de referencia de la región de EE. UU. · Sin seguimiento en vivo</p>
+<p>Cuotas de EE. UU. · Sin seguimiento en vivo</p>
 <nav aria-label="Seleccionar liga">{% for key,info in leagues.items() %}<a href="/jornada/?liga={{ key }}" {% if key==league %}aria-current="page"{% endif %}>{{ info[0] }}</a>{% endfor %}</nav>
-<div class="cut" role="status">{% for label,ts,state in [('Cuotas', odds_time,odds_status),('Resultados',scores_time,scores_status)] %}
+<details class="updates"><summary>Actualización de datos · {{ 'Disponible' if odds_status==scores_status=='Consulta disponible' else 'Revisar estado' }}</summary><div class="cut" role="status">{% for label,ts,state in [('Cuotas', odds_time,odds_status),('Resultados',scores_time,scores_status)] %}
 <div><b>{{ label }}</b> · <small>{{ stamp(ts) if ts else '—' }}</small><br><span class="{{ 'ready' if state=='Consulta disponible' else 'pending' }}">{{ state }}</span></div>
-{% endfor %}</div>
-<details><summary>Cómo leer las cifras</summary><p>En cada casa se divide el inverso de cada cuota entre la suma de los inversos del mercado. Los porcentajes son la media de esas probabilidades sin margen. El cambio en puntos porcentuales (pp) compara dos consultas del mismo partido y horario, separadas por hasta 36 horas. Puede variar la composición de las casas. Es una señal del mercado, no una predicción. La barra sigue el orden local, empate si aplica y visitante. En amarillo se muestra la cuota decimal más alta de la muestra y debajo la media.</p>
-<p>Se comparan mercados completos de al menos dos casas. Se ocultan precios con más de 12 horas y partidos iniciados sin resultado final. Actualización al visitar esta sección, hasta dos consultas de cuotas y una de resultados por liga y día UTC. Las cuotas pueden cambiar y no son recomendaciones.</p></details>
+{% endfor %}</div></details>
 {% if upcoming or finals %}
 <div id="filters" hidden>
 <div class="tools" role="search">
@@ -87,16 +117,22 @@ article time{font-variant-numeric:tabular-nums}
 <p id="counter" role="status"></p></div>
 {% endif %}
 <div class="columns"><section data-phase="next"><h2>Próximos 7 días <output>{{ upcoming|length }}</output></h2>
-{% for g in upcoming %}<article data-day="{{ g.when[:10] }}"><time>{{ g.when }}</time>
-<div class="fixture"><span>{{ g.home }}</span><b>VS</b><span>{{ g.away }}</span></div>
+{% for g in upcoming %}<article data-day="{{ g.when[:10] }}"><details class="gameCard" name="fixtures"><summary>
+<time>{{ g.when[13:] }}<small>{{ g.when[:5] }}</small></time>
+<span class="fixture"><span>{{ g.home }}</span><span>{{ g.away }}</span></span>
+<span class="moreOdds">{{ 'Cuotas' if g.market else 'Info' }}</span></summary>
+<small>{{ g.when }} · Hora de Colombia</small>
 {% if g.market %}<div class="price {{ 'two' if league=='nba' else '' }}">
 {% for o in g.market.rows %}<div><small>{{ o.label }}</small><strong>{{ "%.1f"|format(100*o.probability) }}%</strong>{% if o.delta is defined %}<small class="change {{ 'up' if o.delta>0 else 'down' if o.delta<0 else '' }}">{{ "%+.1f"|format(o.delta) if o.delta else "0.0" }} pp</small>{% endif %}<b>{{ "%.2f"|format(o.price) }}</b><small>{{ o.book }}</small><small>Media {{ "%.2f"|format(o.avg) }}</small></div>{% endfor %}
 </div><div class="bar">{% for o in g.market.rows %}<i style="width:{{ o.probability*100 }}%"></i>{% endfor %}</div>
 {% if g.market.compared_at %}<small>Cambio desde {{ g.market.compared_at }} · {{ g.market.previous_count }} casas en la consulta anterior</small><br>{% endif %}<small>{{ g.market.count }} casas · {{ 'Ganador con prórroga' if league=='nba' else 'Resultado 1X2' }} · Mercado sin margen<br>Precio más antiguo de la muestra · {{ g.price_time }}</small>
-{% else %}<small>Sin suficientes precios recientes para comparar.</small>{% endif %}</article>
+{% else %}<small>Sin suficientes precios recientes para comparar.</small>{% endif %}</details></article>
 {% else %}<article>{% if odds_status=='Consulta disponible' or scores_status=='Consulta disponible' %}La consulta no devolvió próximos partidos en este periodo.{% else %}No se pudo confirmar el calendario. Consulta el archivo histórico.{% endif %}</article>{% endfor %}</section>
 <section data-phase="done"><h2>Finalizados · Últimos 3 días <output>{{ finals|length }}</output></h2>{% for g in finals %}<article data-day="{{ g.when[:10] }}"><time>{{ g.when }}</time><div class="fixture"><span>{{ g.home }}</span><b>{{ g.score[0] }} – {{ g.score[1] }}</b><span>{{ g.away }}</span></div></article>
 {% else %}<article>{% if scores_status=='Consulta disponible' %}Sin resultados finales en la última consulta.{% else %}No se pudo confirmar el cierre de los partidos. Vuelve a consultar más tarde.{% endif %}</article>{% endfor %}
 </section></div><article><h2>Archivo histórico</h2><p>La jornada se consulta por separado. Las clasificaciones y simulaciones del archivo usan los partidos de la temporada seleccionada.</p><a href="/{% if league=='nba' %}?sport=nba{% endif %}">Ver estadísticas →</a></article>
+<details><summary>Cómo leer las cifras</summary><p>En cada casa se divide el inverso de cada cuota entre la suma de los inversos del mercado. Los porcentajes son la media de esas probabilidades sin margen. El cambio en puntos porcentuales (pp) compara dos consultas del mismo partido y horario, separadas por hasta 36 horas. Puede variar la composición de las casas. Es una señal del mercado, no una predicción. La barra sigue el orden local, empate si aplica y visitante. En amarillo se muestra la cuota decimal más alta de la muestra y debajo la media.</p>
+<p>Se comparan mercados completos de al menos dos casas. Se ocultan precios con más de 12 horas y partidos iniciados sin resultado final. Actualización al visitar esta sección, hasta dos consultas de cuotas y una de resultados por liga y día UTC. Las cuotas pueden cambiar y no son recomendaciones.</p></details>
 <footer><p>Fuente · <a href="https://the-odds-api.com/">The Odds API</a>. Cálculos de Golden Tips Analytics. Uso informativo para mayores de 18 años. Sin apuestas ni pagos en la plataforma.</p></footer>
 </body></html>
+
