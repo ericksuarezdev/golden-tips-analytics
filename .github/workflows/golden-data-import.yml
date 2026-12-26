@@ -1,10 +1,12 @@
 name: Golden Data import validation
 on:
   push:
-    branches: [golden-data-v1]
+    branches: [main, golden-data-v1]
     paths:
       - '.github/workflows/golden-data-import.yml'
       - 'golden_data/**'
+  schedule:
+    - cron: '30 6 * * *'
   workflow_dispatch:
 permissions:
   contents: read
