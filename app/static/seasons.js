@@ -133,7 +133,7 @@
     const avg=margins.reduce((sum,n)=>sum+n,0)/margins.length;
     currentTeams=teams;
     marginSD=nba?Math.sqrt(margins.reduce((sum,n)=>sum+(n-avg)**2,0)/margins.length):null;
-    if(window.livePanel) return window.livePanel({screens,view,league,season,nba,playoff,seasons,teams,results,upcoming,players,model,creditLine,coverage,controls,history,form,recent,star,standingsNote,fixtures,summary,table,row,options});
+    if(window.livePanel) return window.livePanel({screens,metrics,saved,view,league,season,nba,playoff,seasons,teams,results,upcoming,players,model,creditLine,coverage,controls,history,form,recent,star,standingsNote,fixtures,summary,table,row,options});
     return html;
   };
   let currentTeams=[],marginSD=null,currentPlayers=[],currentMetrics=[];
@@ -184,7 +184,7 @@
       byId("stReturn").textContent="Probabilidad implícita "+pct(1/odds.valueAsNumber)+" · Valor esperado "+pct(ev);
       return;
     }
-    if(e.target.id!=="seasonSim")return;
+    if(e.target.id!=="seasonSim"||window.livePanel)return;
     e.preventDefault();
     const form=new FormData(e.target), out=byId("forecast");
     selected=form.get("home");rival=form.get("away");

@@ -7,7 +7,24 @@ from statistics import mean, median, pstdev
 def logistic(x):
     return 1/(1+math.exp(-max(-35,min(35,x))))
 
-def ratings_and_validation(events):
+def validation_details(predictions, dates):
+    """Aggregate the held-out predictions without exposing individual records."""
+    groups, months = defaultdict(list), defaultdict(list)
+    for (p, y), day in zip(predictions, dates):
+        groups[min(9, int(10 * p))].append((p, y))
+        months[str(day)[:7]].append((p >= .5) == bool(y))
+    return dict(
+        calibration=[dict(n=len(group), predicted=mean(p for p, _ in group),
+                          observed=mean(y for _, y in group))
+                     for _, group in sorted(groups.items())],
+        monthly=[dict(month=month, n=len(group), accuracy=mean(group))
+                 for month, group in sorted(months.items())],
+        log_loss=mean(-math.log(max(1e-15, p if y else 1-p)) for p, y in predictions),
+    )
+
+
+def ratings_and_validation(events, *, details=False):
+    dates = defaultdict(list)
     ratings=defaultdict(lambda: {"rating":1500.0,"games":0})
     samples=defaultdict(list)
     seen=set()
@@ -22,7 +39,10 @@ def ratings_and_validation(events):
         p=logistic(x*math.log(10))
         y=1 if e["home_score"]>e["away_score"] else 0 if e["home_score"]<e["away_score"] else .5
         # Binary target explicitly home win, including draws as non-wins.
-        if min(h["games"],v["games"])>=3: samples[e["sport"]].append((x,float(y==1)))
+        if min(h["games"],v["games"])>=3:
+            samples[e["sport"]].append((x,float(y==1)))
+            if details:
+                dates[e["sport"]].append(e["start_time"])
         delta=24*(y-p)
         h["rating"]+=delta; v["rating"]-=delta; h["games"]+=1; v["games"]+=1
     models=[]
@@ -42,6 +62,8 @@ def ratings_and_validation(events):
         models.append(dict(sport=sport,status="evaluated",samples=len(rows),train=len(train),test=len(test),
                            brier=mean((p-y)**2 for p,y in preds),baseline_brier=mean((base-y)**2 for _,y in preds),
                            accuracy=mean((p>=.5)==bool(y) for p,y in preds),intercept=a,slope=b))
+        if details:
+            models[-1].update(validation_details(preds, dates[sport][split:]))
     return {"teams":sorted([dict(sport=s,team=t,rating=round(d["rating"],1),games=d["games"]) for (s,t),d in ratings.items()],key=lambda x:(x["sport"],-x["rating"])), "models":models, "events_used":len(seen)}
 
 def prop_summary(logs,line,side):

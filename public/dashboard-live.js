@@ -51,21 +51,23 @@ window.livePanel=ctx=>{
  updateCompare=()=>{
   const a=team(byId("stA").value),b=team(byId("stB").value);
   if(!a||!b||a===b||!a.played||!b.played){byId("comparison").textContent="Elige equipos diferentes con partidos jugados.";return}
-  byId("comparison").innerHTML=block(esc(a.name)+" vs "+esc(b.name),"Temporada",["Elo","Anotados por partido","Recibidos por partido","Victorias (%)"].map((label,i)=>{
+  byId("comparison").innerHTML=spider(a,b,recent,block)+block(esc(a.name)+" vs "+esc(b.name),"Temporada",["Elo","Anotados por partido","Recibidos por partido","Victorias (%)"].map((label,i)=>{
    const [u,v]=[a,b].map(t=>[t.elo,t.gf/t.played,t.ga/t.played,100*formWins(t)/t.played][i]);
    return `<div class="compare"><div class="split"><b>${fmt(u)}</b>${label}<b>${fmt(v)}</b></div><div class="distribution"><i style="width:${100*u/(u+v||1)}%"></i><i></i><i style="flex:1"></i></div></div>`
   }).join(""));
  };
  function formWins(t){return recent(t.name).filter(m=>(m.home===t.name?m.hg-m.ag:m.ag-m.hg)>0).length}
+ buildModules(ctx,{block,badges,comp,team});
  lookup=[...teams.map(t=>[t.name,4]),...players.map(p=>[p[0],7])];
  const related=[[1,2,14],[4,5,6],[7,8],[9,10],[13,14,15]];
  refreshView=i=>{
    byId("pageTitle").textContent=i?labels[i]:"Dashboard Principal";
    byId("intro").hidden=!!i;
+   document.querySelector(".headline b").textContent=({1:"CENTRO DE PARTIDOS",3:"TEMPORADA "+season,6:"ANÁLISIS COMPARATIVO",7:"RENDIMIENTO INDIVIDUAL",9:"MODELO HISTÓRICO",12:"AUDITORÍA ESTADÍSTICA",13:"SEGUIMIENTO",15:"ARCHIVO Y COBERTURA"})[i]||"CENTRO DE INTELIGENCIA";
    byId("subnav").innerHTML=(related.find(g=>g.includes(i))||[]).map(v=>go(v)).join("");
    document.querySelectorAll("[data-view]").forEach(el=>el.setAttribute("aria-pressed",String(+el.dataset.view===i)));
    byId("more").hidden=true;
-   byId("matchFilter").parentElement.hidden=![1,2].includes(i);
+   byId("matchFilter").parentElement.hidden=![1,2].includes(i);document.querySelector(".headline button").hidden=i===9;
    document.title=byId("pageTitle").textContent+" · Golden Tips";
  };
  requestAnimationFrame(()=>{refreshView(view);updateCompare()});
@@ -119,3 +121,166 @@ document.addEventListener("click",e=>{
   else document.querySelector('aside [data-view="7"]').click();
  }
 });
+
+let moduleAction=()=>{},moduleInput=()=>{},scenario=()=>{};
+function buildModules(ctx,ui){
+ const {screens,teams,results,upcoming,model,nba,season,players,metrics,star,saved,summary,table,row,options,recent,standingsNote,creditLine,fixtures,form}=ctx;
+ const {block,badges,comp,team}=ui;
+ const emptyNote='<p>Sin registros para esta selección.</p>';
+ const actions=(items,key)=>`<div class="switches">${items.map((name,i)=>`<button data-${key}="${i}" aria-pressed="${i===0}">${name}</button>`).join("")}</div>`;
+ const meter=(title,value,max=1,caption=pct(value))=>`<div class="meter"><div>${esc(title)}<b>${esc(caption)}</b></div><div><i style="width:${Math.max(0,Math.min(100,value*100/(max||1)))}%"></i></div></div>`;
+ const records=[...results,...upcoming];
+ const score=m=>m.hg==null?"vs":m.hg+" – "+m.ag;
+ const matchButton=(m,i)=>`<button data-inspect="${i}" class="fixture"><span>${esc(m.home)} · ${esc(m.away)}<small>${esc(m.day)} · ${m.hg==null?"Programado":"Final"}</small></span><b>${score(m)}</b></button>`;
+ let filter=0,chosen=0;
+ const inspector=m=>m?block("Duelo seleccionado",esc(m.day),`<div class="versus"><span>${esc(m.home)}</span><strong>${score(m)}</strong><span>${esc(m.away)}</span></div><p>Forma al cierre del archivo · últimos cinco partidos</p>${[m.home,m.away].map(t=>`<div class="pair"><span>${esc(t)}</span>${badges(t)}</div>`).join("")}
+ <div class="paired"><button class="primary" data-transfer="9">Abrir simulador</button><button data-transfer="6">Comparar equipos</button></div>`):emptyNote;
+ function matches(){
+  const q=byId("matchFilter").value.toLowerCase().trim();
+  const ids=records.map((m,i)=>i).filter(i=>{
+   const m=records[i];
+   return (!filter||(filter===1?m.hg==null:m.hg!=null))&&[m.home,m.away,m.day].join(" ").toLowerCase().includes(q);
+  });
+  if(!ids.includes(chosen))chosen=ids[0];
+  byId("matchList").innerHTML=ids.map(i=>matchButton(records[i],i)).join("")||emptyNote;
+  byId("matchCount").textContent=ids.length+" encuentros";
+  selectGame(chosen);
+ }
+ function selectGame(i){
+  chosen=i;
+  byId("inspect").innerHTML=inspector(records[i]);
+  document.querySelectorAll("[data-inspect]").forEach(b=>b.setAttribute("aria-current",String(+b.dataset.inspect===i)));
+ }
+ screens[1][1]=`<div class="duo calendar"><section class="box"><header><h2>Encuentros</h2><small id="matchCount"></small></header>${actions(["Todos","Programados","Finalizados"],"fixturetype")}<div id="matchList"></div></section><div id="inspect"></div></div>`;
+ function ranking(scope){
+  const rows=teams.map(t=>{
+   const games=recent(t.name).filter(m=>!scope||(scope===1?m.home:m.away)===t.name);
+   const pairs=games.map(m=>m.home===t.name?[m.hg,m.ag]:[m.ag,m.hg]);
+   const sum=f=>pairs.reduce((a,[u,v])=>a+f(u,v),0);
+   const win=sum((u,v)=>+(u>v)),draw=sum((u,v)=>+(u===v)),gf=sum(u=>u),ga=sum((u,v)=>v);
+   return {name:t.name,n:games.length,win,draw,gf,ga,d:gf-ga,pts:nba?win:3*win+draw,
+    seq:pairs.slice(0,5).reverse().map(([u,v])=>u>v?"V":u<v?"D":"E")};
+  }).sort((a,b)=>b.pts-a.pts||b.d-a.d||b.gf-a.gf||a.name.localeCompare(b.name));
+  const leader=fn=>rows.filter(t=>t.n).sort((a,b)=>fn(b)-fn(a))[0];
+  const cards=[["Líder",leader(t=>t.pts)],["Mayor anotación",leader(t=>t.gf)],["Menos recibidos",leader(t=>-t.ga)],["Mejor diferencia",leader(t=>t.d)]];
+  return `<div class="leaders">${cards.map(([name,t])=>`<div><small>${name}</small><b>${esc(t?.name||"—")}</b></div>`).join("")}</div>`+
+  table(["#","Equipo","PJ","G",...(nba?[]:["E"]),"P","Favor","Contra","Dif.","Forma",nba?"Victorias":"Pts"],rows.map((t,i)=>row([i+1,star(t.name)+esc(t.name),t.n,t.win,...(nba?[]:[t.draw]),t.n-t.win-t.draw,t.gf,t.ga,t.d,`<div class="streak">${t.seq.map(s=>`<b class="s${s}">${s}</b>`).join("")}</div>`,t.pts])));
+ }
+ screens[3][1]=block("Clasificación · "+esc(comp),esc(season),actions(["General","Local","Visitante"],"scope")+`<div id="ranked">${ranking(0)}</div><p>${esc(standingsNote)} Cálculo basado en los partidos registrados.</p>`);
+ if(players.length){
+  const maxes=metrics.map((_,i)=>Math.max(0,...players.map(p=>p[i+2])));
+  function profile(k){
+   const p=players[k];if(!p)return emptyNote;
+   return block(esc(p[0]),"Ficha individual",`<p>${esc(p[1])} · ${esc(season)}</p>${metrics.map((m,i)=>meter(m,p[i+2],maxes[i],fmt(p[i+2]))).join("")}<p>Escala relativa al máximo de cada columna. Los valores negativos se muestran en cifras.</p><button class="primary" data-vs="${k}" ${players.length<2?"hidden":""}>Comparar con otro jugador</button>`);
+  }
+  const roster=screens[7][1].replace(/<tbody>[\s\S]*?<\/tbody>/,()=>"<tbody>"+players.map((p,i)=>row([`<button class="player" data-person="${i}">${esc(p[0])}</button>`,...p.slice(1).map(esc)])).join("")+"</tbody>");
+  screens[7][1]=`<div class="duo athletes">${roster}<div id="profile">${profile(0)}</div></div>`;
+  ui.profile=profile;
+ }
+ const favoriteList=saved.map(t=>`<div class="pair"><span>${esc(t.name)}<small>Elo ${fmt(t.elo)} · ${t.played} partidos</small></span>${star(t.name)}</div>`).join("");
+ const sourceCard=block("Fuentes de datos",esc(season),`<div class="pair">Partidos con marcador <b>${results.length}</b></div><div class="pair">Perfiles individuales <b>${players.length}</b></div><div class="pair">Último resultado <b>${esc(results[0]?.day||"—")}</b></div>${creditLine}${go(15,"Revisar cobertura")}`);
+ screens[13][1]=`<div class="duo">${block("Equipos favoritos",saved.length+" en esta temporada",favoriteList||'<p>Marca una estrella en Clasificaciones para guardar el equipo en este dispositivo.</p>'+go(3))}${sourceCard}</div>`+block("Resultados recientes","Últimos 10",fixtures(results.filter(m=>saved.some(t=>[m.home,m.away].includes(t.name))).slice(0,10)));
+ if(model?.status==="evaluated"&&model.calibration){
+  const groups=model.calibration;
+  const x=p=>38+320*p,y=p=>210-188*p;
+  const curve=`<svg class="curve" viewBox="0 0 390 248" role="img" aria-label="Predicción de victoria local frente a frecuencia observada">
+   ${[0,.25,.5,.75,1].map(p=>`<path d="M38 ${y(p)}H358" stroke="#333"/><text x="2" y="${y(p)+4}">${100*p}%</text><text x="${x(p)}" y="232" text-anchor="middle">${100*p}%</text>`).join("")}
+   <path d="M38 210L358 22" stroke="#888" stroke-dasharray="5 5"/><polyline points="${groups.map(g=>x(g.predicted)+","+y(g.observed)).join(" ")}" fill="none" stroke="gold" stroke-width="2"/>
+   ${groups.map(g=>`<circle cx="${x(g.predicted)}" cy="${y(g.observed)}" r="5" fill="gold"><title>${pct(g.predicted)} → ${pct(g.observed)} · n=${g.n}</title></circle>`).join("")}</svg>`;
+  screens[12][1]=summary([["Brier score",model.brier.toFixed(3)],["Log loss",model.log_loss.toFixed(3)],["Precisión",pct(model.accuracy)],["Partidos de prueba",model.test]])+
+   `<div class="duo">${block("Curva de calibración","Elo + regresión",curve+'<p>Horizontal · probabilidad estimada. Vertical · frecuencia observada. La diagonal representa calibración perfecta.</p>')}${block("Precisión mensual","Aciertos",model.monthly.map(m=>meter(m.month+" · "+m.n+" partidos",m.accuracy)).join(""))}</div>`+
+   block("Auditoría del modelo",esc(season),`<p>Victoria local frente a cualquier otro resultado. Se exigen tres partidos previos por equipo. Entrenamiento cronológico con ${model.train} encuentros y evaluación con los ${model.test} siguientes. Brier de referencia ${model.baseline_brier.toFixed(3)}. Un Brier menor indica menos error.</p>`+table(["Pronóstico medio","Frecuencia observada","Partidos"],groups.map(g=>row([pct(g.predicted),pct(g.observed),g.n]))));
+ }
+
+ const slider=(key,label,max,value,min=0)=>`<label>${label}<input type="range" id="${key}" min="${min}" max="${max}" value="${value}"><span id="${key}Label">${value}%</span></label>`;
+ screens[9][1]=block("Configuración del escenario",nba?"Margen normal":"Poisson",screens[9][1].match(/<form[\s\S]*?<\/form>/)[0].replace('<button class="btn primary">Simular',slider("venue","Ajuste local",15,0,-15)+slider("weight","Peso de los últimos 5",100,0)+'<button class="btn primary">Simular')+
+  '<p>Las tasas combinan ataque propio y defensa rival al cierre de la temporada. Los ajustes son manuales. Este escenario histórico no reproduce una predicción previa al partido.</p>')+'<div id="forecast" aria-live="polite"></div>';
+ scenario=async()=>{
+  const form=byId("seasonSim"),dest=byId("forecast");
+  const a=team(form.elements.home.value),b=team(form.elements.away.value);
+  if(!a?.played||!b?.played||a===b){dest.textContent="Elige equipos distintos con resultados.";return}
+  const w=+byId("weight").value/100,h=+byId("venue").value/100;
+  function rate(t,attack){
+   const games=recent(t.name).slice(0,5);
+   const lately=games.reduce((s,m)=>s+((m.home===t.name)===attack?m.hg:m.ag),0)/games.length;
+   return (1-w)*(attack?t.gf:t.ga)/t.played+w*lately;
+  }
+  const u=(rate(a,true)+rate(b,false))*(1+h)/2,v=(rate(b,true)+rate(a,false))/2;
+  const price=form.elements.price.valueAsNumber;
+  let probs,extra="";
+  if(nba){
+   const margins=results.map(m=>m.hg-m.ag);
+   const mean=margins.reduce((a,b)=>a+b,0)/margins.length;
+   const sd=Math.sqrt(margins.reduce((s,n)=>s+(n-mean)**2,0)/margins.length);
+   if(!(sd>0)){dest.textContent="Faltan resultados para estimar la dispersión.";return}
+   const r=await api("/analytics/model/margin",{mean:u-v,sd});
+   probs=[r.above,0,r.below];
+   extra=block("Margen estimado","Puntos",summary([["Local",fmt(u)],["Visitante",fmt(v)],["Diferencia",fmt(u-v)],["Desviación",fmt(sd)]]));
+  }else{
+   const poisson=rate=>{
+    const p=[Math.exp(-rate)];
+    for(let i=1;i<=Math.max(40,Math.ceil(rate*3));i++)p.push(p[i-1]*rate/i);
+    return p;
+   };
+   const home=poisson(u),away=poisson(v);
+   probs=[0,0,0];
+   home.forEach((p,i)=>away.forEach((q,j)=>probs[i>j?0:i===j?1:2]+=p*q));
+   const z=u+v;
+   const lines=meter("Más de 2,5 goles",1-Math.exp(-z)*(1+z+z*z/2))+meter("Ambos marcan",(1-home[0])*(1-away[0]))+meter("Local sin recibir gol",away[0])+meter("Menos de 3,5 goles",Math.exp(-z)*(1+z+z*z/2+z**3/6));
+   const grid=table(["L / V",0,1,2,3,4,5],home.slice(0,6).map((p,i)=>row([i,...away.slice(0,6).map(q=>`<span class="cell" style="background:rgb(38 194 137 / ${Math.min(.7,p*q*4)})">${(100*p*q).toFixed(1)}%</span>`)])));
+   extra=`<div class="duo">${block("Matriz de marcadores","0 a 5 goles",grid+'<p>Filas del local y columnas del visitante. La distribución incluye también marcadores superiores.</p>')}${block("Líneas estadísticas","Poisson",lines)}</div>`;
+  }
+  const top=summary([["Local",pct(probs[0])],...(nba?[]:[["Empate",pct(probs[1])]]),["Visitante",pct(probs[2])]]);
+  dest.innerHTML=block("Proyección del resultado",nba?"Dos resultados":"1X2",top+`<div class="distribution">${probs.map(x=>`<i style="width:${x*100}%"></i>`).join("")}</div><p>Medias estimadas · ${esc(a.name)} ${fmt(u)} · ${esc(b.name)} ${fmt(v)}</p>`+(price?`<p>Probabilidad implícita ${pct(1/price)} · Valor esperado por unidad local ${fmt(price*probs[0]-1)}</p>`:""))+extra;
+ };
+ moduleInput=el=>{
+  if(el.id==="matchFilter")matches();
+  if(["weight","venue"].includes(el.id))byId(el.id+"Label").textContent=el.value+"%";
+  if(el.closest("#seasonSim"))byId("forecast").textContent="Pulsa Simular para actualizar el escenario.";
+  if(el.id==="playerFilter"){
+   const found=byId("seasonPlayers").querySelector("tbody tr:not([hidden]) [data-person]");
+   byId("profile").innerHTML=found?ui.profile(+found.dataset.person):emptyNote;
+  }
+ };
+ moduleAction=el=>{
+  const d=el.dataset;
+  if(d.scope!=null||d.fixturetype!=null){
+   for(const b of el.parentNode.children)b.setAttribute("aria-pressed",String(el===b));
+   if(d.scope!=null)byId("ranked").innerHTML=ranking(+d.scope);
+   else{filter=+d.fixturetype;matches()}
+  }
+  if(d.inspect!=null){selectGame(+d.inspect);if(innerWidth<=1100)byId("inspect").scrollIntoView({block:"center"})}
+  if(d.person!=null){byId("profile").innerHTML=ui.profile(+d.person);if(innerWidth<851)byId("profile").scrollIntoView({block:"center"})}
+  if(d.vs!=null){
+   byId("gtaPlayerA").value=d.vs;
+   if(byId("gtaPlayerB").value===d.vs)byId("gtaPlayerB").value=d.vs==="0"?"1":"0";
+   byId("gtaPlayerA").dispatchEvent(new Event("change",{bubbles:true}));
+   document.querySelector('#subnav [data-view="8"]').click();
+  }
+  if(d.transfer!=null){
+   const m=records[chosen],form=byId("seasonSim");
+   byId("stA").value=form.elements.home.value=m.home;
+   byId("stB").value=form.elements.away.value=m.away;
+   byId("stA").dispatchEvent(new Event("change",{bubbles:true}));
+   document.querySelector('aside [data-view="'+d.transfer+'"]').click();
+   form.elements.price.value="";scenario();
+  }
+ };
+ requestAnimationFrame(()=>{if(byId("matchList")){matches();scenario()}});
+}
+document.addEventListener("input",e=>moduleInput(e.target));
+document.addEventListener("click",e=>{const el=e.target.closest("button");if(el)moduleAction(el)});
+document.addEventListener("submit",e=>{if(e.target.id==="seasonSim"){e.preventDefault();scenario()}});
+function spider(a,b,recent,block){
+ const names=["Ataque","Defensa","Victorias","Forma","Elo"];
+ const stats=t=>{
+  const games=recent(t.name);
+  const won=arr=>arr.filter(m=>(m.home===t.name?m.hg-m.ag:m.ag-m.hg)>0).length/arr.length;
+  return [t.gf/t.played,1/(1+t.ga/t.played),won(games),won(games.slice(0,5)),t.elo];
+ };
+ const aa=stats(a),bb=stats(b);
+ const pt=(i,r)=>[170+r*Math.sin(i*2*Math.PI/5),139-r*Math.cos(i*2*Math.PI/5)].join(",");
+ const poly=(f,color)=>`<polygon points="${names.map((_,i)=>pt(i,95*f(i))).join(" ")}" stroke="${color}" stroke-width="1.6" fill="${color}" fill-opacity="${color==="#444"?0:.2}"/>`;
+ const chart=`<svg role="img" aria-label="Perfil relativo de los dos equipos" viewBox="0 0 340 274">${[.25,.5,.75,1].map(k=>poly(()=>k,"#444")).join("")}${[aa,bb].map((v,j)=>poly(i=>v[i]/(Math.max(aa[i],bb[i])||1),j?"#ffd700":"#26c289")).join("")}${names.map((s,i)=>`<text transform="translate(${pt(i,119)})" text-anchor="middle" fill="#ccc" font-size="12">${s}</text>`).join("")}</svg>`;
+ return block("Perfil de equipos","Escala relativa",`<p class="legend"><span>● ${esc(a.name)}</span>　● ${esc(b.name)}</p>`+chart+'<p>Mejor valor del par en el borde. Defensa premia recibir menos. Forma mide victorias en los últimos cinco partidos.</p>');
+}
