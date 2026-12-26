@@ -1,4 +1,4 @@
-# Golden Tips Analytics · Beta pública 14
+# Golden Tips Analytics · Beta 15
 
 En Análisis, selecciona un partido y compara las tendencias de cada equipo. Se incluye el encuentro seleccionado y se excluyen los posteriores. Las barras indican si el resultado supera la línea ajustable. La curva dorada muestra el promedio de hasta tres encuentros consecutivos dentro de la selección.
 
@@ -8,8 +8,11 @@ La ruta pública solo entrega el HTML y /api/health. En Render se mantiene gunic
 
 * Fútbol · 3.743 marcadores de OpenFootball (CC0), temporadas 2024-25 a 2026-27. Se incluyen marcadores finales de score.ft o pares de resultado, ordenados por fecha. La temporada 2026-27 es parcial hasta el 20 de septiembre de 2026.
 * Jugadores · Los archivos de goleadores de OpenFootball (Inglaterra, España, Alemania, Italia y Francia) se enlazan por competición y revisión en la página. Se cotejaron fecha, equipos y marcador en 1.751 partidos de 2025-26. Se excluyen los autogoles del ranking y se cuentan por separado los penales. No se infieren asistencias ni minutos. En NBA se compara WAR y RAPTOR por equipo y temporada.
-* NBA · 2.460 partidos y 1.123 registros de jugadores por equipo de 2013-14 y 2014-15. Datos de FiveThirtyEight (Historical NBA Elo y RAPTOR, CC BY 4.0). Créditos y modificaciones en el panel.
-* Sin actualizaciones automáticas. Revisa la cobertura indicada en cada competición. Los archivos importados se procesan en el navegador.
+* Radar · Frecuencia observada sobre una línea ajustable en 5, 10 o 20 partidos. El filtro por sede se aplica antes de recortar la muestra. Se excluyen los datos ausentes. Se utiliza la desviación típica poblacional. Los goleadores se analizan en partidos de su equipo porque faltan alineaciones. Una barra en cero no demuestra participación. Los porcentajes son descriptivos.
+* Mitades · Hay 3.623 partidos con marcador al descanso cotejado con el resultado final o reconstruido desde goles por minuto. La ficha permite consultar cada mitad. Al descargar imágenes se conserva la procedencia. Los datos privados y las demos quedan fuera de la exportación gráfica.
+* Cobertura · La ventana cambia el 1 de julio según Bogotá. Se admiten la temporada en curso y las dos anteriores. El archivo integrado de fútbol contiene 2024-25, 2025-26 y parte de 2026-27. El filtro oculta temporadas vencidas. Las nuevas requieren incorporar archivos revisados.
+* Baloncesto · Se retiraron las temporadas antiguas. Solo hay demo ficticia y CSV privados. La columna final triples es opcional. La suma de puntos, rebotes y asistencias requiere las tres estadísticas.
+* Sin actualizaciones automáticas. Las listas de seguimiento del Radar y los CSV duran hasta recargar. No se han habilitado cobros ni fuentes externas en vivo.
 
 ---
 
