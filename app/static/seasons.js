@@ -133,7 +133,7 @@
     const avg=margins.reduce((sum,n)=>sum+n,0)/margins.length;
     currentTeams=teams;
     marginSD=nba?Math.sqrt(margins.reduce((sum,n)=>sum+(n-avg)**2,0)/margins.length):null;
-    if(window.livePanel) return window.livePanel({screens,metrics,saved,view,league,season,nba,playoff,seasons,teams,results,upcoming,players,model,creditLine,coverage,controls,history,form,recent,star,standingsNote,fixtures,summary,table,row,options});
+    if(window.livePanel) return window.livePanel({screens,matches,metrics,saved,view,league,season,nba,playoff,seasons,teams,results,upcoming,players,model,creditLine,coverage,controls,history,form,recent,star,standingsNote,fixtures,summary,table,row,options});
     return html;
   };
   let currentTeams=[],marginSD=null,currentPlayers=[],currentMetrics=[];

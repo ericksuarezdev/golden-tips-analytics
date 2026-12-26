@@ -4,10 +4,13 @@ from tempfile import TemporaryDirectory
 from threading import Lock
 from flask import Flask, abort, request, send_from_directory
 from golden_data.bootstrap import seed
+from golden_data.matchday import matchday
+from golden_data.public_update import schedule
 from golden_data.public_api import season, seasons
 
 ROOT = Path(__file__).resolve().parent
-archive = Flask(__name__, static_folder=None)
+archive = Flask(__name__, static_folder=None, template_folder="public")
+archive.add_url_rule("/jornada/", view_func=matchday)
 _lock = Lock()
 _cache = TemporaryDirectory(prefix="golden-public-")
 
@@ -25,6 +28,7 @@ def prepare():
                     target = Path(_cache.name) / "archive.db"
                     path.replace(target)
                     archive.config["SNAPSHOT_DB"] = str(target)
+        schedule(archive.config["SNAPSHOT_DB"])
 
 
 @archive.after_request
@@ -34,7 +38,7 @@ def headers(response):
         "base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
-    response.headers["Cache-Control"] = "no-cache"
+    response.headers["Cache-Control"] = "no-store" if request.endpoint == "matchday" else "no-cache"
     return response
 
 

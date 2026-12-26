@@ -1,0 +1,101 @@
+"""Best-effort, once per active day. Apply only verified additions to the public copy."""
+import os
+import re
+import logging
+import time
+import json
+import tempfile
+from datetime import date, datetime, timezone
+from pathlib import Path
+from threading import Lock, Thread
+import requests
+from app.db import db_session
+from golden_data.import_json import import_file
+from golden_data.sync_openfootball import LEAGUES, SOURCE
+
+PIN = "d2e7f3a19cc33c927bc094a6206e6251475cfa20"
+SEASON = "2026-27"
+ROOT = "https://raw.githubusercontent.com/openfootball/football.json/"
+log = logging.getLogger(__name__)
+guard = Lock()
+last = 0
+
+
+def read(url, limit=2000000):
+    with requests.get(url, stream=True, timeout=(4, 12), allow_redirects=False) as r:
+        if r.status_code != 200:
+            raise ValueError("upstream unavailable")
+        data = bytearray()
+        for block in r.iter_content(32768):
+            data.extend(block)
+            if len(data) > limit:
+                raise ValueError("size limit")
+        return bytes(data)
+
+
+def validate(old, new, today):
+    """Reject missing/duplicate pairings, changed finals, wrong seasons and future scores."""
+    if not old or not isinstance(new, list) or len(old) != len(new):
+        raise ValueError("unexpected count")
+    known = {(r["home"],r["away"]):r for r in old}
+    for item in new:
+        row = known.pop((item["team1"],item["team2"]),None)
+        day = date.fromisoformat(item["date"])
+        if row is None or not date(2026,7,1)<=day<=date(2027,7,31):
+            raise ValueError("unrecognized fixture")
+        score = item.get("score")
+        ft = score.get("ft") if isinstance(score,dict) else score
+        if ft is not None and (day>today or not isinstance(ft,list) or len(ft)!=2 or
+                               any(type(v) is not int or not 0<=v<=30 for v in ft)):
+            raise ValueError("invalid final")
+        if row["hg"] is not None and (ft!=[row["hg"],row["ag"]] or day.isoformat()!=row["day"]):
+            raise ValueError("correction requires review")
+    if known:
+        raise ValueError("missing fixture")
+
+
+def refresh(target):
+    commit=json.loads(read("https://api.github.com/repos/openfootball/football.json/commits/master",5000000))["sha"]
+    if not re.fullmatch("[0-9a-f]{40}",commit):
+        raise ValueError("invalid revision")
+    if commit==PIN:
+        log.info("OpenFootball snapshot unchanged")
+        return
+    base=ROOT+commit+"/"
+    if read(base+"LICENSE.md",50000)!=Path(__file__).with_name("data").joinpath("LICENSE.md").read_bytes():
+        raise ValueError("license change")
+    for league,filename in LEAGUES.items():
+        try:
+            raw=read(base+SEASON+"/"+filename+".json")
+            with db_session(target) as db:
+                old=db.execute("""SELECT h.name AS home,a.name AS away,m.match_date AS day,
+                    m.home_score AS hg,m.away_score AS ag FROM gd_matches m
+                    JOIN gd_teams h ON h.team_id=m.home_id JOIN gd_teams a ON a.team_id=m.away_id
+                    WHERE source_id=? AND competition_id=? AND season=? AND status<>'superseded'""",
+                    (SOURCE,league,SEASON)).fetchall()
+            validate(old,json.loads(raw)["matches"],datetime.now(timezone.utc).date())
+            with tempfile.TemporaryDirectory() as tmp:
+                path=Path(tmp)/"season.json"
+                path.write_bytes(raw)
+                import_file(target,path,SOURCE,league,SEASON,refresh=True)
+            log.info("OpenFootball %s accepted %s",league,commit)
+        except Exception as exc:
+            log.warning("OpenFootball %s retained baseline: %s",league,type(exc).__name__)
+
+
+def run(target):
+    try:
+        refresh(target)
+    except Exception as exc:
+        log.warning("OpenFootball refresh deferred: %s",type(exc).__name__)
+
+
+def schedule(target):
+    global last
+    if os.getenv("RENDER")!="true" or os.getenv("GOLDEN_ARCHIVE_REFRESH","1")!="1":
+        return
+    with guard:
+        if last and time.monotonic()-last<86400:
+            return
+        last=time.monotonic()
+        Thread(target=run,args=(target,),daemon=True).start()
