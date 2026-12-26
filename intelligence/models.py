@@ -230,7 +230,13 @@ def point_in_time(db, comp, day):
 def prospective(db, comp):
     """Score only when true pre-event snapshots are available."""
     scores = defaultdict(list)
+    first = db.execute(
+        "SELECT min((r.seen AT TIME ZONE 'UTC')::date) FROM di.results r JOIN di.games g ON g.id=r.game WHERE g.competition=%s",
+        (comp,),
+    ).fetchone()[0]
     for day, batch in groupby(history(db, comp), key=lambda row: row[0]):
+        if first is None or day <= first:
+            continue
         league, _ = replay(point_in_time(db, comp, day), comp == "nba")
         for _, x, y, h, a in batch:
             if league.ready(x, y):

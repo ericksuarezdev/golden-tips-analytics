@@ -57,7 +57,7 @@ def forecast(comp):
     if not rows:
         return jsonify(error="insufficient_data"), 422
     model, report = replay(rows, comp == "nba")
-    if not model.ready(x, y) or not report:
+    if not model.ready(x, y) or not report or report["base"]["n"] < 30:
         return jsonify(error="insufficient_data"), 422
     p = model.forecast(x, y)[0]["calibrated"]
     try:

@@ -46,7 +46,7 @@ class Methods(unittest.TestCase):
         self.assertFalse(list(nba({"data": [{"status": "Live"}]}, dt.date.today())))
         self.assertEqual(
             len(
-                replay([(i, "X", "Y", 101, 100) for i in range(105)], True)[0].forecast(
+                replay([(i, "X", "Y", 101, 100) for i in range(135)], True)[0].forecast(
                     "X", "Y"
                 )[0]["calibrated"]
             ),
@@ -78,7 +78,7 @@ class Store(unittest.TestCase):
                     team2="Y",
                     score=[1, 0],
                 )
-                for i in range(105)
+                for i in range(135)
             ]
 
             def load():
@@ -90,14 +90,14 @@ class Store(unittest.TestCase):
                     dt.date(2025, 1, 1),
                 )
 
-            self.assertEqual(load(), 105)
+            self.assertEqual(load(), 135)
             self.assertEqual(load(), 0)
             rows[0]["score"] = [2, 1]
             self.assertEqual(load(), 1)
             rows[-1]["score"] = [-1, 0]
             self.assertIsNone(load())
             self.assertEqual(
-                db.execute("select count(*) from di.results").fetchone()[0], 106
+                db.execute("select count(*) from di.results").fetchone()[0], 136
             )
             self.assertFalse(point_in_time(db, "en.1", dt.date(2025, 1, 1)))
             self.assertEqual(
@@ -143,3 +143,24 @@ class Store(unittest.TestCase):
                 )
                 self.assertIsNone(load())
                 self.assertFalse(get("en.1/teams").json["items"])
+
+
+class Provider(unittest.TestCase):
+    def test_nba_pages(self):
+        from intelligence.ingest import pages
+        from unittest.mock import Mock
+
+        with patch.dict(os.environ, BDL_KEY="fixture"), patch(
+            "intelligence.ingest.requests.get"
+        ) as get, patch("intelligence.ingest.time.sleep") as sleep:
+            get.side_effect = [
+                Mock(
+                    status_code=200,
+                    content=b"first",
+                    json=lambda: {"meta": {"next_cursor": 42}},
+                ),
+                Mock(status_code=200, content=b"second", json=lambda: {"meta": {}}),
+            ]
+            self.assertEqual(list(pages(2025)), [b"first", b"second"])
+            self.assertEqual(get.call_args.kwargs["params"]["cursor"], 42)
+            sleep.assert_called_once_with(13)
