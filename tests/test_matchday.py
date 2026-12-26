@@ -111,3 +111,14 @@ class Journey(unittest.TestCase):
             self.assertIn(b"Sin captura",page)
             self.assertIn(b"Consulta disponible",page)
             self.assertNotIn(b"private-test-key",page)
+
+    def test_jornada_destination_and_rollback(self):
+        for override, expected in [("postgresql://new", "postgresql://new"), ("", "postgresql://old")]:
+            with self.subTest(override=override), patch.dict(
+                os.environ, RENDER="true", DATABASE_URL="postgresql://old",
+                GOLDEN_DAY_DATABASE_URL=override, GOLDEN_DAY="1", THE_ODDS_API_KEY="test"
+            ), patch("golden_data.matchday.refresh", return_value=(None, {})) as refresh_mock:
+                response = Client(app).get("/jornada/")
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual([call.args[0] for call in refresh_mock.call_args_list], [expected, expected])
+                self.assertNotIn(b"postgresql://", response.data)
