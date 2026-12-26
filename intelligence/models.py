@@ -186,7 +186,7 @@ def replay(rows, nba=False):
 def history(db, comp):
     return db.execute(
         """SELECT day,home,away,h,a FROM di.games g JOIN di.recent USING(competition,yr)
- JOIN di.latest ON game=g.id JOIN di.sources s ON s.id=g.source
+ JOIN di.latest ON game=g.id JOIN di.permitted s ON s.id=g.source
  WHERE competition=%s AND allow_results AND day<current_date ORDER BY day,g.id""",
         (comp,),
     ).fetchall()
@@ -218,7 +218,7 @@ def point_in_time(db, comp, day):
     return db.execute(
         """WITH known AS (
     SELECT DISTINCT ON (g.id) day,home,away,h,a,yr FROM di.games g
-    JOIN di.results r ON r.game=g.id JOIN di.sources s ON s.id=g.source
+    JOIN di.results r ON r.game=g.id JOIN di.permitted s ON s.id=g.source
     WHERE competition=%s AND allow_results AND day<%s AND seen<(%s::date::timestamp AT TIME ZONE 'UTC')
     ORDER BY g.id, seen DESC)
     SELECT day,home,away,h,a FROM known WHERE yr IN

@@ -6,11 +6,15 @@ CREATE TABLE IF NOT EXISTS sources(
  allow_results boolean NOT NULL DEFAULT false, public_export boolean NOT NULL DEFAULT false);
 INSERT INTO sources VALUES
  ('openfootball','https://github.com/openfootball/football.json/blob/d2e7f3a19cc33c927bc094a6206e6251475cfa20/LICENSE.md','2026-12-25',true,false),
+ ('wikidata','https://www.wikidata.org/wiki/Wikidata:Licensing','2026-12-25',false,false),
  ('south','https://github.com/openfootball/south-america/blob/87c56de7a684f1de9e907e22ea09e990284a3e93/LICENSE.md','2026-12-25',true,false),
  ('worldcup','https://github.com/openfootball/worldcup.json/blob/80111f3af1dc58cadda66ac90f139cd440ad1dd4/LICENSE.md','2026-12-25',true,false),
  ('euro','https://github.com/openfootball/euro.json/blob/7bbf6309bdda6896d6bb9ca218c1e15eaf418ce3/LICENSE.md','2026-12-25',true,false),
- ('bdl','https://www.balldontlie.io/terms.html','2026-12-25',true,false)
+ ('champions-league','https://github.com/openfootball/champions-league/blob/abfaeddc2ee3d14f99ecc163c9ddb46cb4d67cef/LICENSE.md','2026-12-25',true,false),
+ ('internationals','https://github.com/openfootball/internationals/blob/a29e7cc0bbc8da452bf89f35a8f85b1df11f2015/LICENSE.md','2026-12-25',true,false)
 ON CONFLICT DO NOTHING;
+UPDATE sources SET allow_results=false,public_export=false WHERE id='bdl';
+CREATE OR REPLACE VIEW permitted AS SELECT * FROM sources WHERE allow_results AND id IN ('openfootball','worldcup','south','euro','internationals','champions-league');
 CREATE TABLE IF NOT EXISTS competitions(id text PRIMARY KEY, name text UNIQUE NOT NULL, sport text NOT NULL CHECK(sport IN ('football','nba')));
 INSERT INTO competitions SELECT id,name,CASE WHEN id='nba' THEN 'nba' ELSE 'football' END FROM (VALUES
  ('nba','NBA'),('en.1','Premier League'),('es.1','LaLiga'),('de.1','Bundesliga'),

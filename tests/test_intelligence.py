@@ -11,7 +11,7 @@ from intelligence.models import (
     point_in_time,
 )
 from intelligence.catalog import parse_txt
-from intelligence.ingest import sync, nba
+from intelligence.ingest import sync
 
 
 class Methods(unittest.TestCase):
@@ -43,7 +43,6 @@ class Methods(unittest.TestCase):
         self.assertEqual(basketball(100, 90, 100, 48, 20, 36, 15, 5)["net"], 10)
         with self.assertRaises(ValueError):
             basketball(1, 2, 0, 48, 1, 2, 1, 1)
-        self.assertFalse(list(nba({"data": [{"status": "Live"}]}, dt.date.today())))
         self.assertEqual(
             len(
                 replay([(i, "X", "Y", 101, 100) for i in range(135)], True)[0].forecast(
@@ -145,22 +144,30 @@ class Store(unittest.TestCase):
                 self.assertFalse(get("en.1/teams").json["items"])
 
 
-class Provider(unittest.TestCase):
-    def test_nba_pages(self):
-        from intelligence.ingest import pages
-        from unittest.mock import Mock
+class OpenData(unittest.TestCase):
+    def test_rollover(self):
+        data, _ = parse_txt(
+            "Tue Sep 16 2025\n A v B 2-0\nTue Jan 20 2026\n A v C 1-0\nWed Jan 21\n B v C 1-1",
+            2025,
+        )
+        self.assertEqual(json.loads(data)["matches"][-1]["date"], "2026-01-21")
 
-        with patch.dict(os.environ, BDL_KEY="fixture"), patch(
-            "intelligence.ingest.requests.get"
-        ) as get, patch("intelligence.ingest.time.sleep") as sleep:
-            get.side_effect = [
-                Mock(
-                    status_code=200,
-                    content=b"first",
-                    json=lambda: {"meta": {"next_cursor": 42}},
-                ),
-                Mock(status_code=200, content=b"second", json=lambda: {"meta": {}}),
-            ]
-            self.assertEqual(list(pages(2025)), [b"first", b"second"])
-            self.assertEqual(get.call_args.kwargs["params"]["cursor"], 42)
-            sleep.assert_called_once_with(13)
+    def test_copa_extra_time(self):
+        data, n = parse_txt("Sun Jul 14\n Argentina 1-0 Colombia @ Miami", 2024, "copa")
+        self.assertEqual(n, 1)
+
+    def test_wikidata(self):
+        teams = json.loads(Path("intelligence/nba.json").read_text())
+        self.assertEqual(len(set(teams.values())), 30)
+        self.assertTrue(all(k.startswith("Q") and k[1:].isdigit() for k in teams))
+
+    def test_closed_provider(self):
+        with self.assertRaises(ValueError):
+            sync(None, "nba", 2026, b"{}", dt.date.today())
+
+    def test_license_change(self):
+        from intelligence.daily import snapshot
+
+        with patch("subprocess.check_output", side_effect=[b"abc", b"changed"]):
+            with self.assertRaises(PermissionError):
+                snapshot(Path("."), False)

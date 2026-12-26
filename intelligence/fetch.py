@@ -5,6 +5,8 @@ import hashlib, json, sys
 import requests
 
 PINS = {
+    "champions-league": "abfaeddc2ee3d14f99ecc163c9ddb46cb4d67cef",
+    "internationals": "a29e7cc0bbc8da452bf89f35a8f85b1df11f2015",
     "football.json": "d2e7f3a19cc33c927bc094a6206e6251475cfa20",
     "worldcup.json": "80111f3af1dc58cadda66ac90f139cd440ad1dd4",
     "euro.json": "7bbf6309bdda6896d6bb9ca218c1e15eaf418ce3",

@@ -30,7 +30,7 @@ def coverage():
         rows = db.execute(
             """SELECT c.id,c.name,count(r.game),max(g.day) FILTER (WHERE r.game IS NOT NULL) FROM di.competitions c
     LEFT JOIN di.recent s ON s.competition=c.id LEFT JOIN di.games g USING(competition,yr)
-    LEFT JOIN di.latest r ON r.game=g.id AND g.source IN (SELECT id FROM di.sources WHERE allow_results)
+    LEFT JOIN di.latest r ON r.game=g.id AND g.source IN (SELECT id FROM di.permitted WHERE allow_results)
     GROUP BY c.id ORDER BY c.id"""
         ).fetchall()
         return jsonify(
@@ -43,6 +43,14 @@ def coverage():
 
 @api.get("/<comp>/teams")
 def teams(comp):
+    if comp == "nba":
+        with connect() as db:
+            labels = dict(
+                db.execute(
+                    "SELECT id,name FROM di.teams WHERE source='wikidata' AND left(id,4)='nba:'"
+                ).fetchall()
+            )
+            return jsonify(items=sorted(labels), labels=labels)
     with connect() as db:
         return jsonify(items=sorted({t for row in history(db, comp) for t in row[1:3]}))
 
@@ -76,4 +84,31 @@ def forecast(comp):
         simulation=simulate(p),
         home_ev=value,
         backtest=report,
+    )
+
+
+@api.get("/<comp>/lineups")
+def lineups(comp):
+    day = request.args.get("date", "")
+    from datetime import date
+
+    try:
+        target = date.fromisoformat(day)
+    except ValueError:
+        return jsonify(error="invalid_date"), 400
+    with connect() as db:
+        rows = db.execute(
+            """SELECT t.name,p.name,l.starter,s.value FROM di.lineups l
+        JOIN di.games g ON g.id=l.game JOIN di.latest r ON r.game=l.game AND r.seen=l.seen
+        JOIN di.permitted src ON src.id=l.source JOIN di.teams t ON t.id=l.team
+        JOIN di.players p ON p.id=l.player LEFT JOIN di.stats s ON s.game=l.game AND s.player=l.player
+        AND s.source=l.source AND s.seen=l.seen AND s.metric='goals'
+        WHERE g.competition=%s AND g.day=%s ORDER BY t.name,l.starter DESC,p.name""",
+            (comp, target),
+        ).fetchall()
+    return jsonify(
+        items=[
+            dict(team=t, name=n, starter=b, recorded_goals=int(v) if v else None)
+            for t, n, b, v in rows
+        ]
     )

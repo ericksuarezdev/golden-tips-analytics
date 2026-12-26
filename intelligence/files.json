@@ -198,5 +198,55 @@
     "cwc",
     2025,
     "25605630c5b6c62f13ba8753e0758d88eae6fdfb2ad17f7c474d2ab0ddedfaff"
+  ],
+  "internationals/copa_america/2019_copa_america.txt": [
+    "copa",
+    2019,
+    "cf058f9e1d7d83e934b8990f1ffcd32b7d5bfd2cd77fe6d9d808fd9b63056445"
+  ],
+  "internationals/copa_america/2021_copa_america.txt": [
+    "copa",
+    2021,
+    "1b7bee3da4e25e2bb006ade552d313b772a73006945ed5d5cd79255cfc40ad3f"
+  ],
+  "internationals/copa_america/2024_copa_america.txt": [
+    "copa",
+    2024,
+    "387cbb2475178f033d32819f07a4fa2f00939adee85e50e36024774d06b2eee1"
+  ],
+  "champions-league/2023-24/el.txt": [
+    "uefa.el",
+    2023,
+    "2655fbfb3b636e3584664531463719711e79ea58a17cb27543a9521bfc1c1818"
+  ],
+  "champions-league/2023-24/conf.txt": [
+    "uefa.co",
+    2023,
+    "d7030d077ffe5f4d8ddc6eae3e50b846b9409bd085593fde08342ddbae80f909"
+  ],
+  "champions-league/2024-25/el.txt": [
+    "uefa.el",
+    2024,
+    "4f004729005e45fb26e5a4adff614d5c6081564e504137705cceaa15a9213bd9"
+  ],
+  "champions-league/2024-25/conf.txt": [
+    "uefa.co",
+    2024,
+    "b2534794b2e8f70ed8734c2fd7baf9dc0f500c0ab9dd4fc575d82815340574d7"
+  ],
+  "champions-league/2025-26/cl.txt": [
+    "uefa.cl",
+    2025,
+    "2b1877308587ff1004c21b8e961b9050b8754f968244e0635eb005040fd9d5cb"
+  ],
+  "football.json/2025-26/en.1-full.json": [
+    "en.1",
+    2025,
+    "cbc433be6594afec7c495a80e034578245ddda8cb0e9826743297471f188ceae"
+  ],
+  "football.json/2025-26/de.1-full.json": [
+    "de.1",
+    2025,
+    "c812168182f7b8c5442b7de204ea0715cd3aa45ce07d0c6307b41d2f1b330322"
   ]
 }
