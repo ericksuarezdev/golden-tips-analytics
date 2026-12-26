@@ -7,6 +7,7 @@ class PublicEntry(unittest.TestCase):
     def test_isolated_archive(self):
         c = Client(app)
         self.assertIn(b'/archivo/', c.get('/').data)
+        self.assertIn(b'let view="radar"', c.get('/radar/').data)
         for path in ('', 'archive.js', 'stitch-theme.css', 'seasons.js'):
             with c.get('/archivo/' + path) as response:
                 self.assertEqual(response.status_code, 200)
