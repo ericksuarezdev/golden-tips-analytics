@@ -58,6 +58,11 @@ def create_app(test_config=None):
     app.register_blueprint(v8,url_prefix="/api/v8")
     app.register_blueprint(api,url_prefix="/api")
     app.register_blueprint(analytics,url_prefix="/api/analytics")
+    if os.getenv("GOLDEN_DATA_PRODUCTION_DB") and os.getenv("GOLDEN_DATA_LAB_DB"):
+        from golden_data.environments import initialize_environments
+        from golden_data.public_api import golden_api
+        initialize_environments()
+        app.register_blueprint(golden_api)
 
     @app.before_request
     def guard():
@@ -78,6 +83,9 @@ def create_app(test_config=None):
                     return
                 if request.headers.get("X-Data-Mode")!="demo" and not app.config["PUBLIC_REAL_DATA"]:
                     return jsonify(error="Datos reales no habilitados para usuarios públicos."),403
+                if request.path.startswith("/api/golden-data/"):
+                    if request.method in {"GET","HEAD"} and app.config["PUBLIC_REAL_DATA"] and request.headers.get("X-Data-Mode")!="demo": return
+                    return jsonify(error="Datos reales no habilitados."),403
                 import re
                 allowed_get={"/api/sports","/api/events","/api/analytics/overview","/api/v4/props","/api/v4/players","/api/v4/intelligence","/api/v4/availability","/api/v8/standings/options","/api/v8/standings","/api/v8/walkforward","/api/v8/player-stats","/api/v8/team-catalog"}
                 allowed_post={"/api/analytics/model/poisson","/api/analytics/model/elo","/api/analytics/model/margin","/api/analytics/market","/api/analytics/margin","/api/analytics/calibration","/api/v4/simulation"}
