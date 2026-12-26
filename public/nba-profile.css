@@ -1,0 +1,31 @@
+.gp,.goldOpen{--gold:#f4cb78;--edge:#304052;--ink:#101b29;color:#f4f7fa;font:500 14px/1.5 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.gp *{box-sizing:border-box}
+.gp.gpModal{padding:0;margin:auto;width:min(540px,96vw);max-width:96vw;max-height:90dvh;border:1px solid var(--edge);border-radius:22px;background:#0b131e;overscroll-behavior:contain;color-scheme:dark}
+.gpModal::backdrop{background:#02060cd9;backdrop-filter:blur(5px)}
+.gp .gpTop{padding:22px 18px 12px;background:radial-gradient(ellipse at top left,#463822,transparent 72%),#121c29}
+.gp .gpTop small,.gp .gpGrid strong,.gp .gpLine strong{color:var(--gold)}
+.gp h2,.gp h3{margin:12px 0 6px;font-weight:750;letter-spacing:-.03em;color:#fff;text-align:left}
+.gp h2{font-size:23px}
+.gp h3{font-size:17px}
+.gp p,.gp small{color:#b4c4d5;font-size:13px;margin:7px 0 12px;line-height:1.5}
+.gp button,.gp select,button.goldOpen,.gp input{display:block;max-width:100%;min-width:0;min-height:44px;padding:9px;border:1px solid var(--edge);border-radius:10px;font:inherit;font-size:13px;color:#e4edf7;background:var(--ink);cursor:pointer;white-space:normal}
+.gp .gpTop button{float:right}
+.gp button:hover,.gp button[aria-pressed=true],button.goldOpen{background:#352d20;color:var(--gold);border-color:#846a3c}
+button.goldOpen{margin:12px 0;width:100%;font-weight:700}
+.gp .gpNav,.gp .gpGrid,.gp .gpStats{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;margin:12px 0}
+.gp .gpNav{padding:0 8px;gap:3px}
+.gp .gpNav button{padding:6px 1px;font-size:clamp(11px,3vw,14px)}
+.gp .gpBody{padding:0 16px 22px}
+.gp .gpStats>div{background:linear-gradient(135deg,#223346,#14202c);padding:12px 4px;text-align:center;font-size:12px;border-radius:13px}
+.gp .gpStats strong{display:block;color:var(--gold);font-size:24px}
+.gp .gpLine{display:flex;width:100%;justify-content:space-between;gap:8px;align-items:center;border-bottom:1px solid var(--edge);padding:12px 4px;text-align:left}
+.gp .gpLine strong{white-space:nowrap}
+.gp .gpCareer{display:grid;grid-template-columns:2.8fr repeat(5,1fr);align-items:center;text-align:center;gap:6px 2px;font-size:12px}
+.gp .gpCareer button{font-size:12px;padding:5px}
+.gp details{background:var(--ink);border:1px solid var(--edge);border-radius:12px;margin:10px 0;padding:0 10px 4px}
+.gp summary{cursor:pointer;min-height:44px;padding:12px 0;color:var(--gold)}
+.gp .gpGrid button{width:100%;text-align:left;background:#0c1521;margin-bottom:4px}
+.gp .gpGrid button strong{display:block;font-size:16px}
+.gp select,.gp input{width:100%;margin:10px 0}
+.gp code{white-space:pre-wrap;word-break:break-all;font-size:12px}
+.gp canvas{display:block;width:100%;background:linear-gradient(#2a2926,#141f2c);border:1px solid #ae9974;border-radius:6px}

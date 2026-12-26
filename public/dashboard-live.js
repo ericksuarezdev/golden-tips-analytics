@@ -297,7 +297,7 @@ function buildModules(ctx,ui){
   const maxes=metrics.map((_,i)=>Math.max(0,...players.map(p=>p[i+2])));
   function profile(k){
    const p=players[k];if(!p)return emptyNote;
-   return block(esc(p[0]),"Ficha individual",`<p>${esc(p[1])} · ${esc(season)}</p>${metrics.map((m,i)=>meter(m,p[i+2],maxes[i],fmt(p[i+2]))).join("")}<p>Escala relativa al máximo de cada columna. Los valores negativos se muestran en cifras.</p><button class="primary" data-vs="${k}" ${players.length<2?"hidden":""}>Comparar con otro jugador</button>`);
+   return block(esc(p[0]),"Ficha individual",`<p>${esc(p[1])} · ${esc(season)}</p>${metrics.map((m,i)=>meter(m,p[i+2],maxes[i],fmt(p[i+2]))).join("")}<p>Escala relativa al máximo de cada columna. Los valores negativos se muestran en cifras.</p>${metrics[0]==="PTS"?`<button class="goldOpen" data-athlete="${encodeURIComponent(JSON.stringify([p,season,ctx.league]))}">Temporada, carrera y tiros ↗</button>`:""}<button class="primary" data-vs="${k}" ${players.length<2?"hidden":""}>Comparar con otro jugador</button>`);
   }
   const roster=screens[7][1].replace(/<tbody>[\s\S]*?<\/tbody>/,()=>"<tbody>"+players.map((p,i)=>row([`<button class="player" data-person="${i}">${esc(p[0])}</button>`,...p.slice(1).map(esc)])).join("")+"</tbody>");
   screens[7][1]=`<div class="duo athletes">${roster}<div id="profile">${profile(0)}</div></div>`;
@@ -410,5 +410,3 @@ function spider(a,b,recent,block){
  const chart=`<svg role="img" aria-label="Perfil relativo de los dos equipos" viewBox="0 0 340 274">${[.25,.5,.75,1].map(k=>poly(()=>k,"#444")).join("")}${[aa,bb].map((v,j)=>poly(i=>v[i]/(Math.max(aa[i],bb[i])||1),j?"#ffd700":"#26c289")).join("")}${names.map((s,i)=>`<text transform="translate(${pt(i,119)})" text-anchor="middle" fill="#ccc" font-size="12">${s}</text>`).join("")}</svg>`;
  return block("Perfil de equipos","Escala relativa",`<p class="legend"><span>● ${esc(a.name)}</span>　● ${esc(b.name)}</p>`+chart+'<p>Mejor valor del par en el borde. Defensa premia recibir menos. Forma mide victorias en los últimos cinco partidos.</p>');
 }
-
-
