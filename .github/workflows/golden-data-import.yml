@@ -1,0 +1,41 @@
+name: Golden Data import validation
+on:
+  push:
+    branches: [golden-data-v1]
+    paths:
+      - '.github/workflows/golden-data-import.yml'
+      - 'golden_data/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: python -m golden_data.approved_sources --database golden-validation.db
+      - id: sync
+        continue-on-error: true
+        run: python -m golden_data.sync_openfootball --database golden-validation.db
+      - run: |
+          python - <<'PY'
+          import sqlite3
+          with sqlite3.connect('golden-validation.db') as con:
+              count = con.execute("SELECT COUNT(*) FROM gd_matches").fetchone()[0]
+              assert count > 0, "No real matches imported"
+              print("Imported matches:", count)
+              for row in con.execute("SELECT competition_id, season, COUNT(*) FROM gd_matches GROUP BY competition_id, season"):
+                  print(row)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: golden-data-validation
+          path: golden-validation.db
+          retention-days: 7
+      - if: steps.sync.outcome == 'failure'
+        run: exit 1

@@ -34,7 +34,7 @@ class V7Tests(unittest.TestCase):
         self.c.post("/acceso",data={"username":"admin","password":"private-test-only-password","_csrf":token})
         r=self.c.get("/api/")
         self.assertIn(b"elite-dashboard.css?v=8",r.data)
-        self.assertIn(b'class="version">V8',r.data)
+        self.assertIn(b'class="version">V9 RC',r.data)
         demo=self.c.get("/api/analytics/overview",headers={"X-Data-Mode":"demo"}).json
         real=self.c.get("/api/analytics/overview",headers={"X-Data-Mode":"real"}).json
         self.assertGreater(demo["total_events"],0)
