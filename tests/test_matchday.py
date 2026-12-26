@@ -157,3 +157,16 @@ class Journey(unittest.TestCase):
             self.assertEqual(changed["internal"]["market"],original["internal"]["market"] if field!="market" else None)
         add_movement(original,(self.now,original),self.now+timedelta(hours=37))
         self.assertNotIn("compared_at",original["internal"]["market"])
+
+    def test_nba_movement_two_outcomes(self):
+        self.game["sport_key"]="basketball_nba"
+        for book in self.game["bookmakers"]:
+            book["markets"][0]["outcomes"].pop(1)
+        baseline=normalize([self.game],"nba","odds",self.now)
+        later=self.now+timedelta(hours=10)
+        self.game["bookmakers"][0]["markets"][0]["outcomes"][0]["price"]=2.5
+        current=normalize([self.game],"nba","odds",later)
+        add_movement(current,(self.now,baseline),later)
+        local, visitor=current["internal"]["market"]["rows"]
+        self.assertLess(local["delta"],0)
+        self.assertEqual(local["delta"],-visitor["delta"])
