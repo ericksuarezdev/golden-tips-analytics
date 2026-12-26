@@ -236,3 +236,8 @@ h1,h2,.box h2{color:#f7f8fb}h1{font-size:clamp(25px,2.35vw,36px);margin:3px 0 4p
 .compact td:nth-child(2){white-space:normal;overflow-wrap:anywhere}
 @media(min-width:851px){.archive .selectors{flex-wrap:wrap}.archive .selectors select{max-width:260px}}
 @media(max-width:850px){.toolbar{grid-template-columns:minmax(0,1fr) auto}.quick a{white-space:nowrap}}
+
+@media(max-width:365px){
+ .game{font-size:12px;gap:4px}.game b{padding:5px;font-size:12px}
+ .duel .score time{max-width:72px}.duel .score small{font-size:10px}
+}
