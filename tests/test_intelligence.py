@@ -105,6 +105,43 @@ class Store(unittest.TestCase):
                 ).fetchone()[0],
                 "ValueError",
             )
+            from intelligence.daily import journal
+
+            today = dt.datetime.now(dt.timezone.utc).date()
+            tomorrow = today + dt.timedelta(days=1)
+            recent = [
+                dict(
+                    date=str(today - dt.timedelta(days=i)),
+                    team1="X",
+                    team2="Y",
+                    score=[1, 0],
+                )
+                for i in range(1, 136)
+            ]
+            year = (today - dt.timedelta(days=135)).year
+            # Pick a season covering both history and the next fixture.
+            if tomorrow.year > year + 1:
+                year += 1
+            self.assertEqual(
+                sync(
+                    db, "de.1", year, json.dumps(dict(matches=recent)).encode(), today
+                ),
+                135,
+            )
+            doc = dict(matches=[dict(date=str(tomorrow), team1="X", team2="Y")])
+            self.assertEqual(journal(db, "de.1", year, doc, today, "fixture"), 3)
+            self.assertEqual(journal(db, "de.1", year, doc, today, "fixture"), 0)
+            doc["matches"][0]["score"] = [0, 1]
+            self.assertEqual(
+                sync(
+                    db,
+                    "de.1",
+                    year,
+                    json.dumps(doc).encode(),
+                    tomorrow + dt.timedelta(days=1),
+                ),
+                1,
+            )
             with tempfile.TemporaryDirectory() as tmp, patch.dict(
                 os.environ, APP_PASSWORD="local-test-only"
             ):
