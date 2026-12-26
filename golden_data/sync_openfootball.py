@@ -3,6 +3,8 @@ import argparse
 import tempfile
 from pathlib import Path
 from urllib.request import urlopen
+from urllib.error import HTTPError, URLError
+import time
 from datetime import datetime, timezone
 from app.db import db_session
 from golden_data import initialize
@@ -13,6 +15,19 @@ BASE = "https://raw.githubusercontent.com/openfootball/football.json/master/"
 LEAGUES = {"epl":"en.1", "championship":"en.2", "bundesliga":"de.1",
            "serie-a":"it.1", "ligue-1":"fr.1"}
 SEASONS = ("2023-24","2024-25","2025-26","2026-27")
+
+def download(url):
+    for attempt in range(4):
+        time.sleep(1 if attempt == 0 else 2 ** attempt)
+        try:
+            with urlopen(url, timeout=30) as response:
+                return response.read(5_000_001)
+        except HTTPError as exc:
+            if exc.code not in (429, 500, 502, 503, 504) or attempt == 3:
+                raise
+        except URLError:
+            if attempt == 3:
+                raise
 
 def sync(target):
     initialize(target)
@@ -25,8 +40,7 @@ def sync(target):
         for competition, filename in LEAGUES.items():
             url = BASE + season + "/" + filename + ".json"
             try:
-                with urlopen(url, timeout=30) as response:
-                    data = response.read(5_000_001)
+                data = download(url)
                 if len(data)>5_000_000:
                     raise ValueError("Dataset exceeds size limit")
                 with tempfile.TemporaryDirectory() as tmp:
