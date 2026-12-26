@@ -1,0 +1,30 @@
+:root {
+  color-scheme: dark;
+  --golden-bg: #0B1018;
+  --golden-surface: #161E2B;
+  --golden-accent: #E8BD59;
+  --golden-positive: #32D399;
+  --golden-negative: #F06470;
+  --golden-text: #F1F5F9;
+  --golden-muted: #AAB9CF;
+  --golden-border: #344154;
+  --golden-radius: 14px;
+  --golden-font: Inter, system-ui, -apple-system, sans-serif;
+}
+.golden-mobile { background: var(--golden-bg); color: var(--golden-text); font-family: var(--golden-font); min-height: 100dvh; }
+.golden-mobile *, .golden-mobile *::before, .golden-mobile *::after { box-sizing: border-box; }
+.golden-card { background: var(--golden-surface); border: 1px solid var(--golden-border); border-radius: var(--golden-radius); padding: 16px; }
+.golden-match { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 12px; text-align: center; }
+.golden-score { font-size: clamp(1.3rem, 5vw, 2rem); font-weight: 750; font-variant-numeric: tabular-nums; }
+.golden-muted { color: var(--golden-muted); }
+.golden-positive { color: var(--golden-positive); }
+.golden-negative { color: var(--golden-negative); }
+.golden-mobile :focus-visible { outline: 2px solid var(--golden-accent); outline-offset: 3px; }
+.golden-nav { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); background: var(--golden-surface); border-top: 1px solid var(--golden-border); padding: 6px 4px calc(6px + env(safe-area-inset-bottom,0px)); }
+.golden-nav a, .golden-nav button { min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--golden-muted); text-decoration: none; font: inherit; font-size: .72rem; background: transparent; border: 0; }
+.golden-nav [aria-current="page"] { color: var(--golden-accent); }
+.golden-filter { display: flex; gap: 8px; overflow-x: auto; padding: 4px; }
+.golden-filter button { flex: 0 0 auto; min-height: 44px; border-radius: 10px; border: 1px solid var(--golden-border); color: var(--golden-text); background: var(--golden-surface); padding: 8px 14px; font: inherit; }
+.golden-filter [aria-pressed="true"] { color: var(--golden-bg); background: var(--golden-accent); border-color: var(--golden-accent); }
+@media (max-width: 767px) { .golden-mobile { padding-bottom: calc(76px + env(safe-area-inset-bottom,0px)); } .golden-nav { position: fixed; inset: auto 0 0; z-index: 20; } }
+@media (prefers-reduced-motion: reduce) { .golden-mobile *, .golden-mobile *::before, .golden-mobile *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
