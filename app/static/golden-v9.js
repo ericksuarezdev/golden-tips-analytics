@@ -43,3 +43,14 @@ document.addEventListener("DOMContentLoaded",()=>{
   }
   document.querySelectorAll("[data-gd-sport]").forEach(b=>b.addEventListener("click",()=>load(b.dataset.gdSport)));
 });
+
+document.addEventListener("DOMContentLoaded",()=>{
+ const nav=document.getElementById("nav");if(!nav)return;
+ const search=document.createElement("input");search.type="search";search.className="gd-filter nav-filter";search.placeholder="Buscar sección…";search.setAttribute("aria-label","Buscar sección del menú");nav.before(search);
+ const items=Array.from(nav.querySelectorAll("button[data-page]"));
+ search.addEventListener("input",()=>{const q=search.value.trim().toLocaleLowerCase();items.forEach(b=>{b.hidden=!b.textContent.toLocaleLowerCase().includes(q);});});
+ const sync=()=>items.forEach(b=>{if(b.classList.contains("active"))b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});
+ new MutationObserver(sync).observe(nav,{subtree:true,attributes:true,attributeFilter:["class"]});sync();
+ const panel=document.getElementById("golden-data-panel"),banner=document.getElementById("modeBanner");
+ if(panel&&banner){const update=()=>{panel.hidden=getComputedStyle(banner).display!=="none"&&!banner.hidden;};new MutationObserver(update).observe(banner,{attributes:true,attributeFilter:["style","class","hidden"]});update();}
+});
