@@ -53,6 +53,15 @@ class PublicEntry(unittest.TestCase):
             open(3);click('[data-scope="1"]');check(q("#ranked tbody tr"),"table");
             open(7);click('[data-person="1"]');click('[data-vs="1"]');
             check(q("#gtaPlayerA").value==="1","player");
+            open(11);
+            for(const n of ["5","10","20"]){
+              q("#formCount").value=n;
+              q("#formCount").dispatchEvent(new Event("change",{bubbles:true}));
+              check(q("#recentPanel tbody").rows.length===Number(n),"sample "+n);
+            }
+            q("#formVenue").value="home";
+            q("#formVenue").dispatchEvent(new Event("change",{bubbles:true}));
+            check([...document.querySelectorAll("#recentPanel tbody tr")].every(r=>r.cells[3].textContent==="Local"),"home filter");
             open(12);check(q(".curve"),"calibration");
             open(13);check(q('[data-screen="13"] .duo'),"favorites");
             open(0);document.body.dataset.tested="complete";

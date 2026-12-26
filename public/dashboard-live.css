@@ -130,3 +130,14 @@ h1{font-size:clamp(23px,7vw,31px);margin:5px 0}.st-metrics{grid-template-columns
 .dayLink{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:17px;padding:11px 15px;background:#101714;border:1px solid #1b362c;color:#bfe4d7;border-radius:12px;font-size:13px}
 .dayLink a{font-weight:750;color:#ffd700}
 @media(max-width:850px){.dayLink{font-size:12px;padding:9px 12px}}
+
+.monogram{background:#10352e;color:#65e6bc;font:700 11px Inter;display:inline-flex;vertical-align:middle;align-items:center;justify-content:center;border:1px solid #255649;border-radius:9px;min-width:29px;height:29px;padding:0 4px;margin-right:7px}
+#recentPanel{display:grid;gap:var(--pad);grid-template-columns:minmax(0,1fr)}
+#recentPanel>p{margin:0;color:#c4c4c4}
+.recentBars{display:flex;min-height:170px;gap:3px;overflow-x:auto;padding:8px 0}
+.recentBars>div{flex:1;min-width:18px;text-align:center}
+.recentBars>div>div{display:flex;align-items:end;justify-content:center;gap:2px;height:145px;border-bottom:1px solid #555;background:repeating-linear-gradient(to top,transparent 0,transparent 35px,#282828 36px)}
+.recentBars i{background:#26c289;width:41%;max-width:24px;border-radius:3px 3px 0 0}
+.recentBars i+i{background:#ffd700}
+.recentBars small{font:11px 'Geist Mono'}
+@media(max-width:850px){.duel .monogram,#ranked .monogram{display:none}#formControls label:first-child{flex-basis:100%}#formControls label{flex-basis:42%}}

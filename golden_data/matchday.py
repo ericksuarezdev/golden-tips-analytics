@@ -146,18 +146,31 @@ def cards(scores, odds, now):
             game=dict(item)
             start=instant(game["start"])
             if "score" in game:
-                if now-start>timedelta(days=3):
+                if not timedelta(0)<=now-start<=timedelta(days=3):
                     continue
             elif start<=now or "score" in rows.get(key,{}):
                 continue
             market=game.get("market")
-            if market and now-instant(market["oldest"])>timedelta(hours=12):
+            if market and not timedelta(0)<=now-instant(market["oldest"])<=timedelta(hours=12):
                 game.pop("market")
+            if game.get("market"):
+                game["price_time"]=stamp(instant(market["oldest"]))
             game["when"]=stamp(start)
             rows[key]=game
     upcoming=sorted((g for g in rows.values() if "score" not in g),key=lambda g:g["start"])
     finals=sorted((g for g in rows.values() if "score" in g),key=lambda g:g["start"],reverse=True)
     return upcoming,finals
+
+
+def freshness(captured, now, hours):
+    if captured is None:
+        return "Sin captura disponible"
+    elapsed=now-captured
+    if elapsed<timedelta(0) or elapsed>timedelta(hours=36):
+        return "Captura no vigente"
+    if elapsed>timedelta(hours=hours):
+        return "Pendiente de actualización"
+    return "Consulta disponible"
 
 
 def matchday():
@@ -169,14 +182,20 @@ def matchday():
     scores=odds=(None,{})
     if (request.method=="GET" and os.getenv("RENDER")=="true" and is_postgres(target)
             and secret and os.getenv("GOLDEN_DAY","1")=="1"):
-        try:
-            with locks[league]:
-                now=datetime.now(UTC)
-                odds=refresh(target,secret,league,"odds",now)
-                scores=refresh(target,secret,league,"scores",datetime.now(UTC))
-        except Exception as exc:
-            log.warning("Golden day storage %s",type(exc).__name__)
+        with locks[league]:
+            for kind in ("odds","scores"):
+                try:
+                    batch=refresh(target,secret,league,kind,datetime.now(UTC))
+                    # Treat a broken cache independently from the other market.
+                    cards((None,{}),batch,datetime.now(UTC))
+                    if kind=="odds":
+                        odds=batch
+                    else:
+                        scores=batch
+                except Exception as exc:
+                    log.warning("Golden day storage %s %s",kind,type(exc).__name__)
     now=datetime.now(UTC)
     upcoming,finals=cards(scores,odds,now)
     return render_template("matchday.html",league=league,leagues=LEAGUES,upcoming=upcoming,
-                           finals=finals,stamp=stamp,odds_time=odds[0],scores_time=scores[0])
+                           finals=finals,stamp=stamp,
+                           odds_status=freshness(odds[0],now,12),scores_status=freshness(scores[0],now,24),odds_time=odds[0],scores_time=scores[0])

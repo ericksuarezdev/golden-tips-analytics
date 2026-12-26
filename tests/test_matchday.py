@@ -97,3 +97,17 @@ class Journey(unittest.TestCase):
         for bad in ([],[dict(m,score=[0,0])],[dict(m,score=None)],[dict(m,team1="X")],[m,m]):
             with self.assertRaises(ValueError):
                 validate(old,bad,day)
+
+    def test_freshness_labels(self):
+        from golden_data.matchday import freshness
+        self.assertIn("Sin captura",freshness(None,self.now,12))
+        self.assertEqual(freshness(self.now,self.now,12),"Consulta disponible")
+        self.assertIn("Pendiente",freshness(self.now-timedelta(hours=13),self.now,12))
+        self.assertIn("no vigente",freshness(self.now-timedelta(hours=37),self.now,12))
+
+    def test_independent_failure(self):
+        with patch.dict(os.environ,RENDER="true",DATABASE_URL="postgresql://test",THE_ODDS_API_KEY="private-test-key"), patch("golden_data.matchday.refresh",side_effect=[ValueError("private-test-key"),(datetime.now(timezone.utc),{})]):
+            page=Client(app).get("/jornada/").data
+            self.assertIn(b"Sin captura",page)
+            self.assertIn(b"Consulta disponible",page)
+            self.assertNotIn(b"private-test-key",page)

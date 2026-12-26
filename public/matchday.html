@@ -25,13 +25,16 @@ article,details,.cut{padding:18px;border-radius:15px;background:#161616;margin-b
 .bar{display:flex;border-radius:8px;overflow:hidden;height:7px;margin-bottom:12px}.bar i{background:#666}.bar i:first-child{background:#26c289}.bar i:last-child{background:gold}
 summary{cursor:pointer;font-weight:700}footer{border-top:1px solid #333;margin-top:20px}
 @media(max-width:760px){.columns{grid-template-columns:minmax(0,1fr)}body{padding:14px}article{padding:14px}.price div{padding:9px 3px}nav a{font-size:13px;padding:10px}header{font-size:12px}}
+.cut div{flex:1;min-width:210px}.ready{color:#45d3a8}.pending{color:#ffda52}.cut span{font-size:12px}
 </style></head><body>
 <header><a href="/{% if league=='nba' %}?sport=nba{% endif %}">← Golden Tips</a><b>JORNADA · BETA</b></header>
 <div class="eyebrow">GOLDEN DATA · HORA DE COLOMBIA</div>
 <h1>{{ leagues[league][0] }}</h1>
 <p>Partidos recientes y próximos · Cuotas de referencia de la región de EE. UU. · Sin seguimiento en vivo</p>
 <nav aria-label="Seleccionar liga">{% for key,info in leagues.items() %}<a href="/jornada/?liga={{ key }}" {% if key==league %}aria-current="page"{% endif %}>{{ info[0] }}</a>{% endfor %}</nav>
-<div class="cut"><small>Consulta de cuotas · {{ stamp(odds_time) if odds_time else 'Sin captura disponible' }}</small><small>Consulta de resultados · {{ stamp(scores_time) if scores_time else 'Sin captura disponible' }}</small></div>
+<div class="cut" role="status">{% for label,ts,state in [('Cuotas', odds_time,odds_status),('Resultados',scores_time,scores_status)] %}
+<div><b>{{ label }}</b> · <small>{{ stamp(ts) if ts else '—' }}</small><br><span class="{{ 'ready' if state=='Consulta disponible' else 'pending' }}">{{ state }}</span></div>
+{% endfor %}</div>
 <details><summary>Cómo leer las cifras</summary><p>En cada casa se divide el inverso de cada cuota entre la suma de los inversos del mercado. Los porcentajes son la media de esas probabilidades sin margen. La barra sigue el orden local, empate si aplica y visitante. En amarillo se muestra la cuota decimal más alta de la muestra y debajo la media.</p>
 <p>Se comparan mercados completos de al menos dos casas. Se ocultan precios con más de 12 horas y partidos iniciados sin resultado final. Actualización al visitar esta sección, hasta dos consultas de cuotas y una de resultados por liga y día UTC. Las cuotas pueden cambiar y no son recomendaciones.</p></details>
 <div class="columns"><section><h2>Próximos 7 días · {{ upcoming|length }}</h2>
@@ -40,11 +43,11 @@ summary{cursor:pointer;font-weight:700}footer{border-top:1px solid #333;margin-t
 {% if g.market %}<div class="price {{ 'two' if league=='nba' else '' }}">
 {% for o in g.market.rows %}<div><small>{{ o.label }}</small><strong>{{ "%.1f"|format(100*o.probability) }}%</strong><b>{{ "%.2f"|format(o.price) }}</b><small>{{ o.book }}</small><small>Media {{ "%.2f"|format(o.avg) }}</small></div>{% endfor %}
 </div><div class="bar">{% for o in g.market.rows %}<i style="width:{{ o.probability*100 }}%"></i>{% endfor %}</div>
-<small>{{ g.market.count }} casas · {{ 'Ganador con prórroga' if league=='nba' else 'Resultado 1X2' }} · Mercado sin margen</small>
+<small>{{ g.market.count }} casas · {{ 'Ganador con prórroga' if league=='nba' else 'Resultado 1X2' }} · Mercado sin margen<br>Precio más antiguo de la muestra · {{ g.price_time }}</small>
 {% else %}<small>Sin suficientes precios recientes para comparar.</small>{% endif %}</article>
-{% else %}<article>Sin partidos próximos confirmados en esta consulta.</article>{% endfor %}</section>
+{% else %}<article>{% if odds_status=='Consulta disponible' or scores_status=='Consulta disponible' %}La consulta no devolvió próximos partidos en este periodo.{% else %}No se pudo confirmar el calendario. Consulta el archivo histórico.{% endif %}</article>{% endfor %}</section>
 <section><h2>Finalizados · Últimos 3 días</h2>{% for g in finals %}<article><time>{{ g.when }}</time><div class="fixture"><span>{{ g.home }}</span><b>{{ g.score[0] }} – {{ g.score[1] }}</b><span>{{ g.away }}</span></div></article>
-{% else %}<article>No hay resultados finales disponibles para este periodo.</article>{% endfor %}
+{% else %}<article>{% if scores_status=='Consulta disponible' %}Sin resultados finales en la última consulta.{% else %}No se pudo confirmar el cierre de los partidos. Vuelve a consultar más tarde.{% endif %}</article>{% endfor %}
 <article><h2>Archivo histórico</h2><p>La jornada se consulta por separado. Las clasificaciones y simulaciones del archivo usan los partidos de la temporada seleccionada.</p><a href="/{% if league=='nba' %}?sport=nba{% endif %}">Ver estadísticas →</a></article></section></div>
 <footer><p>Fuente · <a href="https://the-odds-api.com/">The Odds API</a>. Cálculos de Golden Tips Analytics. Uso informativo para mayores de 18 años. Sin apuestas ni pagos en la plataforma.</p></footer>
 </body></html>

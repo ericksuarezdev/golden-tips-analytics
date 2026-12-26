@@ -29,7 +29,7 @@ def app(environ, start_response):
         status, body = '405 Method Not Allowed', b''
         headers.append(('Allow','GET, HEAD'))
     elif path == '/api/health':
-        mime, body = 'application/json', b'{"status":"ok","version":"16.2","mode":"public-archive"}'
+        mime, body = 'application/json', b'{"status":"ok","version":"16.3","mode":"public-archive"}'
     elif path == '/favicon.ico':
         status, body = '204 No Content', b''
     elif path not in ('/beta/', '/radar/'):
