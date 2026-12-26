@@ -52,7 +52,7 @@ document.addEventListener("DOMContentLoaded",()=>{
  const sync=()=>items.forEach(b=>{if(b.classList.contains("active"))b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});
  new MutationObserver(sync).observe(nav,{subtree:true,attributes:true,attributeFilter:["class"]});sync();
  const panel=document.getElementById("golden-data-panel"),banner=document.getElementById("modeBanner");
- if(panel&&banner){const update=()=>{panel.hidden=getComputedStyle(banner).display!=="none"&&!banner.hidden;};new MutationObserver(update).observe(banner,{attributes:true,attributeFilter:["style","class","hidden"]});update();}
+ if(panel&&banner){const update=()=>{panel.hidden=!banner.classList.contains("real")||state.page!=="overview";};new MutationObserver(update).observe(banner,{attributes:true,attributeFilter:["style","class","hidden"]});update();}
 });
 
 document.addEventListener("DOMContentLoaded",()=>{
@@ -63,6 +63,6 @@ document.addEventListener("DOMContentLoaded",()=>{
  pages.forEach(([page,label,symbol])=>{const b=document.createElement("button");b.type="button";b.dataset.target=page;const icon=document.createElement("span");icon.textContent=symbol;icon.setAttribute("aria-hidden","true");const name=document.createElement("small");name.textContent=label;b.append(icon,name);b.addEventListener("click",()=>{nav.querySelector('[data-page="'+page+'"]')?.click();window.scrollTo({top:0,behavior:"auto"});});bar.append(b);});
  document.body.append(bar);
  const hero=workspace.querySelector(".v9-hero:first-child");
- const sync=()=>{const active=nav.querySelector(".nav-item.active")?.dataset.page||"overview";if(hero)hero.hidden=active!=="overview";bar.querySelectorAll("button").forEach(b=>{if(b.dataset.target===active)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});};
+ const sync=()=>{const active=nav.querySelector(".nav-item.active")?.dataset.page||"overview";const gd=document.getElementById("golden-data-panel");if(gd)gd.hidden=active!=="overview"||state.mode!=="real";if(hero)hero.hidden=active!=="overview";bar.querySelectorAll("button").forEach(b=>{if(b.dataset.target===active)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});};
  new MutationObserver(sync).observe(nav,{subtree:true,attributes:true,attributeFilter:["class"]});sync();
 });

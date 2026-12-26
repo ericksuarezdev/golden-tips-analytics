@@ -22,3 +22,19 @@ body,button,input,select{font-family:Inter,system-ui,sans-serif}
 :where(button,a,input,select):focus-visible{outline:2px solid #FFD700;outline-offset:3px}
 @media(max-width:760px){.workspace{padding-inline:12px}.workspace>.v9-hero:first-child{padding:16px!important}.v9-quicklinks{grid-template-columns:1fr!important}.v9-quicklinks button{padding:12px!important}.gta-mobile-dock{background:#0B0B0B!important;border-color:#2A2A2A!important}.workspace #content .table-wrap{overflow-x:auto}}
 @media(prefers-reduced-motion:reduce){.nav-item,.v9-quicklinks button{transition:none!important;transform:none!important}}
+@font-face{font-family:Inter;src:url(fonts/inter.woff2);font-weight:100 900;font-display:swap}
+@font-face{font-family:Manrope;src:url(fonts/manrope.woff2);font-weight:200 800;font-display:swap}
+@font-face{font-family:"Geist Mono";src:url(fonts/geist-mono.woff2);font-weight:100 900;font-display:swap}
+body,button,input,select{font-family:Inter,sans-serif!important}
+.workspace :is(h1,h2,h3),.brand b{font-family:Manrope,sans-serif!important}
+.workspace :is(td,.result-value b,.kpi strong){font-family:"Geist Mono",monospace!important}
+.archive{display:grid;gap:16px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.archive .filters{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.archive label{display:grid;gap:6px;flex:1 1 155px;min-width:0;color:#ccc;font-size:13px}
+.archive :is(select,input){padding:10px;border:1px solid #333;border-radius:8px;width:100%;min-height:44px}
+.archive .table-wrap{max-height:420px;overflow:auto}
+.archive th{position:sticky;top:0;z-index:1}
+.archive output{display:block;color:#51dbac;padding:16px 0;line-height:1.7}
+.archive .fav{color:#ffd700;background:none;border:none;font-size:20px;padding:8px;cursor:pointer}
+.nav-item[hidden]{display:none!important}
+@media(prefers-reduced-motion:no-preference){.archive{animation:reveal .22s ease-out}@keyframes reveal{from{opacity:0;transform:translateY(5px)}}}
