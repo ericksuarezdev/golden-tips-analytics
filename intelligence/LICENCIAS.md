@@ -1,4 +1,4 @@
-# Matriz de decisión · 25 diciembre 2026
+# Matriz de decisión · 26 diciembre 2026
 
 Revisión técnica, no dictamen jurídico. Solo CC0 para resultados, identificadores, alineaciones y goles. [Texto de CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.es). Sin permiso acreditado para fotos, marcas, escudos, historias, listas médicas ni derechos ajenos. «Pendiente» bloquea la ingesta en este módulo para el uso indicado. Un límite desconocido no equivale a uso ilimitado. Revalidar las condiciones y guardar copia fechada antes de cada ampliación.
 
@@ -14,7 +14,7 @@ Revisión técnica, no dictamen jurídico. Solo CC0 para resultados, identificad
 |[football-data.org](https://www.football-data.org/pricing) y [FAQ](https://www.football-data.org/documentation/faq)|No se verificó permiso completo de comercialización, retención tras baja y redistribución masiva.|Free 10/min. Mostrar “Data provided by football-data.org”. Pendiente.|
 |[StatsBomb Open Data](https://github.com/hudl/open-data/blob/master/README.md)|Acceso a muestras para investigación. No inferir permiso para negocio, archivo comercial o republicación del conjunto.|Indicar StatsBomb y seguir instrucciones de logo en publicaciones permitidas. Descarga de archivos. Pendiente.|
 |[Football-Data.co.uk](https://football-data.co.uk/data)|CSV disponibles. Negocio, archivo comercial y redistribución no confirmados.|Sin cuota ni atribución verificadas para este uso. Pendiente.|
-|[The Odds API](https://the-odds-api.com/terms-and-conditions.html) y [planes](https://the-odds-api.com/)|Acepta visualización comercial complementaria. Prohíbe convertir sus datos en producto principal o feed independiente. Archivo histórico duradero pendiente.|500 créditos mensuales gratuitos, no necesariamente 500 llamadas. Crédito opcional. Mantener desconectada, sin exportaciones.|
+|[The Odds API](https://the-odds-api.com/terms-and-conditions.html) y [planes](https://the-odds-api.com/)|Acepta visualización comercial complementaria. Prohíbe convertir sus datos en producto principal o feed independiente. El proveedor confirmó el 26 de diciembre de 2026 (UTC) el almacenamiento durante la vida del proyecto, la comparación y la visualización de análisis derivados, incluso con suscripciones o publicidad. Sin derechos de logos.|500 créditos mensuales gratuitos, no necesariamente 500 llamadas. Crédito opcional. Jornada usa una vista HTML agregada sin exportaciones ni acceso al esquema di. No trasladar a los conjuntos CC0.|
 
 ## Control operativo
 

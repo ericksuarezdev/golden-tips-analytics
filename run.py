@@ -16,7 +16,7 @@ POLICY = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inl
 
 def app(environ, start_response):
     path, method = environ['PATH_INFO'], environ['REQUEST_METHOD']
-    if path in ('/', '/index.html', '/archivo') or path.startswith('/archivo/'):
+    if path in ('/', '/index.html', '/jornada/', '/archivo') or path.startswith('/archivo/'):
         from public_archive import archive
         return archive(environ, start_response)
     status, mime, body = "200 OK", "text/html; charset=utf-8", PAGE
@@ -29,7 +29,7 @@ def app(environ, start_response):
         status, body = '405 Method Not Allowed', b''
         headers.append(('Allow','GET, HEAD'))
     elif path == '/api/health':
-        mime, body = 'application/json', b'{"status":"ok","version":"16.1","mode":"public-archive"}'
+        mime, body = 'application/json', b'{"status":"ok","version":"16.2","mode":"public-archive"}'
     elif path == '/favicon.ico':
         status, body = '204 No Content', b''
     elif path not in ('/beta/', '/radar/'):

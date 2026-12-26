@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="es-CO"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jornada · {{ leagues[league][0] }} · Golden Tips</title>
+<link rel="stylesheet" href="/archivo/stitch-theme.css">
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1200px;padding:20px;color:#fff;font-size:14px}
+header,nav,.fixture,.price,.eyebrow{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:1px solid #242424;padding-bottom:20px}header b,h1,h2,a,summary{color:#ffd700}
+a{text-decoration:none;font-weight:700}a:hover{text-decoration:underline}h1,h2{font-family:Manrope,sans-serif;letter-spacing:-.04em}
+h1{font-size:clamp(30px,4vw,48px);margin:8px 0}h2{font-size:20px;margin:12px 0}
+p,small,time{color:#b5b5b5;line-height:1.55}small,time{font-size:12px}
+nav{justify-content:start;flex-wrap:wrap;margin:22px 0;gap:6px}
+nav a{background:#191919;border-radius:9px;padding:11px 15px;color:#eee}
+nav [aria-current]{background:#ffd700;color:#090909}
+.columns{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px}
+article,details,.cut{padding:18px;border-radius:15px;background:#161616;margin-bottom:14px}
+.eyebrow{color:#26c289;font-weight:700;font-size:12px;letter-spacing:1px;margin-top:26px}
+.cut{display:flex;flex-wrap:wrap;gap:10px 24px;padding:12px 16px}
+.fixture{font:750 clamp(15px,1.5vw,19px) Manrope;display:grid;grid-template-columns:1fr auto 1fr;margin:10px 0;overflow-wrap:anywhere}
+.fixture span:last-child{text-align:right}.fixture b{font:700 17px "Geist Mono",monospace;color:gold;white-space:nowrap}
+.price{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:14px 0 8px}
+.price.two{grid-template-columns:1fr 1fr}.price div{background:#222;border-radius:10px;padding:10px;text-align:center;min-width:0;overflow-wrap:anywhere}
+.price b{display:block;font:700 clamp(17px,2vw,24px) "Geist Mono",monospace;color:#ffd700}
+.price small{display:block}.price strong{display:block;color:#31d7a0;margin:5px 0}
+.bar{display:flex;border-radius:8px;overflow:hidden;height:7px;margin-bottom:12px}.bar i{background:#666}.bar i:first-child{background:#26c289}.bar i:last-child{background:gold}
+summary{cursor:pointer;font-weight:700}footer{border-top:1px solid #333;margin-top:20px}
+@media(max-width:760px){.columns{grid-template-columns:minmax(0,1fr)}body{padding:14px}article{padding:14px}.price div{padding:9px 3px}nav a{font-size:13px;padding:10px}header{font-size:12px}}
+</style></head><body>
+<header><a href="/{% if league=='nba' %}?sport=nba{% endif %}">← Golden Tips</a><b>JORNADA · BETA</b></header>
+<div class="eyebrow">GOLDEN DATA · HORA DE COLOMBIA</div>
+<h1>{{ leagues[league][0] }}</h1>
+<p>Partidos recientes y próximos · Cuotas de referencia de la región de EE. UU. · Sin seguimiento en vivo</p>
+<nav aria-label="Seleccionar liga">{% for key,info in leagues.items() %}<a href="/jornada/?liga={{ key }}" {% if key==league %}aria-current="page"{% endif %}>{{ info[0] }}</a>{% endfor %}</nav>
+<div class="cut"><small>Consulta de cuotas · {{ stamp(odds_time) if odds_time else 'Sin captura disponible' }}</small><small>Consulta de resultados · {{ stamp(scores_time) if scores_time else 'Sin captura disponible' }}</small></div>
+<details><summary>Cómo leer las cifras</summary><p>En cada casa se divide el inverso de cada cuota entre la suma de los inversos del mercado. Los porcentajes son la media de esas probabilidades sin margen. La barra sigue el orden local, empate si aplica y visitante. En amarillo se muestra la cuota decimal más alta de la muestra y debajo la media.</p>
+<p>Se comparan mercados completos de al menos dos casas. Se ocultan precios con más de 12 horas y partidos iniciados sin resultado final. Actualización al visitar esta sección, hasta dos consultas de cuotas y una de resultados por liga y día UTC. Las cuotas pueden cambiar y no son recomendaciones.</p></details>
+<div class="columns"><section><h2>Próximos 7 días · {{ upcoming|length }}</h2>
+{% for g in upcoming %}<article><time>{{ g.when }}</time>
+<div class="fixture"><span>{{ g.home }}</span><b>VS</b><span>{{ g.away }}</span></div>
+{% if g.market %}<div class="price {{ 'two' if league=='nba' else '' }}">
+{% for o in g.market.rows %}<div><small>{{ o.label }}</small><strong>{{ "%.1f"|format(100*o.probability) }}%</strong><b>{{ "%.2f"|format(o.price) }}</b><small>{{ o.book }}</small><small>Media {{ "%.2f"|format(o.avg) }}</small></div>{% endfor %}
+</div><div class="bar">{% for o in g.market.rows %}<i style="width:{{ o.probability*100 }}%"></i>{% endfor %}</div>
+<small>{{ g.market.count }} casas · {{ 'Ganador con prórroga' if league=='nba' else 'Resultado 1X2' }} · Mercado sin margen</small>
+{% else %}<small>Sin suficientes precios recientes para comparar.</small>{% endif %}</article>
+{% else %}<article>Sin partidos próximos confirmados en esta consulta.</article>{% endfor %}</section>
+<section><h2>Finalizados · Últimos 3 días</h2>{% for g in finals %}<article><time>{{ g.when }}</time><div class="fixture"><span>{{ g.home }}</span><b>{{ g.score[0] }} – {{ g.score[1] }}</b><span>{{ g.away }}</span></div></article>
+{% else %}<article>No hay resultados finales disponibles para este periodo.</article>{% endfor %}
+<article><h2>Archivo histórico</h2><p>La jornada se consulta por separado. Las clasificaciones y simulaciones del archivo usan los partidos de la temporada seleccionada.</p><a href="/{% if league=='nba' %}?sport=nba{% endif %}">Ver estadísticas →</a></article></section></div>
+<footer><p>Fuente · <a href="https://the-odds-api.com/">The Odds API</a>. Cálculos de Golden Tips Analytics. Uso informativo para mayores de 18 años. Sin apuestas ni pagos en la plataforma.</p></footer>
+</body></html>

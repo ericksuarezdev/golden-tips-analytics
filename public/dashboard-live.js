@@ -25,7 +25,8 @@ window.livePanel=ctx=>{
  const other=seasons.find(s=>nba?s.competition_id==="epl"&&s.season==="2025-26":s.competition_id==="nba");
  const nav=[0,1,6,7,3,9,11,12,13,15];
  const link=`<a href="/radar/">${icon(5)}Golden Radar</a>`;
- const menu=nav.map(i=>(i===6?link:"")+go(i)).join("");
+ const todayUrl="/jornada/?liga="+(nba?"nba":league==="laliga"?"laliga":"epl");
+ const menu=nav.map(i=>(i===1?`<a href="${todayUrl}">${icon(2)}Jornada y cuotas</a>`:i===6?link:"")+go(i)).join("");
  const n=results.length,avg=n?results.reduce((a,m)=>a+m.hg+m.ag,0)/n:0;
  const ok=model?.status==="evaluated";
  const kpis=summary([["Partidos analizados",n],["Precisión del modelo",ok?pct(model.accuracy):"—"],["Brier score",ok?model.brier.toFixed(3):"—"],[nba?"Puntos / partido":"Goles / partido",n?avg.toFixed(2):"—"]]);
@@ -46,7 +47,7 @@ window.livePanel=ctx=>{
  screens[3][1]=block("Clasificación calculada",esc(season),"<p>"+esc(standingsNote)+"</p>"+ranks(true));
  screens[11][1]=trend+screens[11][1];
  screens[12][1]=kpis+screens[12][1];
- screens[15][1]+=history+'<p>El archivo se actualiza con cada publicación de datos. Los favoritos se guardan en este navegador.</p><a href="/beta/">Abrir la beta anterior</a>';
+ screens[15][1]+=history+'<p>Fútbol 2026-27 · Se consulta OpenFootball al abrir el archivo en el servidor, como máximo una vez cada 24 horas por proceso. Si la fuente no ha cambiado o falla la validación, se conserva el último corte disponible. NBA · Archivo de actualización manual. Los favoritos se guardan en este navegador.</p><a href="/beta/">Abrir la beta anterior</a>';
  screens[6][1]+='<div id="comparison"></div>';
  updateCompare=()=>{
   const a=team(byId("stA").value),b=team(byId("stB").value);
@@ -77,6 +78,7 @@ window.livePanel=ctx=>{
  <div class="selectors"><select id="competition" aria-label="Competición">${options(leagues,league)}</select><select id="campaign" aria-label="Temporada">${options(seasonOptions,season)}</select></div>
  <small class="status">◎ Archivo histórico · ${n} partidos</small></div>
  <div class="inner"><div class="headline"><div><b>CENTRO DE INTELIGENCIA</b><h1 id="pageTitle">Dashboard Principal</h1><p id="intro">Resumen estadístico, duelos destacados y validación predictiva sobre datos históricos.</p></div>${go(9,"Simular partido","primary")}</div>
+ <div class="dayLink"><span>Archivo · ${esc(season)} · Último resultado ${esc(results[0]?.day||"sin registrar")}</span><a href="${todayUrl}">Jornada y cuotas ↗</a></div>
  <div id="subnav"></div>${controls}${coverage}
  ${screens.map(([,body],i)=>`<div class="st-view" data-screen="${i}" ${view===i?"":"hidden"}>${body}</div>`).join("")}
  ${creditLine}</div></main>
@@ -130,6 +132,8 @@ function buildModules(ctx,ui){
  const actions=(items,key)=>`<div class="switches">${items.map((name,i)=>`<button data-${key}="${i}" aria-pressed="${i===0}">${name}</button>`).join("")}</div>`;
  const meter=(title,value,max=1,caption=pct(value))=>`<div class="meter"><div>${esc(title)}<b>${esc(caption)}</b></div><div><i style="width:${Math.max(0,Math.min(100,value*100/(max||1)))}%"></i></div></div>`;
  const records=[...results,...upcoming];
+ const unresolved=ctx.matches.filter(m=>m.status==="unknown").length;
+ screens[15][1]=block("Calidad de los datos",esc(season),summary([["Finalizados",results.length],["Programados",upcoming.length],["Sin marcador",unresolved],["Perfiles",players.length]])+'<p>Los registros sin marcador se excluyen de clasificaciones, tendencias y simulaciones. El total corresponde al archivo disponible y puede ser parcial.</p>')+screens[15][1];
  const score=m=>m.hg==null?"vs":m.hg+" – "+m.ag;
  const matchButton=(m,i)=>`<button data-inspect="${i}" class="fixture"><span>${esc(m.home)} · ${esc(m.away)}<small>${esc(m.day)} · ${m.hg==null?"Programado":"Final"}</small></span><b>${score(m)}</b></button>`;
  let filter=0,chosen=0;
