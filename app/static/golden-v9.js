@@ -20,7 +20,11 @@ document.addEventListener("DOMContentLoaded",()=>{
     headers.forEach(label=>{const th=document.createElement("th");th.textContent=label;th.scope="col";head.append(th);});
     const body=t.createTBody();
     rows.forEach(row=>{const tr=body.insertRow();row.forEach(value=>{tr.insertCell().textContent=value??"—";});});
-    wrap.append(t);section.append(wrap);return section;
+    const filter=document.createElement("input");
+    filter.type="search";filter.placeholder="Filtrar "+title.toLowerCase();filter.setAttribute("aria-label",filter.placeholder);filter.className="gd-filter";
+    const count=document.createElement("p");count.setAttribute("aria-live","polite");count.textContent=rows.length+" registros";
+    filter.addEventListener("input",()=>{const q=filter.value.trim().toLocaleLowerCase();let visible=0;Array.from(body.rows).forEach(tr=>{tr.hidden=!tr.textContent.toLocaleLowerCase().includes(q);if(!tr.hidden)visible++;});count.textContent=visible+" de "+rows.length+" registros";});
+    wrap.append(t);section.append(filter,count,wrap);return section;
   }
   async function load(sport){
     const current=++generation;root.textContent="Consultando datos autorizados…";
