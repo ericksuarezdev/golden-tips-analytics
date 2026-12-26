@@ -44,7 +44,7 @@ def standings(matches, sport="football"):
             team["ga"] += ga
             team["points"] += int(gf > ga) if sport == "nba" else (3 if gf > ga else int(gf == ga))
     order = lambda t: (-t["points"], t["ga"] - t["gf"], -t["gf"], t["name"])
-    report = ratings_and_validation(events)
+    report = ratings_and_validation(events, details=True)
     for entry in report["teams"]:
         teams[entry["team"]]["elo"] = entry["rating"]
     return dict(teams=sorted(teams.values(), key=order),

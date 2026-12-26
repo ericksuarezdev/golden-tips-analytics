@@ -77,3 +77,52 @@ h1{font-size:clamp(23px,7vw,31px);margin:5px 0}.st-metrics{grid-template-columns
 #more:not([hidden]){display:grid;position:fixed;inset:auto 8px calc(67px + env(safe-area-inset-bottom));background:#141414;padding:12px;border:1px solid #333;border-radius:16px;max-height:70vh;overflow:auto;z-index:8;box-shadow:0 -15px 80px #000}
 }
 @media(max-width:365px){.logo img{width:28px}.toolbar .logo{font-size:13px}.sports button{font-size:11px}.game small{display:none}.game{grid-template-columns:1fr auto 1fr}.compact :is(td,th):not(:nth-child(2)){width:16%}}
+.duo,#comparison,#forecast{display:grid;gap:var(--pad);min-width:0;align-items:start}
+.duo,#comparison{grid-template-columns:repeat(2,minmax(0,1fr))}
+.duo>*{min-width:0}.athletes{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+.pair,.paired,.versus,.fixture,.meter>div:first-child,.switches{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pair{padding:12px 0;border-bottom:1px solid #292929;font-weight:650}.pair b,.pair small,.fixture small{display:block}.pair small,.fixture small{margin-top:5px;font-weight:500}
+.paired{margin-top:20px;flex-wrap:wrap}.switches{justify-content:start;margin-bottom:14px;flex-wrap:wrap;gap:5px}
+.switches button,.paired button,.box button:not(.fav,.game,.fixture,.player,[aria-pressed=true],.primary),#seasonSim button{background:#262626;color:#eee}
+.switches button{font-size:12px;padding:9px 12px}
+#matchList{overflow:auto;max-height:min(62vh,690px);scrollbar-color:#444 transparent}
+.fixture{width:100%;background:#202020;border:1px solid transparent;text-align:left;padding:14px;color:white;margin-bottom:8px;line-height:1.45}
+.fixture[aria-current=true],button.player:focus{border-color:gold;background:#272514}
+.fixture b,.versus strong,.meter b,.pair>b{font:650 15px 'Geist Mono',monospace;color:gold;white-space:nowrap}
+.versus{display:grid;grid-template-columns:1fr auto 1fr;padding:18px 0;font:750 19px Manrope;overflow-wrap:anywhere}
+.versus span:last-child{text-align:right}.versus strong{font-size:26px}
+.leaders{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:20px}
+.leaders>div,.st-view .st-metrics>div{background:#202020;border-radius:10px;padding:16px}.leaders b{display:block;color:#fff;font:700 16px Manrope;margin-top:7px}.leaders small{text-transform:uppercase;color:var(--green)}
+#ranked .table-wrap{max-height:70vh}#ranked th{text-align:left}#ranked td:last-child{text-align:left}
+#ranked td:nth-child(2){font-weight:750}
+#seasonPlayers .table-wrap{max-height:60vh}#seasonPlayers{overflow-x:auto}
+.player{color:#fff;padding:7px 4px;text-align:left}.player:hover{color:gold}
+.meter{margin:19px 0;font-size:13px}.meter>div+div{height:8px;border-radius:5px;margin-top:8px;background:#323232;overflow:hidden}
+.meter i{height:100%;display:block;background:var(--yellow)}.meter:nth-of-type(even) i{background:var(--green)}
+.curve{width:100%;fill:#bbb;font:11px Inter}
+#forecast .st-metrics{display:flex;margin-bottom:16px}#forecast .st-metrics>div{flex:1;min-width:0}#forecast .st-metrics strong{color:var(--yellow)}#forecast .st-metrics>div:first-child strong{color:var(--green)}#forecast .st-metrics>div:nth-child(2):not(:last-child) strong{color:#fff}
+#seasonSim{margin-bottom:12px}.archive #seasonSim input[type=range]{accent-color:gold;min-height:24px;padding:0}.archive #seasonSim label:has(input[type=range]){grid-template-columns:1fr auto;align-items:center}.archive input[type=range]{grid-column:1/-1;grid-row:2}
+.cell{display:block;padding:6px;border-radius:5px;color:#fff;font:550 12px 'Geist Mono'}
+#forecast td{padding:3px}#forecast td:first-child{padding:8px}
+#comparison{margin-top:16px}#comparison svg{max-height:310px;width:100%}
+[data-screen="6"]>.panel{display:flex;flex-direction:column}
+[data-screen="6"] .filters{order:-2;margin-bottom:18px}
+[data-screen="6"] #comparison{order:-1;margin-bottom:24px}
+@media(max-width:1100px){.duo,#comparison{grid-template-columns:minmax(0,1fr)}.leaders{grid-template-columns:1fr 1fr}.calendar #inspect{grid-row:1}}
+@media(max-width:850px){
+.versus{font-size:15px;padding:4px 0 12px}.versus strong{font-size:20px}
+.fixture{padding:10px 9px;font-size:12px}
+#forecast .st-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#forecast .st-metrics:has(>div:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
+#forecast .st-metrics>div{padding:10px 5px;text-align:center}
+#forecast .st-metrics strong{font-size:clamp(14px,4vw,20px)}
+#forecast .st-metrics small{font-size:10px}
+.leaders>div{padding:11px}.leaders b{font-size:14px}.leaders small{font-size:10px}
+#ranked table{table-layout:fixed;white-space:normal;font-size:12px}
+#ranked tr>:is(:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(7),:nth-last-child(4),:nth-last-child(2)){display:none}
+#ranked tr>:first-child{width:9%}#ranked tr>:nth-child(2){width:42%;overflow-wrap:anywhere}#ranked th:last-child{overflow-wrap:anywhere}#ranked td .fav{padding:2px;font-size:16px}
+#profile{scroll-margin:10px}.meter{margin:14px 0}.pair{font-size:12px}
+#seasonPlayers .table-wrap{max-height:38vh}
+#subnav button{padding:8px;font-size:12px}
+#seasonSim label{flex-basis:42%}
+}

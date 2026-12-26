@@ -34,7 +34,39 @@ class PublicEntry(unittest.TestCase):
         chrome = shutil.which("google-chrome")
         if not chrome:
             self.skipTest("Chrome unavailable")
-        server = make_server("127.0.0.1", 0, app, threaded=True)
+        from werkzeug.wrappers import Response
+        # Append the interaction harness only inside this ephemeral test server.
+        harness = r"""
+        function exercise(){
+          const q=s=>document.querySelector(s);
+          if(!q("#matchList button")||!q("#forecast .distribution"))return;
+          observer.disconnect();
+          const click=s=>q(s).click();
+          const check=(ok,name)=>{if(!ok)throw Error(name)};
+          const open=i=>click('aside [data-view="'+i+'"]');
+          try {
+            open(1);click('[data-inspect="1"]');click('[data-transfer="9"]');
+            check(!q('[data-screen="9"]').hidden,"simulation");
+            const sum=[...document.querySelectorAll("#forecast .distribution i")].reduce((n,e)=>n+parseFloat(e.style.width),0);
+            check(Math.abs(sum-100)<0.001,"distribution");
+            open(1);click('[data-transfer="6"]');check(q("#comparison svg"),"radar");
+            open(3);click('[data-scope="1"]');check(q("#ranked tbody tr"),"table");
+            open(7);click('[data-person="1"]');click('[data-vs="1"]');
+            check(q("#gtaPlayerA").value==="1","player");
+            open(12);check(q(".curve"),"calibration");
+            open(13);check(q('[data-screen="13"] .duo'),"favorites");
+            open(0);document.body.dataset.tested="complete";
+          } catch(err){document.body.dataset.tested=String(err);}
+        }
+        const observer=new MutationObserver(exercise);
+        observer.observe(document.body,{subtree:true,childList:true});
+        """
+        def check_app(environ, start_response):
+            if environ["PATH_INFO"] == "/archivo/dashboard-live.js":
+                with Client(app).get(environ["PATH_INFO"]) as response:
+                    return Response(response.data + harness.encode(), mimetype="text/javascript")(environ, start_response)
+            return app(environ, start_response)
+        server = make_server("127.0.0.1", 0, check_app, threaded=True)
         worker = Thread(target=server.serve_forever, daemon=True)
         worker.start()
         self.addCleanup(server.server_close)
@@ -50,9 +82,22 @@ class PublicEntry(unittest.TestCase):
                 ], capture_output=True, text=True, timeout=60)
                 dom = result.stdout
                 print("Archive browser", sport, width, dom.count('data-screen="'))
+                import re
+                outcome = re.search(r'data-tested="([^"]+)"', dom)
+                self.assertEqual(outcome[1] if outcome else "missing", "complete", result.stderr[-250:])
                 self.assertTrue(title in dom, dom[-650:] + result.stderr[-200:])
                 self.assertTrue('class="duel"' in dom)
                 self.assertTrue('Golden Radar' in dom)
                 self.assertTrue('class="trend"' in dom)
                 self.assertEqual(dom.count('data-screen="'), 16)
                 self.assertTrue('id="seasonSim"' in dom)
+
+    def test_validation_summary(self):
+        from app.engine.intelligence import validation_details
+        result = validation_details([(0.21, 1), (0.29, 0), (0.9, 1)],
+                                    ["2025-01-01", "2025-01-05", "2025-02-01"])
+        self.assertEqual([g["n"] for g in result["calibration"]], [2, 1])
+        self.assertAlmostEqual(result["calibration"][0]["predicted"], .25)
+        self.assertEqual(result["calibration"][0]["observed"], .5)
+        self.assertEqual([m["accuracy"] for m in result["monthly"]], [.5, 1])
+        self.assertGreater(result["log_loss"], 0)
