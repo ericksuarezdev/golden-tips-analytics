@@ -1,5 +1,4 @@
-# Adopt only the current web service; the existing database and legacy
-# credential source remain under their own Blueprint.
+# Existing web service and database only. See AUDITORIA-STITCH.md.
 services:
   - type: web
     name: golden-tips-analytics-v8
@@ -9,7 +8,7 @@ services:
     plan: free
     region: oregon
     buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 90 run:app
+    startCommand: python -m golden_data.bootstrap && gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 90 wsgi:app
     healthCheckPath: /api/health
     autoDeployTrigger: checksPass
     envVars:
@@ -17,21 +16,23 @@ services:
         fromDatabase:
           name: golden-tips-db
           property: connectionString
-      - key: API_FOOTBALL_KEY
-        fromService:
-          name: golden-tips-analytics-v3
-          type: web
-          envVarKey: API_FOOTBALL_KEY
-      - key: THE_ODDS_API_KEY
-        fromService:
-          name: golden-tips-analytics-v3
-          type: web
-          envVarKey: THE_ODDS_API_KEY
-      - key: AUTO_SYNC
+      - key: APP_PASSWORD
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: GOLDEN_DATA_PRODUCTION_DB
+        value: /tmp/golden-prod.db
+      - key: GOLDEN_DATA_LAB_DB
+        value: /tmp/golden-lab.db
+      - key: GOLDEN_SYNC
         value: "1"
+      - key: AUTO_SYNC
+        value: "0"
       - key: GUNICORN_CMD_ARGS
         value: "--access-logfile -"
       - key: COMMERCIAL_ENABLED
+        value: "1"
+      - key: PUBLIC_ARCHIVE
         value: "1"
       - key: PUBLIC_REAL_DATA
         value: "0"
