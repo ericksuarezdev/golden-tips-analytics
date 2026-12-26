@@ -12,7 +12,7 @@ def key(*parts):
 
 def import_file(target, path, source, competition, season):
     raw = json.loads(Path(path).read_text(encoding="utf-8"))
-    matches = raw.get("matches")
+    matches = raw if isinstance(raw, list) else raw.get("matches") if isinstance(raw, dict) else None
     if not isinstance(matches, list):
         raise ValueError("Expected a matches array")
     observed = datetime.now(timezone.utc).isoformat()
@@ -34,7 +34,8 @@ def import_file(target, path, source, competition, season):
             if external in seen:
                 raise ValueError("Duplicate match in input")
             seen.add(external)
-            score = (m.get("score") or {}).get("ft")
+            score_data = m.get("score")
+            score = score_data if isinstance(score_data, list) else (score_data or {}).get("ft")
             if score is not None and (not isinstance(score, list) or len(score)!=2 or any(type(x) is not int or x<0 for x in score)):
                 raise ValueError("Invalid full-time score")
             for team_id, name in zip(ids, (home, away)):
@@ -44,7 +45,7 @@ def import_file(target, path, source, competition, season):
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(source_id,external_id) DO UPDATE SET "
                 "status=excluded.status,home_score=excluded.home_score,away_score=excluded.away_score,observed_at=excluded.observed_at "
                 "WHERE excluded.status='finished' OR gd_matches.status<>'finished'",
-                (source,external,competition,season,*ids,day,"finished" if score is not None else "unknown",
+                (source,external,competition,season,*ids,day,"finished" if score is not None else ("scheduled" if day > datetime.now(timezone.utc).date().isoformat() else "unknown"),
                  *(score if score is not None else (None,None)),observed))
     return len(seen)
 
