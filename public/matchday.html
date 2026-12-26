@@ -48,7 +48,23 @@ details{padding:0 15px;margin:14px 0}details[open]{padding-bottom:12px}
 .cut div{min-width:min(100%,170px)}article time{color:#b9c8d8}
 .fixture b{color:var(--gold)}.fixture{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
 @media(max-width:540px){header b{display:none}nav a{flex:1;text-align:center;display:grid;place-items:center;padding:9px 6px}.cut{gap:10px}.cut div{min-width:115px;overflow-wrap:anywhere}.price small{font-size:11px}}
-</style></head><body>
+
+#filters{margin:22px 0 16px}
+.tools,.modes{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tools input,.tools select,.tools button,.modes button{min-width:0;min-height:44px;border-radius:10px;padding:10px 14px;color:#edf4fc;background:#18212b;border:1px solid #314050;font:inherit}
+.tools input{flex:2 1 220px}.tools input::placeholder{color:#b1bfd0}
+.tools select{flex:1 1 132px}.tools button{color:var(--gold);background:transparent}
+#filters button{cursor:pointer;font-weight:650}
+.modes{margin-top:12px}.modes button{border-radius:24px;font-size:13px}
+.modes [aria-pressed=true]{color:#88efd2;border-color:#358572;background:#14332e}
+#counter{margin:12px 0 0;color:#bdd0df;font-size:13px}
+.columns.single{grid-template-columns:minmax(0,760px);justify-content:center}
+output{font:600 14px monospace;color:var(--gold);padding:4px 8px;border-radius:7px;background:#29271f}
+article time{font-variant-numeric:tabular-nums}
+.fixture{margin:14px 0}.fixture b{background:#0f151c;padding:6px 9px;border-radius:8px}
+[data-phase=done] .fixture{margin-bottom:0}
+@media(max-width:540px){.modes{display:grid;grid-template-columns:1fr 1fr}.tools input{flex-basis:100%}.fixture{gap:7px}.fixture b{font-size:15px}}
+</style><script defer src="/archivo/matchday.js"></script></head><body>
 <header><a href="/{% if league=='nba' %}?sport=nba{% endif %}">← Golden Tips</a><a href="/copas/">Copas ↗</a><b>JORNADA</b></header>
 <div class="eyebrow">JORNADA · HORA DE COLOMBIA</div>
 <h1>{{ leagues[league][0] }}</h1>
@@ -59,8 +75,19 @@ details{padding:0 15px;margin:14px 0}details[open]{padding-bottom:12px}
 {% endfor %}</div>
 <details><summary>Cómo leer las cifras</summary><p>En cada casa se divide el inverso de cada cuota entre la suma de los inversos del mercado. Los porcentajes son la media de esas probabilidades sin margen. El cambio en puntos porcentuales (pp) compara dos consultas del mismo partido y horario, separadas por hasta 36 horas. Puede variar la composición de las casas. Es una señal del mercado, no una predicción. La barra sigue el orden local, empate si aplica y visitante. En amarillo se muestra la cuota decimal más alta de la muestra y debajo la media.</p>
 <p>Se comparan mercados completos de al menos dos casas. Se ocultan precios con más de 12 horas y partidos iniciados sin resultado final. Actualización al visitar esta sección, hasta dos consultas de cuotas y una de resultados por liga y día UTC. Las cuotas pueden cambiar y no son recomendaciones.</p></details>
-<div class="columns"><section><h2>Próximos 7 días · {{ upcoming|length }}</h2>
-{% for g in upcoming %}<article><time>{{ g.when }}</time>
+{% if upcoming or finals %}
+<div id="filters" hidden>
+<div class="tools" role="search">
+<input type="search" placeholder="Buscar equipo" aria-label="Buscar equipo" maxlength="100">
+<select aria-label="Fecha en Colombia"><option value="">Todas las fechas</option></select>
+<button id="clear">Limpiar filtros</button></div>
+<div class="modes" role="group" aria-label="Mostrar partidos">
+<button data-mode="all">Todos</button><button data-mode="next">Próximos</button>
+<button data-mode="done">Finalizados</button><button data-mode="prices">Con cuotas</button></div>
+<p id="counter" role="status"></p></div>
+{% endif %}
+<div class="columns"><section data-phase="next"><h2>Próximos 7 días <output>{{ upcoming|length }}</output></h2>
+{% for g in upcoming %}<article data-day="{{ g.when[:10] }}"><time>{{ g.when }}</time>
 <div class="fixture"><span>{{ g.home }}</span><b>VS</b><span>{{ g.away }}</span></div>
 {% if g.market %}<div class="price {{ 'two' if league=='nba' else '' }}">
 {% for o in g.market.rows %}<div><small>{{ o.label }}</small><strong>{{ "%.1f"|format(100*o.probability) }}%</strong>{% if o.delta is defined %}<small class="change {{ 'up' if o.delta>0 else 'down' if o.delta<0 else '' }}">{{ "%+.1f"|format(o.delta) if o.delta else "0.0" }} pp</small>{% endif %}<b>{{ "%.2f"|format(o.price) }}</b><small>{{ o.book }}</small><small>Media {{ "%.2f"|format(o.avg) }}</small></div>{% endfor %}
@@ -68,8 +95,8 @@ details{padding:0 15px;margin:14px 0}details[open]{padding-bottom:12px}
 {% if g.market.compared_at %}<small>Cambio desde {{ g.market.compared_at }} · {{ g.market.previous_count }} casas en la consulta anterior</small><br>{% endif %}<small>{{ g.market.count }} casas · {{ 'Ganador con prórroga' if league=='nba' else 'Resultado 1X2' }} · Mercado sin margen<br>Precio más antiguo de la muestra · {{ g.price_time }}</small>
 {% else %}<small>Sin suficientes precios recientes para comparar.</small>{% endif %}</article>
 {% else %}<article>{% if odds_status=='Consulta disponible' or scores_status=='Consulta disponible' %}La consulta no devolvió próximos partidos en este periodo.{% else %}No se pudo confirmar el calendario. Consulta el archivo histórico.{% endif %}</article>{% endfor %}</section>
-<section><h2>Finalizados · Últimos 3 días</h2>{% for g in finals %}<article><time>{{ g.when }}</time><div class="fixture"><span>{{ g.home }}</span><b>{{ g.score[0] }} – {{ g.score[1] }}</b><span>{{ g.away }}</span></div></article>
+<section data-phase="done"><h2>Finalizados · Últimos 3 días <output>{{ finals|length }}</output></h2>{% for g in finals %}<article data-day="{{ g.when[:10] }}"><time>{{ g.when }}</time><div class="fixture"><span>{{ g.home }}</span><b>{{ g.score[0] }} – {{ g.score[1] }}</b><span>{{ g.away }}</span></div></article>
 {% else %}<article>{% if scores_status=='Consulta disponible' %}Sin resultados finales en la última consulta.{% else %}No se pudo confirmar el cierre de los partidos. Vuelve a consultar más tarde.{% endif %}</article>{% endfor %}
-<article><h2>Archivo histórico</h2><p>La jornada se consulta por separado. Las clasificaciones y simulaciones del archivo usan los partidos de la temporada seleccionada.</p><a href="/{% if league=='nba' %}?sport=nba{% endif %}">Ver estadísticas →</a></article></section></div>
+</section></div><article><h2>Archivo histórico</h2><p>La jornada se consulta por separado. Las clasificaciones y simulaciones del archivo usan los partidos de la temporada seleccionada.</p><a href="/{% if league=='nba' %}?sport=nba{% endif %}">Ver estadísticas →</a></article>
 <footer><p>Fuente · <a href="https://the-odds-api.com/">The Odds API</a>. Cálculos de Golden Tips Analytics. Uso informativo para mayores de 18 años. Sin apuestas ni pagos en la plataforma.</p></footer>
 </body></html>
