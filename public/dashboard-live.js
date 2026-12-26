@@ -60,7 +60,7 @@ window.livePanel=ctx=>{
  };
  function formWins(t){return recent(t.name).filter(m=>(m.home===t.name?m.hg-m.ag:m.ag-m.hg)>0).length}
  buildModules(ctx,{block,badges,comp,team});
- lookup=[...teams.map(t=>[t.name,4]),...players.map(p=>[p[0],7])];
+ lookup=[...teams.map(t=>[t.name,4]),...players.map(p=>[p[0],7])].map(([name,k])=>[name,k,searchText(name)]);
  const related=[[1,2,14],[4,5,6],[7,8],[9,10],[13,14,15]];
  refreshView=i=>{
    byId("pageTitle").textContent=i?labels[i]:"Dashboard Principal";
@@ -68,23 +68,23 @@ window.livePanel=ctx=>{
    document.querySelector(".headline b").textContent=({1:"CENTRO DE PARTIDOS",3:"TEMPORADA "+season,6:"ANÁLISIS COMPARATIVO",7:"RENDIMIENTO INDIVIDUAL",9:"MODELO HISTÓRICO",12:"AUDITORÍA ESTADÍSTICA",13:"SEGUIMIENTO",15:"ARCHIVO Y COBERTURA"})[i]||"CENTRO DE INTELIGENCIA";
    byId("subnav").innerHTML=(related.find(g=>g.includes(i))||[]).map(v=>go(v)).join("");
    document.querySelectorAll("[data-view]").forEach(el=>el.setAttribute("aria-pressed",String(+el.dataset.view===i)));
-   byId("more").hidden=true;
+   toggleMore(false);
    byId("matchFilter").parentElement.hidden=![1,2].includes(i);document.querySelector(".headline button").hidden=i===9;
    document.title=byId("pageTitle").textContent+" · Golden Tips";
  };
  requestAnimationFrame(()=>{refreshView(view);updateCompare()});
  return `<div class="archive">
- <aside>${logo()}<div id="finder"><input id="query" autocomplete="off" placeholder="Buscar equipo o jugador…" aria-label="Buscar equipo o jugador"><div id="hits" hidden></div></div><nav>${menu}</nav><footer>● Archivo histórico<p>Acceso abierto · Sin registro</p></footer></aside>
+ <aside>${logo()}<div id="finder"><input id="query" autocomplete="off" placeholder="Buscar equipo o jugador…" aria-label="Buscar equipo o jugador"><div id="hits" aria-live="polite" hidden></div></div><nav>${menu}</nav><footer>● Archivo histórico<p>Acceso abierto · Sin registro</p></footer></aside>
  <main><div class="toolbar">${logo()}<div class="sports">${["Fútbol","NBA"].map((s,i)=>`<button aria-pressed="${Number(nba)===i}" ${Number(nba)===i?"":`data-players-season="${other?.competition_id}/${other?.season}"`}>${s}</button>`).join("")}</div>
  <div class="selectors"><select id="competition" aria-label="Competición">${options(leagues,league)}</select><select id="campaign" aria-label="Temporada">${options(seasonOptions,season)}</select></div>
  <small class="status">◎ Archivo histórico · ${n} partidos</small></div>
- <div class="inner"><div class="headline"><div><b>CENTRO DE INTELIGENCIA</b><h1 id="pageTitle">Dashboard Principal</h1><p id="intro">Resumen estadístico, duelos destacados y validación predictiva sobre datos históricos.</p></div>${go(9,"Simular partido","primary")}</div>
+ <div class="inner"><div class="headline"><div><b>CENTRO DE INTELIGENCIA</b><h1 id="pageTitle" tabindex="-1">Dashboard Principal</h1><p id="intro">Resumen estadístico, duelos destacados y validación predictiva sobre datos históricos.</p></div>${go(9,"Simular partido","primary")}</div>
  <div class="dayLink"><span>Archivo · ${esc(season)} · Último resultado ${esc(results[0]?.day||"sin registrar")}</span><a href="${todayUrl}">Jornada y cuotas ↗</a></div>
  <div id="subnav"></div>${controls}${coverage}
  ${screens.map(([,body],i)=>`<div class="st-view" data-screen="${i}" ${view===i?"":"hidden"}>${body}</div>`).join("")}
  ${creditLine}</div></main>
- <nav id="more" hidden>${menu}<a href="/beta/">Beta anterior</a></nav>
- <nav class="dock">${go(0,"Análisis")}${go(1,"Partidos")}${go(9,"Simular")}${go(3,"Tabla")}<button id="moreBtn">${icon(0)}Más</button></nav></div>`;
+ <nav id="more" aria-label="Más secciones" hidden>${menu}<a href="/beta/">Beta anterior</a></nav>
+ <nav class="dock" aria-label="Navegación móvil">${go(0,"Análisis")}${go(1,"Partidos")}${go(9,"Simular")}${go(3,"Tabla")}<button id="moreBtn" aria-controls="more" aria-expanded="false">${icon(0)}Más</button></nav></div>`;
 };
 
 function chooseSeason(v){
@@ -103,18 +103,54 @@ document.addEventListener("change",e=>{
 });
 document.addEventListener("input",e=>{
  if(e.target.id!=="query")return;
- const q=e.target.value.trim().toLowerCase(),list=byId("hits");
+ const q=searchText(e.target.value.trim()),list=byId("hits");
  list.hidden=!q;
- list.innerHTML=lookup.map(([name,k],i)=>name.toLowerCase().includes(q)?`<button data-pick="${i}">${esc(name)} <small>${k===4?"Equipo":"Jugador"}</small></button>`:"").filter(Boolean).slice(0,8).join("")||"<p>Sin coincidencias en esta temporada.</p>";
+ if(!q){list.replaceChildren();return}
+ const matches=[];
+ for(let i=0;i<lookup.length && matches.length<8;i++){
+  const [name,k,key]=lookup[i];
+  if(key.includes(q))matches.push(`<button data-pick="${i}">${esc(name)} <small>${k===4?"Equipo":"Jugador"}</small></button>`);
+ }
+ list.innerHTML=matches.join("")||"<p>Sin coincidencias en esta temporada.</p>";
+});
+function searchText(value){
+ return value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+}
+function toggleMore(open){
+ const menu=byId("more");
+ menu.hidden=!open;
+ byId("moreBtn").setAttribute("aria-expanded",String(open));
+ if(open){menu.scrollTop=0;menu.querySelector("button,a").focus({preventScroll:true})}
+}
+document.addEventListener("keydown",e=>{
+ if(!byId("more")||e.isComposing)return;
+ if(e.key==="Escape"&&!byId("more").hidden){
+  toggleMore(false);byId("moreBtn").focus();
+ }else if(e.target.closest("#finder")&&!byId("hits").hidden){
+  if(e.key==="Escape"){
+   byId("hits").hidden=true;byId("query").focus();
+  }else if(e.target.id==="query"&&e.key==="ArrowDown"){
+   e.preventDefault();byId("hits").querySelector("button")?.focus();
+  }
+ }
+});
+document.addEventListener("focusin",e=>{
+ if(!byId("more"))return;
+ if(!e.target.closest("#more,#moreBtn")&&!byId("more").hidden)toggleMore(false);
+ if(!e.target.closest("#finder"))byId("hits").hidden=true;
 });
 document.addEventListener("click",e=>{
  const el=e.target.closest("button");
  if(!byId("hits"))return;
  if(!e.target.closest("#finder"))byId("hits").hidden=true;
+ if(!e.target.closest("#more,#moreBtn")&&!byId("more").hidden)toggleMore(false);
  if(!el)return;
  const d=el.dataset;
- if(el.id==="moreBtn")byId("more").hidden=!byId("more").hidden;
- if(d.view!=null){refreshView(+d.view);window.scrollTo(0,0)}
+ if(el.id==="moreBtn")toggleMore(byId("more").hidden);
+ if(d.view!=null){
+  refreshView(+d.view);window.scrollTo(0,0);
+  if(el.closest("#more,.dock"))byId("pageTitle").focus({preventScroll:true});
+ }
  if(d.match!=null){matchIndex=+d.match;renderPage();window.scrollTo(0,0)}
  if(d.pick!=null){
   const [name,k]=lookup[+d.pick];
@@ -123,6 +159,7 @@ document.addEventListener("click",e=>{
   byId("hits").hidden=true;byId("query").value="";
   if(k===4){document.querySelector('aside [data-view="6"]').click();document.querySelector('#subnav [data-view="4"]').click()}
   else document.querySelector('aside [data-view="7"]').click();
+  byId("pageTitle").focus({preventScroll:true});
  }
 });
 
