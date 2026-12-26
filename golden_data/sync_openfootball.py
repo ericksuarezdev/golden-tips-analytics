@@ -17,10 +17,9 @@ SEASONS = ("2023-24","2024-25","2025-26","2026-27")
 def sync(target):
     initialize(target)
     with db_session(target) as con:
-        con.execute("INSERT INTO gd_sources (source_id,source_url,license_name,license_url,reviewed_at,approved) VALUES (?,?,?,?,?,?) ON CONFLICT DO NOTHING",
-                    (SOURCE,"https://github.com/openfootball/football.json","CC0-1.0",
-                     "https://github.com/openfootball/football.json#license",
-                     "2026-12-25",1))
+        row = con.execute("SELECT approved FROM gd_sources WHERE source_id = ?", (SOURCE,)).fetchone()
+        if not row or not row["approved"]:
+            raise PermissionError("Source requires explicit license review before synchronization")
     failures = []
     for season in SEASONS:
         for competition, filename in LEAGUES.items():
