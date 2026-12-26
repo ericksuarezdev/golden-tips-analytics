@@ -89,7 +89,15 @@ class PublicEntry(unittest.TestCase):
             check([...document.querySelectorAll("#recentPanel tbody tr")].every(r=>r.cells[3].textContent==="Local"),"home filter");
             open(12);check(q(".curve"),"calibration");
             open(13);check(q('[data-screen="13"] .duo'),"favorites");
-            open(0);document.body.dataset.tested="complete";
+            open(0);
+            check(q("#pageTitle").textContent===q("#competition").selectedOptions[0].textContent,"competition title");
+            const board=q("#scoreboard"), first=board.textContent;
+            click('[data-step="1"]');
+            check(q('[data-match="1"]').getAttribute("aria-current")==="true" && board.textContent!==first,"next result");
+            click('[data-match="0"]');
+            check(board.textContent===first && q("#scoreboard")===board,"restore result in place");
+            check(document.documentElement.scrollWidth<=innerWidth,"dashboard width");
+            document.body.dataset.tested="complete";
           } catch(err){document.body.dataset.tested=String(err);}
         }
         const observer=new MutationObserver(exercise);
@@ -105,8 +113,8 @@ class PublicEntry(unittest.TestCase):
         worker.start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
-        for width, sport, title in [(320, "football", "Dashboard Principal"), (390, "nba", "Dashboard Principal"),
-                                    (1366, "football", "Dashboard Principal")]:
+        for width, sport, title in [(320, "football", "Resumen de temporada"), (390, "nba", "Resumen de temporada"),
+                                    (1366, "football", "Resumen de temporada")]:
             with TemporaryDirectory() as profile:
                 result = subprocess.run([
                     chrome, "--headless", "--disable-gpu", "--no-first-run",

@@ -28,9 +28,29 @@ summary{cursor:pointer;font-weight:700}footer{border-top:1px solid #333;margin-t
 .cut div{flex:1;min-width:210px}.ready{color:#45d3a8}.pending{color:#ffda52}.cut span{font-size:12px}
 .change{font-weight:700;font-variant-numeric:tabular-nums;display:block}
 .price .up{color:#8be6c5}.price .down{color:#ffb7a6}
+
+body{background:#0d1116!important;color:#eff4fa;--gold:#f5cc68;--line:#29323b;--card:#141a21}
+header{padding:0 0 14px;border-color:var(--line);display:flex;gap:8px;flex-wrap:wrap}
+header a,header b,summary,a,.price b{color:var(--gold)}
+header a,summary{display:inline-flex;align-items:center;min-height:44px}
+summary{display:list-item;line-height:1.5;padding:11px 0;cursor:pointer;font-weight:650}
+h1,h2{color:#f4f7fa;letter-spacing:-.035em}h1{font-size:clamp(25px,4vw,36px)}
+.eyebrow,.tag{font-size:11px;letter-spacing:1.5px;color:var(--gold);margin-top:20px}
+nav a,button,select{background:#1a222b;border:1px solid var(--line);min-height:44px}
+nav a[aria-current],button{background:var(--gold);color:#15191e}
+nav a:hover:not([aria-current]){background:#283544}
+article,.stats div,details,.cut{background:var(--card);border:1px solid var(--line);border-radius:14px}
+details{padding:0 15px;margin:14px 0}details[open]{padding-bottom:12px}
+.price div{background:#202a35}.price strong{color:#80e2c9}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+@media(prefers-reduced-motion:no-preference){nav a,article{transition:background-color .18s}}
+
+.cut div{min-width:min(100%,170px)}article time{color:#b9c8d8}
+.fixture b{color:var(--gold)}.fixture{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+@media(max-width:540px){header b{display:none}nav a{flex:1;text-align:center;display:grid;place-items:center;padding:9px 6px}.cut{gap:10px}.cut div{min-width:115px;overflow-wrap:anywhere}.price small{font-size:11px}}
 </style></head><body>
-<header><a href="/{% if league=='nba' %}?sport=nba{% endif %}">← Golden Tips</a><a href="/copas/">Copas ↗</a><b>JORNADA · BETA</b></header>
-<div class="eyebrow">GOLDEN DATA · HORA DE COLOMBIA</div>
+<header><a href="/{% if league=='nba' %}?sport=nba{% endif %}">← Golden Tips</a><a href="/copas/">Copas ↗</a><b>JORNADA</b></header>
+<div class="eyebrow">JORNADA · HORA DE COLOMBIA</div>
 <h1>{{ leagues[league][0] }}</h1>
 <p>Partidos recientes y próximos · Cuotas de referencia de la región de EE. UU. · Sin seguimiento en vivo</p>
 <nav aria-label="Seleccionar liga">{% for key,info in leagues.items() %}<a href="/jornada/?liga={{ key }}" {% if key==league %}aria-current="page"{% endif %}>{{ info[0] }}</a>{% endfor %}</nav>
