@@ -177,7 +177,7 @@ def matchday():
     league=request.args.get("liga","epl")
     if league not in LEAGUES:
         return "Competición no disponible",404
-    target=os.getenv("DATABASE_URL","")
+    target=os.getenv("GOLDEN_DAY_DATABASE_URL") or os.getenv("DATABASE_URL","")
     secret=os.getenv("THE_ODDS_API_KEY","")
     scores=odds=(None,{})
     if (request.method=="GET" and os.getenv("RENDER")=="true" and is_postgres(target)
