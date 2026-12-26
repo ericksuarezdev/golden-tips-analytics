@@ -30,7 +30,7 @@ def prepare():
 @archive.after_request
 def headers(response):
     response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; "
+        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; "
         "base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
@@ -38,6 +38,8 @@ def headers(response):
     return response
 
 
+@archive.get("/")
+@archive.get("/index.html")
 @archive.get("/archivo/")
 def page():
     return send_from_directory(ROOT / "public", "archivo.html")
@@ -45,7 +47,7 @@ def page():
 
 @archive.get("/archivo/<path:name>")
 def asset(name):
-    if name == "archive.js":
+    if name in {"archive.js", "dashboard-live.css", "dashboard-live.js"}:
         return send_from_directory(ROOT / "public", name)
     if name not in {"stitch-theme.css", "seasons.js", "fonts/inter.woff2",
                     "fonts/manrope.woff2", "fonts/geist-mono.woff2"}:

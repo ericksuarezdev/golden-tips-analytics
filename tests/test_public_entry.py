@@ -39,17 +39,20 @@ class PublicEntry(unittest.TestCase):
         worker.start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
-        for width, sport, title in [(390, "nba", "NBA · Temporada regular"),
-                                    (1366, "football", "Archivo de fútbol")]:
+        for width, sport, title in [(390, "nba", "Dashboard Principal"),
+                                    (1366, "football", "Dashboard Principal")]:
             with TemporaryDirectory() as profile:
                 result = subprocess.run([
                     chrome, "--headless", "--disable-gpu", "--no-first-run",
                     "--user-data-dir=" + profile, f"--window-size={width},840",
                     "--virtual-time-budget=12000", "--dump-dom",
-                    f"http://127.0.0.1:{server.server_port}/archivo/?sport={sport}"
+                    f"http://127.0.0.1:{server.server_port}/?sport={sport}"
                 ], capture_output=True, text=True, timeout=60)
                 dom = result.stdout
                 print("Archive browser", sport, width, dom.count('data-screen="'))
                 self.assertTrue(title in dom, dom[-650:] + result.stderr[-200:])
+                self.assertTrue('class="duel"' in dom)
+                self.assertTrue('Golden Radar' in dom)
+                self.assertTrue('class="trend"' in dom)
                 self.assertEqual(dom.count('data-screen="'), 16)
                 self.assertTrue('id="seasonSim"' in dom)
