@@ -3,7 +3,7 @@ import json
 from functools import lru_cache
 from pathlib import Path
 from datetime import date, timedelta
-from flask import Blueprint, jsonify, request
+from flask import current_app, Blueprint, jsonify, request
 from app.db import db_session
 from golden_data.environments import targets
 
@@ -15,7 +15,7 @@ def upcoming():
     if sport not in ("football", "nba"):
         return jsonify(error="Deporte no disponible"), 400
     today = date.today()
-    with db_session(targets()["production"]) as con:
+    with db_session(current_app.config.get("SNAPSHOT_DB") or targets()["production"]) as con:
         rows = con.execute("""
           SELECT m.match_date,m.kickoff_utc,m.status,c.name AS competition,
                  h.name AS home_team,a.name AS away_team,m.external_id,m.source_id
@@ -34,7 +34,7 @@ def players():
     sport = request.args.get("sport","football")
     if sport not in ("football","nba"):
         return jsonify(error="Deporte no disponible"),400
-    with db_session(targets()["production"]) as con:
+    with db_session(current_app.config.get("SNAPSHOT_DB") or targets()["production"]) as con:
         rows=con.execute("""
           SELECT p.player_id,p.name,ps.metric,AVG(ps.value) AS average,
                  COUNT(*) AS observations
@@ -56,7 +56,7 @@ def nba_revisions():
 
 @golden_api.get("/seasons")
 def seasons():
-    with db_session(targets()["production"]) as con:
+    with db_session(current_app.config.get("SNAPSHOT_DB") or targets()["production"]) as con:
         rows = con.execute("""
             SELECT c.competition_id, c.name, m.season, COUNT(*) AS total
             FROM gd_matches m JOIN gd_sources s ON m.source_id=s.source_id
@@ -70,7 +70,7 @@ def seasons():
 
 @golden_api.get("/season")
 def season():
-    with db_session(targets()["production"]) as con:
+    with db_session(current_app.config.get("SNAPSHOT_DB") or targets()["production"]) as con:
         rows = con.execute("""
             SELECT s.source_url, m.match_date AS day, h.name AS home, a.name AS away,
                    m.home_score AS hg, m.away_score AS ag, m.status

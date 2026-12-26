@@ -1,16 +1,20 @@
-"""Serve only the self-contained public beta. No legacy app or data imports."""
+"""Serve the beta and a separate read-only archive."""
 from pathlib import Path
 from wsgiref.simple_server import make_server
 import gzip
 import os
 
-PAGE = Path(__file__).with_name("public").joinpath("index.html").read_bytes()
+PAGE = Path(__file__).with_name("public").joinpath("index.html").read_bytes().replace(
+    b'<main>', b'<main><a style="display:block;padding:12px;color:#ffd700;font-weight:700" href="/archivo/">Archivo deportivo &middot; F&uacute;tbol y NBA &rarr;</a>', 1)
 COMPRESSED = gzip.compress(PAGE, compresslevel=6)
 POLICY = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
           "img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
 
 def app(environ, start_response):
     path, method = environ['PATH_INFO'], environ['REQUEST_METHOD']
+    if path == '/archivo' or path.startswith('/archivo/'):
+        from public_archive import archive
+        return archive(environ, start_response)
     status, mime, body = "200 OK", "text/html; charset=utf-8", PAGE
     headers = [('Content-Security-Policy', POLICY), ('Referrer-Policy', 'no-referrer'),
                ('X-Content-Type-Options', 'nosniff'), ('Cache-Control', 'no-cache, must-revalidate' if path in ("/", "/index.html") else "no-store"),
