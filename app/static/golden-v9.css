@@ -55,3 +55,17 @@ body{background:var(--v9-bg)!important;color:#eef2f8;font-family:Inter,system-ui
 .sidebar .nav-label{color:#c6a76d!important;letter-spacing:.12em}.sidebar .nav-item{font-size:13px}.workspace .card,.workspace .panel{box-shadow:0 8px 24px #0002}
 @media(max-width:640px){.v9-quicklinks{grid-template-columns:1fr;gap:8px}.v9-quicklinks button{padding:12px;gap:4px}.workspace>.v9-hero:first-child{min-height:0}.workspace>.v9-hero:first-child h1{font-size:36px}}
 @media(prefers-reduced-motion:reduce){.v9-quicklinks button{transition:none}.v9-quicklinks button:hover{transform:none}}
+
+/* Official black, emerald and gold palette */
+:root{--gold:#e7c36b;--gold-muted:#a98a42;--v9-bg:#080b09;--v9-panel:#111b16;--v9-line:#294335;--emerald:#24b879}
+.shell{background:radial-gradient(ellipse at 85% 0%,#123c29,transparent 48%),var(--v9-bg)}
+.sidebar{background:linear-gradient(165deg,#10251b,#080d0a)!important}
+.topbar{background:#0b130fee!important}
+.nav-item:hover{background:#193d2b!important}.nav-item.active{background:linear-gradient(90deg,#246b42,#15271d)!important;color:#f5d98e!important}
+.gta-emblem{background:linear-gradient(145deg,#268e52,#07532e 60%,#06351f);color:#f6d77d;border:2px solid #e7c36b}
+.workspace>.v9-hero:first-child{background:radial-gradient(ellipse at 95% 10%,#b68a3430,transparent 50%),repeating-linear-gradient(120deg,transparent 0 36px,#ffffff06 37px 38px),linear-gradient(115deg,#0b1510,#15482e)}
+.v9-hero,#golden-data-panel{background:linear-gradient(145deg,#14291d,#0b130e);border-color:#426747}
+.v9-quicklinks button,#gd-results>section,.gd-filter{background:#0d1d14;border-color:#35563e}
+#gd-results th{background:#1a3826}#gd-results tbody tr:nth-child(even){background:#13271b}#gd-results tbody tr:hover{background:#214731}
+#gd-results td,#gd-results th{border-color:#294335}
+.v9-actions button+button,#golden-data-panel [data-gd-sport]{background:#143b26;color:#e7c36b;border-color:#426747}
