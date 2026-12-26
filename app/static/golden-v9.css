@@ -89,3 +89,16 @@ body{background:#060606;color:#ebebeb}.workspace{max-width:1800px;margin:auto}.w
 /* Black-first brand: gold is the only decorative accent. */
 :root{--gold:#e7c36b;--gold-muted:#a98a42;--v9-bg:#050505;--v9-panel:#111111;--v9-line:#34302a;--emerald:var(--gold)}
 body,.shell{background:#050505!important;color:#eee!important}.sidebar{background:#090909!important}.topbar{background:#0a0a0a!important}.nav-item.active{background:linear-gradient(90deg,#b58b3429,#111)!important;color:#f4d98e!important}.workspace>.v9-hero:first-child,.v9-hero,#golden-data-panel{background:radial-gradient(ellipse at 95% 0%,#b58b3420,transparent 55%),#101010!important;border-color:#6e572e!important}.sport-switch button.active,.gta-mobile-dock button[aria-current=page]{background:#b58b3426!important;color:#f4d98e!important}.gta-mobile-dock{background:#090909f5!important}.gta-premium-logo{object-fit:contain}
+
+/* High contrast metallic gold on pure black */
+:root{--gold:#ffd700;--gold-muted:#d4a017;--v9-bg:#000;--v9-panel:#0b0b0b;--v9-line:#594313;--gta-metal:linear-gradient(125deg,#fff1a0 0%,#ffd700 30%,#d69b08 57%,#ffe477 82%,#f5bd13 100%)}
+body,.shell,.sidebar,.topbar{background:#000!important}
+.brand b,.v9-eyebrow,.sidebar .nav-label,.workspace #content :is(h1,h2,h3),#gd-results h3{color:#ffda38!important}
+.v9-hero h1 em{color:#ffd700!important;text-shadow:0 0 22px #ffc40038}
+.workspace>.v9-hero:first-child,.v9-hero,#golden-data-panel{background:radial-gradient(ellipse at 100% 0%,#ffc40016,transparent 52%),#030303!important;border-color:#c99a22!important}
+.workspace #content :is(.card,.panel,.stat-card,.metric-card,.table-wrap),.v9-quicklinks button,#gd-results>section{background:#080808!important;border-color:#76571c!important}
+.nav-item.active,.sport-switch button.active,.gta-mobile-dock button[aria-current=page]{background:#211800!important;color:#ffdb45!important;box-shadow:inset 3px 0 #ffd700}
+.v9-actions button:first-child,.workspace #content .btn.primary,#golden-data-panel [data-gd-sport][aria-pressed=true]{background:var(--gta-metal)!important;color:#080500!important;border-color:#ffd700!important;font-weight:800;box-shadow:0 3px 14px #ffc40025}
+.workspace #content th,#gd-results th{background:#151005!important;color:#ffdb45!important}
+.gta-mobile-dock{background:#000!important;border-top-color:#d4a017!important}
+.gta-premium-logo{box-shadow:0 0 16px #ffd70030!important}
