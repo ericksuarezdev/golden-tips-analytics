@@ -1,0 +1,2276 @@
+{
+ "2024": {
+  "revision": "1392591519",
+  "matches": [
+   {
+    "date": "2024-04-20",
+    "team1": "New York Knicks",
+    "team2": "Philadelphia 76ers",
+    "score": [
+     111,
+     104
+    ]
+   },
+   {
+    "date": "2024-04-20",
+    "team1": "Cleveland Cavaliers",
+    "team2": "Orlando Magic",
+    "score": [
+     97,
+     83
+    ]
+   },
+   {
+    "date": "2024-04-20",
+    "team1": "Denver Nuggets",
+    "team2": "Los Angeles Lakers",
+    "score": [
+     114,
+     103
+    ]
+   },
+   {
+    "date": "2024-04-20",
+    "team1": "Minnesota Timberwolves",
+    "team2": "Phoenix Suns",
+    "score": [
+     120,
+     95
+    ]
+   },
+   {
+    "date": "2024-04-21",
+    "team1": "Boston Celtics",
+    "team2": "Miami Heat",
+    "score": [
+     114,
+     94
+    ]
+   },
+   {
+    "date": "2024-04-21",
+    "team1": "Milwaukee Bucks",
+    "team2": "Indiana Pacers",
+    "score": [
+     109,
+     94
+    ]
+   },
+   {
+    "date": "2024-04-21",
+    "team1": "Oklahoma City Thunder",
+    "team2": "New Orleans Pelicans",
+    "score": [
+     94,
+     92
+    ]
+   },
+   {
+    "date": "2024-04-21",
+    "team1": "Los Angeles Clippers",
+    "team2": "Dallas Mavericks",
+    "score": [
+     109,
+     97
+    ]
+   },
+   {
+    "date": "2024-04-22",
+    "team1": "New York Knicks",
+    "team2": "Philadelphia 76ers",
+    "score": [
+     104,
+     101
+    ]
+   },
+   {
+    "date": "2024-04-22",
+    "team1": "Cleveland Cavaliers",
+    "team2": "Orlando Magic",
+    "score": [
+     96,
+     86
+    ]
+   },
+   {
+    "date": "2024-04-22",
+    "team1": "Denver Nuggets",
+    "team2": "Los Angeles Lakers",
+    "score": [
+     101,
+     99
+    ]
+   },
+   {
+    "date": "2024-04-23",
+    "team1": "Milwaukee Bucks",
+    "team2": "Indiana Pacers",
+    "score": [
+     108,
+     125
+    ]
+   },
+   {
+    "date": "2024-04-23",
+    "team1": "Minnesota Timberwolves",
+    "team2": "Phoenix Suns",
+    "score": [
+     105,
+     93
+    ]
+   },
+   {
+    "date": "2024-04-23",
+    "team1": "Los Angeles Clippers",
+    "team2": "Dallas Mavericks",
+    "score": [
+     93,
+     96
+    ]
+   },
+   {
+    "date": "2024-04-24",
+    "team1": "Boston Celtics",
+    "team2": "Miami Heat",
+    "score": [
+     101,
+     111
+    ]
+   },
+   {
+    "date": "2024-04-24",
+    "team1": "Oklahoma City Thunder",
+    "team2": "New Orleans Pelicans",
+    "score": [
+     124,
+     92
+    ]
+   },
+   {
+    "date": "2024-04-25",
+    "team1": "Philadelphia 76ers",
+    "team2": "New York Knicks",
+    "score": [
+     125,
+     114
+    ]
+   },
+   {
+    "date": "2024-04-25",
+    "team1": "Orlando Magic",
+    "team2": "Cleveland Cavaliers",
+    "score": [
+     121,
+     83
+    ]
+   },
+   {
+    "date": "2024-04-25",
+    "team1": "Los Angeles Lakers",
+    "team2": "Denver Nuggets",
+    "score": [
+     105,
+     112
+    ]
+   },
+   {
+    "date": "2024-04-26",
+    "team1": "Indiana Pacers",
+    "team2": "Milwaukee Bucks",
+    "score": [
+     121,
+     118
+    ]
+   },
+   {
+    "date": "2024-04-26",
+    "team1": "Phoenix Suns",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     109,
+     126
+    ]
+   },
+   {
+    "date": "2024-04-26",
+    "team1": "Dallas Mavericks",
+    "team2": "Los Angeles Clippers",
+    "score": [
+     101,
+     90
+    ]
+   },
+   {
+    "date": "2024-04-27",
+    "team1": "Miami Heat",
+    "team2": "Boston Celtics",
+    "score": [
+     84,
+     104
+    ]
+   },
+   {
+    "date": "2024-04-27",
+    "team1": "Orlando Magic",
+    "team2": "Cleveland Cavaliers",
+    "score": [
+     112,
+     89
+    ]
+   },
+   {
+    "date": "2024-04-27",
+    "team1": "New Orleans Pelicans",
+    "team2": "Oklahoma City Thunder",
+    "score": [
+     85,
+     106
+    ]
+   },
+   {
+    "date": "2024-04-27",
+    "team1": "Los Angeles Lakers",
+    "team2": "Denver Nuggets",
+    "score": [
+     119,
+     108
+    ]
+   },
+   {
+    "date": "2024-04-28",
+    "team1": "Philadelphia 76ers",
+    "team2": "New York Knicks",
+    "score": [
+     92,
+     97
+    ]
+   },
+   {
+    "date": "2024-04-28",
+    "team1": "Indiana Pacers",
+    "team2": "Milwaukee Bucks",
+    "score": [
+     126,
+     113
+    ]
+   },
+   {
+    "date": "2024-04-28",
+    "team1": "Phoenix Suns",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     116,
+     122
+    ]
+   },
+   {
+    "date": "2024-04-28",
+    "team1": "Dallas Mavericks",
+    "team2": "Los Angeles Clippers",
+    "score": [
+     111,
+     116
+    ]
+   },
+   {
+    "date": "2024-04-29",
+    "team1": "Miami Heat",
+    "team2": "Boston Celtics",
+    "score": [
+     88,
+     102
+    ]
+   },
+   {
+    "date": "2024-04-29",
+    "team1": "New Orleans Pelicans",
+    "team2": "Oklahoma City Thunder",
+    "score": [
+     89,
+     97
+    ]
+   },
+   {
+    "date": "2024-04-29",
+    "team1": "Denver Nuggets",
+    "team2": "Los Angeles Lakers",
+    "score": [
+     108,
+     106
+    ]
+   },
+   {
+    "date": "2024-04-30",
+    "team1": "New York Knicks",
+    "team2": "Philadelphia 76ers",
+    "score": [
+     106,
+     112
+    ]
+   },
+   {
+    "date": "2024-04-30",
+    "team1": "Milwaukee Bucks",
+    "team2": "Indiana Pacers",
+    "score": [
+     115,
+     92
+    ]
+   },
+   {
+    "date": "2024-04-30",
+    "team1": "Cleveland Cavaliers",
+    "team2": "Orlando Magic",
+    "score": [
+     104,
+     103
+    ]
+   },
+   {
+    "date": "2024-05-01",
+    "team1": "Boston Celtics",
+    "team2": "Miami Heat",
+    "score": [
+     118,
+     84
+    ]
+   },
+   {
+    "date": "2024-05-01",
+    "team1": "Los Angeles Clippers",
+    "team2": "Dallas Mavericks",
+    "score": [
+     93,
+     123
+    ]
+   },
+   {
+    "date": "2024-05-02",
+    "team1": "Philadelphia 76ers",
+    "team2": "New York Knicks",
+    "score": [
+     115,
+     118
+    ]
+   },
+   {
+    "date": "2024-05-02",
+    "team1": "Indiana Pacers",
+    "team2": "Milwaukee Bucks",
+    "score": [
+     120,
+     98
+    ]
+   },
+   {
+    "date": "2024-05-03",
+    "team1": "Orlando Magic",
+    "team2": "Cleveland Cavaliers",
+    "score": [
+     103,
+     96
+    ]
+   },
+   {
+    "date": "2024-05-03",
+    "team1": "Dallas Mavericks",
+    "team2": "Los Angeles Clippers",
+    "score": [
+     114,
+     101
+    ]
+   },
+   {
+    "date": "2024-05-04",
+    "team1": "Denver Nuggets",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     99,
+     106
+    ]
+   },
+   {
+    "date": "2024-05-05",
+    "team1": "Cleveland Cavaliers",
+    "team2": "Orlando Magic",
+    "score": [
+     106,
+     94
+    ]
+   },
+   {
+    "date": "2024-05-06",
+    "team1": "New York Knicks",
+    "team2": "Indiana Pacers",
+    "score": [
+     121,
+     117
+    ]
+   },
+   {
+    "date": "2024-05-06",
+    "team1": "Denver Nuggets",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     80,
+     106
+    ]
+   },
+   {
+    "date": "2024-05-07",
+    "team1": "Boston Celtics",
+    "team2": "Cleveland Cavaliers",
+    "score": [
+     120,
+     95
+    ]
+   },
+   {
+    "date": "2024-05-07",
+    "team1": "Oklahoma City Thunder",
+    "team2": "Dallas Mavericks",
+    "score": [
+     117,
+     95
+    ]
+   },
+   {
+    "date": "2024-05-08",
+    "team1": "New York Knicks",
+    "team2": "Indiana Pacers",
+    "score": [
+     130,
+     121
+    ]
+   },
+   {
+    "date": "2024-05-09",
+    "team1": "Boston Celtics",
+    "team2": "Cleveland Cavaliers",
+    "score": [
+     94,
+     118
+    ]
+   },
+   {
+    "date": "2024-05-09",
+    "team1": "Oklahoma City Thunder",
+    "team2": "Dallas Mavericks",
+    "score": [
+     110,
+     119
+    ]
+   },
+   {
+    "date": "2024-05-10",
+    "team1": "Indiana Pacers",
+    "team2": "New York Knicks",
+    "score": [
+     111,
+     106
+    ]
+   },
+   {
+    "date": "2024-05-10",
+    "team1": "Minnesota Timberwolves",
+    "team2": "Denver Nuggets",
+    "score": [
+     90,
+     117
+    ]
+   },
+   {
+    "date": "2024-05-11",
+    "team1": "Cleveland Cavaliers",
+    "team2": "Boston Celtics",
+    "score": [
+     93,
+     106
+    ]
+   },
+   {
+    "date": "2024-05-11",
+    "team1": "Dallas Mavericks",
+    "team2": "Oklahoma City Thunder",
+    "score": [
+     105,
+     101
+    ]
+   },
+   {
+    "date": "2024-05-12",
+    "team1": "Indiana Pacers",
+    "team2": "New York Knicks",
+    "score": [
+     121,
+     89
+    ]
+   },
+   {
+    "date": "2024-05-12",
+    "team1": "Minnesota Timberwolves",
+    "team2": "Denver Nuggets",
+    "score": [
+     107,
+     115
+    ]
+   },
+   {
+    "date": "2024-05-13",
+    "team1": "Cleveland Cavaliers",
+    "team2": "Boston Celtics",
+    "score": [
+     102,
+     109
+    ]
+   },
+   {
+    "date": "2024-05-13",
+    "team1": "Dallas Mavericks",
+    "team2": "Oklahoma City Thunder",
+    "score": [
+     96,
+     100
+    ]
+   },
+   {
+    "date": "2024-05-14",
+    "team1": "New York Knicks",
+    "team2": "Indiana Pacers",
+    "score": [
+     121,
+     91
+    ]
+   },
+   {
+    "date": "2024-05-14",
+    "team1": "Denver Nuggets",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     112,
+     97
+    ]
+   },
+   {
+    "date": "2024-05-15",
+    "team1": "Boston Celtics",
+    "team2": "Cleveland Cavaliers",
+    "score": [
+     113,
+     98
+    ]
+   },
+   {
+    "date": "2024-05-15",
+    "team1": "Oklahoma City Thunder",
+    "team2": "Dallas Mavericks",
+    "score": [
+     92,
+     104
+    ]
+   },
+   {
+    "date": "2024-05-16",
+    "team1": "Minnesota Timberwolves",
+    "team2": "Denver Nuggets",
+    "score": [
+     115,
+     70
+    ]
+   },
+   {
+    "date": "2024-05-17",
+    "team1": "Indiana Pacers",
+    "team2": "New York Knicks",
+    "score": [
+     116,
+     103
+    ]
+   },
+   {
+    "date": "2024-05-18",
+    "team1": "Dallas Mavericks",
+    "team2": "Oklahoma City Thunder",
+    "score": [
+     117,
+     116
+    ]
+   },
+   {
+    "date": "2024-05-19",
+    "team1": "New York Knicks",
+    "team2": "Indiana Pacers",
+    "score": [
+     109,
+     130
+    ]
+   },
+   {
+    "date": "2024-05-19",
+    "team1": "Denver Nuggets",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     90,
+     98
+    ]
+   },
+   {
+    "date": "2024-05-21",
+    "team1": "Boston Celtics",
+    "team2": "Indiana Pacers",
+    "score": [
+     133,
+     128
+    ]
+   },
+   {
+    "date": "2024-05-22",
+    "team1": "Minnesota Timberwolves",
+    "team2": "Dallas Mavericks",
+    "score": [
+     105,
+     108
+    ]
+   },
+   {
+    "date": "2024-05-23",
+    "team1": "Boston Celtics",
+    "team2": "Indiana Pacers",
+    "score": [
+     126,
+     110
+    ]
+   },
+   {
+    "date": "2024-05-24",
+    "team1": "Minnesota Timberwolves",
+    "team2": "Dallas Mavericks",
+    "score": [
+     108,
+     109
+    ]
+   },
+   {
+    "date": "2024-05-25",
+    "team1": "Indiana Pacers",
+    "team2": "Boston Celtics",
+    "score": [
+     111,
+     114
+    ]
+   },
+   {
+    "date": "2024-05-26",
+    "team1": "Dallas Mavericks",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     116,
+     107
+    ]
+   },
+   {
+    "date": "2024-05-27",
+    "team1": "Indiana Pacers",
+    "team2": "Boston Celtics",
+    "score": [
+     102,
+     105
+    ]
+   },
+   {
+    "date": "2024-05-28",
+    "team1": "Dallas Mavericks",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     100,
+     105
+    ]
+   },
+   {
+    "date": "2024-05-30",
+    "team1": "Minnesota Timberwolves",
+    "team2": "Dallas Mavericks",
+    "score": [
+     103,
+     124
+    ]
+   },
+   {
+    "date": "2024-06-06",
+    "team1": "Boston Celtics",
+    "team2": "Dallas Mavericks",
+    "score": [
+     107,
+     89
+    ]
+   },
+   {
+    "date": "2024-06-09",
+    "team1": "Boston Celtics",
+    "team2": "Dallas Mavericks",
+    "score": [
+     105,
+     98
+    ]
+   },
+   {
+    "date": "2024-06-12",
+    "team1": "Dallas Mavericks",
+    "team2": "Boston Celtics",
+    "score": [
+     99,
+     106
+    ]
+   },
+   {
+    "date": "2024-06-14",
+    "team1": "Dallas Mavericks",
+    "team2": "Boston Celtics",
+    "score": [
+     122,
+     84
+    ]
+   },
+   {
+    "date": "2024-06-17",
+    "team1": "Boston Celtics",
+    "team2": "Dallas Mavericks",
+    "score": [
+     106,
+     88
+    ]
+   }
+  ]
+ },
+ "2025": {
+  "revision": "1392592340",
+  "matches": [
+   {
+    "date": "2025-04-19",
+    "team1": "New York Knicks",
+    "team2": "Detroit Pistons",
+    "score": [
+     123,
+     112
+    ]
+   },
+   {
+    "date": "2025-04-19",
+    "team1": "Indiana Pacers",
+    "team2": "Milwaukee Bucks",
+    "score": [
+     117,
+     98
+    ]
+   },
+   {
+    "date": "2025-04-19",
+    "team1": "Los Angeles Lakers",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     95,
+     117
+    ]
+   },
+   {
+    "date": "2025-04-19",
+    "team1": "Denver Nuggets",
+    "team2": "Los Angeles Clippers",
+    "score": [
+     112,
+     110
+    ]
+   },
+   {
+    "date": "2025-04-20",
+    "team1": "Cleveland Cavaliers",
+    "team2": "Miami Heat",
+    "score": [
+     121,
+     100
+    ]
+   },
+   {
+    "date": "2025-04-20",
+    "team1": "Boston Celtics",
+    "team2": "Orlando Magic",
+    "score": [
+     103,
+     86
+    ]
+   },
+   {
+    "date": "2025-04-20",
+    "team1": "Oklahoma City Thunder",
+    "team2": "Memphis Grizzlies",
+    "score": [
+     131,
+     80
+    ]
+   },
+   {
+    "date": "2025-04-20",
+    "team1": "Houston Rockets",
+    "team2": "Golden State Warriors",
+    "score": [
+     85,
+     95
+    ]
+   },
+   {
+    "date": "2025-04-21",
+    "team1": "New York Knicks",
+    "team2": "Detroit Pistons",
+    "score": [
+     94,
+     100
+    ]
+   },
+   {
+    "date": "2025-04-21",
+    "team1": "Denver Nuggets",
+    "team2": "Los Angeles Clippers",
+    "score": [
+     102,
+     105
+    ]
+   },
+   {
+    "date": "2025-04-22",
+    "team1": "Indiana Pacers",
+    "team2": "Milwaukee Bucks",
+    "score": [
+     123,
+     115
+    ]
+   },
+   {
+    "date": "2025-04-22",
+    "team1": "Oklahoma City Thunder",
+    "team2": "Memphis Grizzlies",
+    "score": [
+     118,
+     99
+    ]
+   },
+   {
+    "date": "2025-04-22",
+    "team1": "Los Angeles Lakers",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     94,
+     85
+    ]
+   },
+   {
+    "date": "2025-04-23",
+    "team1": "Cleveland Cavaliers",
+    "team2": "Miami Heat",
+    "score": [
+     121,
+     112
+    ]
+   },
+   {
+    "date": "2025-04-23",
+    "team1": "Boston Celtics",
+    "team2": "Orlando Magic",
+    "score": [
+     109,
+     100
+    ]
+   },
+   {
+    "date": "2025-04-23",
+    "team1": "Houston Rockets",
+    "team2": "Golden State Warriors",
+    "score": [
+     109,
+     94
+    ]
+   },
+   {
+    "date": "2025-04-24",
+    "team1": "Detroit Pistons",
+    "team2": "New York Knicks",
+    "score": [
+     116,
+     118
+    ]
+   },
+   {
+    "date": "2025-04-24",
+    "team1": "Memphis Grizzlies",
+    "team2": "Oklahoma City Thunder",
+    "score": [
+     108,
+     114
+    ]
+   },
+   {
+    "date": "2025-04-24",
+    "team1": "Los Angeles Clippers",
+    "team2": "Denver Nuggets",
+    "score": [
+     117,
+     83
+    ]
+   },
+   {
+    "date": "2025-04-25",
+    "team1": "Orlando Magic",
+    "team2": "Boston Celtics",
+    "score": [
+     95,
+     93
+    ]
+   },
+   {
+    "date": "2025-04-25",
+    "team1": "Milwaukee Bucks",
+    "team2": "Indiana Pacers",
+    "score": [
+     117,
+     101
+    ]
+   },
+   {
+    "date": "2025-04-25",
+    "team1": "Minnesota Timberwolves",
+    "team2": "Los Angeles Lakers",
+    "score": [
+     116,
+     104
+    ]
+   },
+   {
+    "date": "2025-04-26",
+    "team1": "Miami Heat",
+    "team2": "Cleveland Cavaliers",
+    "score": [
+     87,
+     124
+    ]
+   },
+   {
+    "date": "2025-04-26",
+    "team1": "Memphis Grizzlies",
+    "team2": "Oklahoma City Thunder",
+    "score": [
+     115,
+     117
+    ]
+   },
+   {
+    "date": "2025-04-26",
+    "team1": "Golden State Warriors",
+    "team2": "Houston Rockets",
+    "score": [
+     104,
+     93
+    ]
+   },
+   {
+    "date": "2025-04-26",
+    "team1": "Los Angeles Clippers",
+    "team2": "Denver Nuggets",
+    "score": [
+     99,
+     101
+    ]
+   },
+   {
+    "date": "2025-04-27",
+    "team1": "Orlando Magic",
+    "team2": "Boston Celtics",
+    "score": [
+     98,
+     107
+    ]
+   },
+   {
+    "date": "2025-04-27",
+    "team1": "Detroit Pistons",
+    "team2": "New York Knicks",
+    "score": [
+     93,
+     94
+    ]
+   },
+   {
+    "date": "2025-04-27",
+    "team1": "Milwaukee Bucks",
+    "team2": "Indiana Pacers",
+    "score": [
+     103,
+     129
+    ]
+   },
+   {
+    "date": "2025-04-27",
+    "team1": "Minnesota Timberwolves",
+    "team2": "Los Angeles Lakers",
+    "score": [
+     116,
+     113
+    ]
+   },
+   {
+    "date": "2025-04-28",
+    "team1": "Miami Heat",
+    "team2": "Cleveland Cavaliers",
+    "score": [
+     83,
+     138
+    ]
+   },
+   {
+    "date": "2025-04-28",
+    "team1": "Golden State Warriors",
+    "team2": "Houston Rockets",
+    "score": [
+     109,
+     106
+    ]
+   },
+   {
+    "date": "2025-04-29",
+    "team1": "Boston Celtics",
+    "team2": "Orlando Magic",
+    "score": [
+     120,
+     89
+    ]
+   },
+   {
+    "date": "2025-04-29",
+    "team1": "New York Knicks",
+    "team2": "Detroit Pistons",
+    "score": [
+     103,
+     106
+    ]
+   },
+   {
+    "date": "2025-04-29",
+    "team1": "Indiana Pacers",
+    "team2": "Milwaukee Bucks",
+    "score": [
+     119,
+     118
+    ]
+   },
+   {
+    "date": "2025-04-29",
+    "team1": "Denver Nuggets",
+    "team2": "Los Angeles Clippers",
+    "score": [
+     131,
+     115
+    ]
+   },
+   {
+    "date": "2025-04-30",
+    "team1": "Houston Rockets",
+    "team2": "Golden State Warriors",
+    "score": [
+     131,
+     116
+    ]
+   },
+   {
+    "date": "2025-04-30",
+    "team1": "Los Angeles Lakers",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     96,
+     103
+    ]
+   },
+   {
+    "date": "2025-05-01",
+    "team1": "Detroit Pistons",
+    "team2": "New York Knicks",
+    "score": [
+     113,
+     116
+    ]
+   },
+   {
+    "date": "2025-05-01",
+    "team1": "Los Angeles Clippers",
+    "team2": "Denver Nuggets",
+    "score": [
+     111,
+     105
+    ]
+   },
+   {
+    "date": "2025-05-02",
+    "team1": "Golden State Warriors",
+    "team2": "Houston Rockets",
+    "score": [
+     107,
+     115
+    ]
+   },
+   {
+    "date": "2025-05-03",
+    "team1": "Denver Nuggets",
+    "team2": "Los Angeles Clippers",
+    "score": [
+     120,
+     101
+    ]
+   },
+   {
+    "date": "2025-05-04",
+    "team1": "Houston Rockets",
+    "team2": "Golden State Warriors",
+    "score": [
+     89,
+     103
+    ]
+   },
+   {
+    "date": "2025-05-04",
+    "team1": "Cleveland Cavaliers",
+    "team2": "Indiana Pacers",
+    "score": [
+     112,
+     121
+    ]
+   },
+   {
+    "date": "2025-05-05",
+    "team1": "Boston Celtics",
+    "team2": "New York Knicks",
+    "score": [
+     105,
+     108
+    ]
+   },
+   {
+    "date": "2025-05-05",
+    "team1": "Oklahoma City Thunder",
+    "team2": "Denver Nuggets",
+    "score": [
+     119,
+     121
+    ]
+   },
+   {
+    "date": "2025-05-06",
+    "team1": "Cleveland Cavaliers",
+    "team2": "Indiana Pacers",
+    "score": [
+     119,
+     120
+    ]
+   },
+   {
+    "date": "2025-05-06",
+    "team1": "Minnesota Timberwolves",
+    "team2": "Golden State Warriors",
+    "score": [
+     88,
+     99
+    ]
+   },
+   {
+    "date": "2025-05-07",
+    "team1": "Boston Celtics",
+    "team2": "New York Knicks",
+    "score": [
+     90,
+     91
+    ]
+   },
+   {
+    "date": "2025-05-07",
+    "team1": "Oklahoma City Thunder",
+    "team2": "Denver Nuggets",
+    "score": [
+     149,
+     106
+    ]
+   },
+   {
+    "date": "2025-05-08",
+    "team1": "Minnesota Timberwolves",
+    "team2": "Golden State Warriors",
+    "score": [
+     117,
+     93
+    ]
+   },
+   {
+    "date": "2025-05-09",
+    "team1": "Indiana Pacers",
+    "team2": "Cleveland Cavaliers",
+    "score": [
+     104,
+     126
+    ]
+   },
+   {
+    "date": "2025-05-09",
+    "team1": "Denver Nuggets",
+    "team2": "Oklahoma City Thunder",
+    "score": [
+     113,
+     104
+    ]
+   },
+   {
+    "date": "2025-05-10",
+    "team1": "New York Knicks",
+    "team2": "Boston Celtics",
+    "score": [
+     93,
+     115
+    ]
+   },
+   {
+    "date": "2025-05-10",
+    "team1": "Golden State Warriors",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     97,
+     102
+    ]
+   },
+   {
+    "date": "2025-05-11",
+    "team1": "Indiana Pacers",
+    "team2": "Cleveland Cavaliers",
+    "score": [
+     129,
+     109
+    ]
+   },
+   {
+    "date": "2025-05-11",
+    "team1": "Denver Nuggets",
+    "team2": "Oklahoma City Thunder",
+    "score": [
+     87,
+     92
+    ]
+   },
+   {
+    "date": "2025-05-12",
+    "team1": "New York Knicks",
+    "team2": "Boston Celtics",
+    "score": [
+     121,
+     113
+    ]
+   },
+   {
+    "date": "2025-05-12",
+    "team1": "Golden State Warriors",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     110,
+     117
+    ]
+   },
+   {
+    "date": "2025-05-13",
+    "team1": "Cleveland Cavaliers",
+    "team2": "Indiana Pacers",
+    "score": [
+     105,
+     114
+    ]
+   },
+   {
+    "date": "2025-05-13",
+    "team1": "Oklahoma City Thunder",
+    "team2": "Denver Nuggets",
+    "score": [
+     112,
+     105
+    ]
+   },
+   {
+    "date": "2025-05-14",
+    "team1": "Boston Celtics",
+    "team2": "New York Knicks",
+    "score": [
+     127,
+     102
+    ]
+   },
+   {
+    "date": "2025-05-14",
+    "team1": "Minnesota Timberwolves",
+    "team2": "Golden State Warriors",
+    "score": [
+     121,
+     110
+    ]
+   },
+   {
+    "date": "2025-05-15",
+    "team1": "Denver Nuggets",
+    "team2": "Oklahoma City Thunder",
+    "score": [
+     119,
+     107
+    ]
+   },
+   {
+    "date": "2025-05-16",
+    "team1": "New York Knicks",
+    "team2": "Boston Celtics",
+    "score": [
+     119,
+     81
+    ]
+   },
+   {
+    "date": "2025-05-18",
+    "team1": "Oklahoma City Thunder",
+    "team2": "Denver Nuggets",
+    "score": [
+     125,
+     93
+    ]
+   },
+   {
+    "date": "2025-05-20",
+    "team1": "Oklahoma City Thunder",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     114,
+     88
+    ]
+   },
+   {
+    "date": "2025-05-21",
+    "team1": "New York Knicks",
+    "team2": "Indiana Pacers",
+    "score": [
+     135,
+     138
+    ]
+   },
+   {
+    "date": "2025-05-22",
+    "team1": "Oklahoma City Thunder",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     118,
+     103
+    ]
+   },
+   {
+    "date": "2025-05-23",
+    "team1": "New York Knicks",
+    "team2": "Indiana Pacers",
+    "score": [
+     109,
+     114
+    ]
+   },
+   {
+    "date": "2025-05-24",
+    "team1": "Minnesota Timberwolves",
+    "team2": "Oklahoma City Thunder",
+    "score": [
+     143,
+     101
+    ]
+   },
+   {
+    "date": "2025-05-25",
+    "team1": "Indiana Pacers",
+    "team2": "New York Knicks",
+    "score": [
+     100,
+     106
+    ]
+   },
+   {
+    "date": "2025-05-26",
+    "team1": "Minnesota Timberwolves",
+    "team2": "Oklahoma City Thunder",
+    "score": [
+     126,
+     128
+    ]
+   },
+   {
+    "date": "2025-05-27",
+    "team1": "Indiana Pacers",
+    "team2": "New York Knicks",
+    "score": [
+     130,
+     121
+    ]
+   },
+   {
+    "date": "2025-05-28",
+    "team1": "Oklahoma City Thunder",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     124,
+     94
+    ]
+   },
+   {
+    "date": "2025-05-29",
+    "team1": "New York Knicks",
+    "team2": "Indiana Pacers",
+    "score": [
+     111,
+     94
+    ]
+   },
+   {
+    "date": "2025-05-31",
+    "team1": "Indiana Pacers",
+    "team2": "New York Knicks",
+    "score": [
+     125,
+     108
+    ]
+   },
+   {
+    "date": "2025-06-05",
+    "team1": "Oklahoma City Thunder",
+    "team2": "Indiana Pacers",
+    "score": [
+     110,
+     111
+    ]
+   },
+   {
+    "date": "2025-06-08",
+    "team1": "Oklahoma City Thunder",
+    "team2": "Indiana Pacers",
+    "score": [
+     123,
+     107
+    ]
+   },
+   {
+    "date": "2025-06-11",
+    "team1": "Indiana Pacers",
+    "team2": "Oklahoma City Thunder",
+    "score": [
+     116,
+     107
+    ]
+   },
+   {
+    "date": "2025-06-13",
+    "team1": "Indiana Pacers",
+    "team2": "Oklahoma City Thunder",
+    "score": [
+     104,
+     111
+    ]
+   },
+   {
+    "date": "2025-06-16",
+    "team1": "Oklahoma City Thunder",
+    "team2": "Indiana Pacers",
+    "score": [
+     120,
+     109
+    ]
+   },
+   {
+    "date": "2025-06-19",
+    "team1": "Indiana Pacers",
+    "team2": "Oklahoma City Thunder",
+    "score": [
+     108,
+     91
+    ]
+   },
+   {
+    "date": "2025-06-22",
+    "team1": "Oklahoma City Thunder",
+    "team2": "Indiana Pacers",
+    "score": [
+     103,
+     91
+    ]
+   }
+  ]
+ },
+ "2026": {
+  "revision": "1393276821",
+  "matches": [
+   {
+    "date": "2026-04-18",
+    "team1": "New York Knicks",
+    "team2": "Atlanta Hawks",
+    "score": [
+     113,
+     102
+    ]
+   },
+   {
+    "date": "2026-04-18",
+    "team1": "Cleveland Cavaliers",
+    "team2": "Toronto Raptors",
+    "score": [
+     126,
+     113
+    ]
+   },
+   {
+    "date": "2026-04-18",
+    "team1": "Denver Nuggets",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     116,
+     105
+    ]
+   },
+   {
+    "date": "2026-04-18",
+    "team1": "Los Angeles Lakers",
+    "team2": "Houston Rockets",
+    "score": [
+     107,
+     98
+    ]
+   },
+   {
+    "date": "2026-04-19",
+    "team1": "Detroit Pistons",
+    "team2": "Orlando Magic",
+    "score": [
+     101,
+     112
+    ]
+   },
+   {
+    "date": "2026-04-19",
+    "team1": "Boston Celtics",
+    "team2": "Philadelphia 76ers",
+    "score": [
+     123,
+     91
+    ]
+   },
+   {
+    "date": "2026-04-19",
+    "team1": "Oklahoma City Thunder",
+    "team2": "Phoenix Suns",
+    "score": [
+     119,
+     84
+    ]
+   },
+   {
+    "date": "2026-04-19",
+    "team1": "San Antonio Spurs",
+    "team2": "Portland Trail Blazers",
+    "score": [
+     111,
+     98
+    ]
+   },
+   {
+    "date": "2026-04-20",
+    "team1": "New York Knicks",
+    "team2": "Atlanta Hawks",
+    "score": [
+     106,
+     107
+    ]
+   },
+   {
+    "date": "2026-04-20",
+    "team1": "Cleveland Cavaliers",
+    "team2": "Toronto Raptors",
+    "score": [
+     115,
+     105
+    ]
+   },
+   {
+    "date": "2026-04-20",
+    "team1": "Denver Nuggets",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     114,
+     119
+    ]
+   },
+   {
+    "date": "2026-04-21",
+    "team1": "Boston Celtics",
+    "team2": "Philadelphia 76ers",
+    "score": [
+     97,
+     111
+    ]
+   },
+   {
+    "date": "2026-04-21",
+    "team1": "San Antonio Spurs",
+    "team2": "Portland Trail Blazers",
+    "score": [
+     103,
+     106
+    ]
+   },
+   {
+    "date": "2026-04-21",
+    "team1": "Los Angeles Lakers",
+    "team2": "Houston Rockets",
+    "score": [
+     101,
+     94
+    ]
+   },
+   {
+    "date": "2026-04-22",
+    "team1": "Detroit Pistons",
+    "team2": "Orlando Magic",
+    "score": [
+     98,
+     83
+    ]
+   },
+   {
+    "date": "2026-04-22",
+    "team1": "Oklahoma City Thunder",
+    "team2": "Phoenix Suns",
+    "score": [
+     120,
+     107
+    ]
+   },
+   {
+    "date": "2026-04-23",
+    "team1": "Atlanta Hawks",
+    "team2": "New York Knicks",
+    "score": [
+     109,
+     108
+    ]
+   },
+   {
+    "date": "2026-04-23",
+    "team1": "Toronto Raptors",
+    "team2": "Cleveland Cavaliers",
+    "score": [
+     126,
+     104
+    ]
+   },
+   {
+    "date": "2026-04-23",
+    "team1": "Minnesota Timberwolves",
+    "team2": "Denver Nuggets",
+    "score": [
+     113,
+     96
+    ]
+   },
+   {
+    "date": "2026-04-24",
+    "team1": "Philadelphia 76ers",
+    "team2": "Boston Celtics",
+    "score": [
+     100,
+     108
+    ]
+   },
+   {
+    "date": "2026-04-24",
+    "team1": "Portland Trail Blazers",
+    "team2": "San Antonio Spurs",
+    "score": [
+     108,
+     120
+    ]
+   },
+   {
+    "date": "2026-04-24",
+    "team1": "Houston Rockets",
+    "team2": "Los Angeles Lakers",
+    "score": [
+     108,
+     112
+    ]
+   },
+   {
+    "date": "2026-04-25",
+    "team1": "Orlando Magic",
+    "team2": "Detroit Pistons",
+    "score": [
+     113,
+     105
+    ]
+   },
+   {
+    "date": "2026-04-25",
+    "team1": "Atlanta Hawks",
+    "team2": "New York Knicks",
+    "score": [
+     98,
+     114
+    ]
+   },
+   {
+    "date": "2026-04-25",
+    "team1": "Phoenix Suns",
+    "team2": "Oklahoma City Thunder",
+    "score": [
+     109,
+     121
+    ]
+   },
+   {
+    "date": "2026-04-25",
+    "team1": "Minnesota Timberwolves",
+    "team2": "Denver Nuggets",
+    "score": [
+     112,
+     96
+    ]
+   },
+   {
+    "date": "2026-04-26",
+    "team1": "Philadelphia 76ers",
+    "team2": "Boston Celtics",
+    "score": [
+     96,
+     128
+    ]
+   },
+   {
+    "date": "2026-04-26",
+    "team1": "Toronto Raptors",
+    "team2": "Cleveland Cavaliers",
+    "score": [
+     93,
+     89
+    ]
+   },
+   {
+    "date": "2026-04-26",
+    "team1": "Portland Trail Blazers",
+    "team2": "San Antonio Spurs",
+    "score": [
+     93,
+     114
+    ]
+   },
+   {
+    "date": "2026-04-26",
+    "team1": "Houston Rockets",
+    "team2": "Los Angeles Lakers",
+    "score": [
+     115,
+     96
+    ]
+   },
+   {
+    "date": "2026-04-27",
+    "team1": "Orlando Magic",
+    "team2": "Detroit Pistons",
+    "score": [
+     94,
+     88
+    ]
+   },
+   {
+    "date": "2026-04-27",
+    "team1": "Phoenix Suns",
+    "team2": "Oklahoma City Thunder",
+    "score": [
+     122,
+     131
+    ]
+   },
+   {
+    "date": "2026-04-27",
+    "team1": "Denver Nuggets",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     125,
+     113
+    ]
+   },
+   {
+    "date": "2026-04-28",
+    "team1": "Boston Celtics",
+    "team2": "Philadelphia 76ers",
+    "score": [
+     97,
+     113
+    ]
+   },
+   {
+    "date": "2026-04-28",
+    "team1": "New York Knicks",
+    "team2": "Atlanta Hawks",
+    "score": [
+     126,
+     97
+    ]
+   },
+   {
+    "date": "2026-04-28",
+    "team1": "San Antonio Spurs",
+    "team2": "Portland Trail Blazers",
+    "score": [
+     114,
+     95
+    ]
+   },
+   {
+    "date": "2026-04-29",
+    "team1": "Detroit Pistons",
+    "team2": "Orlando Magic",
+    "score": [
+     116,
+     109
+    ]
+   },
+   {
+    "date": "2026-04-29",
+    "team1": "Cleveland Cavaliers",
+    "team2": "Toronto Raptors",
+    "score": [
+     125,
+     120
+    ]
+   },
+   {
+    "date": "2026-04-29",
+    "team1": "Los Angeles Lakers",
+    "team2": "Houston Rockets",
+    "score": [
+     93,
+     99
+    ]
+   },
+   {
+    "date": "2026-04-30",
+    "team1": "Philadelphia 76ers",
+    "team2": "Boston Celtics",
+    "score": [
+     106,
+     93
+    ]
+   },
+   {
+    "date": "2026-04-30",
+    "team1": "Atlanta Hawks",
+    "team2": "New York Knicks",
+    "score": [
+     89,
+     140
+    ]
+   },
+   {
+    "date": "2026-04-30",
+    "team1": "Minnesota Timberwolves",
+    "team2": "Denver Nuggets",
+    "score": [
+     110,
+     98
+    ]
+   },
+   {
+    "date": "2026-05-01",
+    "team1": "Orlando Magic",
+    "team2": "Detroit Pistons",
+    "score": [
+     79,
+     93
+    ]
+   },
+   {
+    "date": "2026-05-01",
+    "team1": "Toronto Raptors",
+    "team2": "Cleveland Cavaliers",
+    "score": [
+     112,
+     110
+    ]
+   },
+   {
+    "date": "2026-05-01",
+    "team1": "Houston Rockets",
+    "team2": "Los Angeles Lakers",
+    "score": [
+     78,
+     98
+    ]
+   },
+   {
+    "date": "2026-05-02",
+    "team1": "Boston Celtics",
+    "team2": "Philadelphia 76ers",
+    "score": [
+     100,
+     109
+    ]
+   },
+   {
+    "date": "2026-05-03",
+    "team1": "Detroit Pistons",
+    "team2": "Orlando Magic",
+    "score": [
+     116,
+     94
+    ]
+   },
+   {
+    "date": "2026-05-03",
+    "team1": "Cleveland Cavaliers",
+    "team2": "Toronto Raptors",
+    "score": [
+     114,
+     102
+    ]
+   },
+   {
+    "date": "2026-05-04",
+    "team1": "New York Knicks",
+    "team2": "Philadelphia 76ers",
+    "score": [
+     137,
+     98
+    ]
+   },
+   {
+    "date": "2026-05-04",
+    "team1": "San Antonio Spurs",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     102,
+     104
+    ]
+   },
+   {
+    "date": "2026-05-05",
+    "team1": "Detroit Pistons",
+    "team2": "Cleveland Cavaliers",
+    "score": [
+     111,
+     101
+    ]
+   },
+   {
+    "date": "2026-05-05",
+    "team1": "Oklahoma City Thunder",
+    "team2": "Los Angeles Lakers",
+    "score": [
+     108,
+     90
+    ]
+   },
+   {
+    "date": "2026-05-06",
+    "team1": "New York Knicks",
+    "team2": "Philadelphia 76ers",
+    "score": [
+     108,
+     102
+    ]
+   },
+   {
+    "date": "2026-05-06",
+    "team1": "San Antonio Spurs",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     133,
+     95
+    ]
+   },
+   {
+    "date": "2026-05-07",
+    "team1": "Detroit Pistons",
+    "team2": "Cleveland Cavaliers",
+    "score": [
+     107,
+     97
+    ]
+   },
+   {
+    "date": "2026-05-07",
+    "team1": "Oklahoma City Thunder",
+    "team2": "Los Angeles Lakers",
+    "score": [
+     125,
+     107
+    ]
+   },
+   {
+    "date": "2026-05-08",
+    "team1": "Philadelphia 76ers",
+    "team2": "New York Knicks",
+    "score": [
+     94,
+     108
+    ]
+   },
+   {
+    "date": "2026-05-08",
+    "team1": "Minnesota Timberwolves",
+    "team2": "San Antonio Spurs",
+    "score": [
+     108,
+     115
+    ]
+   },
+   {
+    "date": "2026-05-09",
+    "team1": "Cleveland Cavaliers",
+    "team2": "Detroit Pistons",
+    "score": [
+     116,
+     109
+    ]
+   },
+   {
+    "date": "2026-05-09",
+    "team1": "Los Angeles Lakers",
+    "team2": "Oklahoma City Thunder",
+    "score": [
+     108,
+     131
+    ]
+   },
+   {
+    "date": "2026-05-10",
+    "team1": "Philadelphia 76ers",
+    "team2": "New York Knicks",
+    "score": [
+     114,
+     144
+    ]
+   },
+   {
+    "date": "2026-05-10",
+    "team1": "Minnesota Timberwolves",
+    "team2": "San Antonio Spurs",
+    "score": [
+     114,
+     109
+    ]
+   },
+   {
+    "date": "2026-05-11",
+    "team1": "Cleveland Cavaliers",
+    "team2": "Detroit Pistons",
+    "score": [
+     112,
+     103
+    ]
+   },
+   {
+    "date": "2026-05-11",
+    "team1": "Los Angeles Lakers",
+    "team2": "Oklahoma City Thunder",
+    "score": [
+     110,
+     115
+    ]
+   },
+   {
+    "date": "2026-05-12",
+    "team1": "San Antonio Spurs",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     126,
+     97
+    ]
+   },
+   {
+    "date": "2026-05-13",
+    "team1": "Detroit Pistons",
+    "team2": "Cleveland Cavaliers",
+    "score": [
+     113,
+     117
+    ]
+   },
+   {
+    "date": "2026-05-15",
+    "team1": "Cleveland Cavaliers",
+    "team2": "Detroit Pistons",
+    "score": [
+     94,
+     115
+    ]
+   },
+   {
+    "date": "2026-05-15",
+    "team1": "Minnesota Timberwolves",
+    "team2": "San Antonio Spurs",
+    "score": [
+     109,
+     139
+    ]
+   },
+   {
+    "date": "2026-05-17",
+    "team1": "Detroit Pistons",
+    "team2": "Cleveland Cavaliers",
+    "score": [
+     94,
+     125
+    ]
+   },
+   {
+    "date": "2026-05-18",
+    "team1": "Oklahoma City Thunder",
+    "team2": "San Antonio Spurs",
+    "score": [
+     115,
+     122
+    ]
+   },
+   {
+    "date": "2026-05-19",
+    "team1": "New York Knicks",
+    "team2": "Cleveland Cavaliers",
+    "score": [
+     115,
+     104
+    ]
+   },
+   {
+    "date": "2026-05-20",
+    "team1": "Oklahoma City Thunder",
+    "team2": "San Antonio Spurs",
+    "score": [
+     122,
+     113
+    ]
+   },
+   {
+    "date": "2026-05-21",
+    "team1": "New York Knicks",
+    "team2": "Cleveland Cavaliers",
+    "score": [
+     109,
+     93
+    ]
+   },
+   {
+    "date": "2026-05-22",
+    "team1": "San Antonio Spurs",
+    "team2": "Oklahoma City Thunder",
+    "score": [
+     108,
+     123
+    ]
+   },
+   {
+    "date": "2026-05-23",
+    "team1": "Cleveland Cavaliers",
+    "team2": "New York Knicks",
+    "score": [
+     108,
+     121
+    ]
+   },
+   {
+    "date": "2026-05-24",
+    "team1": "San Antonio Spurs",
+    "team2": "Oklahoma City Thunder",
+    "score": [
+     103,
+     82
+    ]
+   },
+   {
+    "date": "2026-05-25",
+    "team1": "Cleveland Cavaliers",
+    "team2": "New York Knicks",
+    "score": [
+     93,
+     130
+    ]
+   },
+   {
+    "date": "2026-05-26",
+    "team1": "Oklahoma City Thunder",
+    "team2": "San Antonio Spurs",
+    "score": [
+     127,
+     114
+    ]
+   },
+   {
+    "date": "2026-05-28",
+    "team1": "San Antonio Spurs",
+    "team2": "Oklahoma City Thunder",
+    "score": [
+     118,
+     91
+    ]
+   },
+   {
+    "date": "2026-05-30",
+    "team1": "Oklahoma City Thunder",
+    "team2": "San Antonio Spurs",
+    "score": [
+     103,
+     111
+    ]
+   },
+   {
+    "date": "2026-06-03",
+    "team1": "San Antonio Spurs",
+    "team2": "New York Knicks",
+    "score": [
+     95,
+     105
+    ]
+   },
+   {
+    "date": "2026-06-05",
+    "team1": "San Antonio Spurs",
+    "team2": "New York Knicks",
+    "score": [
+     104,
+     105
+    ]
+   },
+   {
+    "date": "2026-06-08",
+    "team1": "New York Knicks",
+    "team2": "San Antonio Spurs",
+    "score": [
+     111,
+     115
+    ]
+   },
+   {
+    "date": "2026-06-10",
+    "team1": "New York Knicks",
+    "team2": "San Antonio Spurs",
+    "score": [
+     107,
+     106
+    ]
+   },
+   {
+    "date": "2026-06-13",
+    "team1": "San Antonio Spurs",
+    "team2": "New York Knicks",
+    "score": [
+     90,
+     94
+    ]
+   }
+  ]
+ }
+}

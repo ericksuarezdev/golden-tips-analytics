@@ -56,14 +56,24 @@ class ArchiveTests(unittest.TestCase):
     def test_coverage_and_validation(self):
         seed(self.target)
         groups = self.get("seasons").json["seasons"]
-        self.assertEqual(len(groups), 26)
-        self.assertEqual(sum(r["total"] for r in groups), 11218)
+        self.assertEqual(len(groups), 29)
+        self.assertEqual(sum(r["total"] for r in groups), 11469)
         data = self.get("season?league=epl&season=2024-25").json
         finals = [m for m in data["matches"] if m["status"] == "finished"]
         self.assertEqual(sum(t["played"] for t in data["teams"]), 2 * len(finals))
         self.assertEqual(data["model"]["status"], "evaluated")
         self.assertGreaterEqual(data["model"]["test"], 10)
         self.assertEqual(self.get("season?league=nba&season=2024-25").status_code, 404)
+
+    def test_playoffs(self):
+        for season, count in (("2023-24",82), ("2024-25",84), ("2025-26",85)):
+            data = self.get("season?league=nba-playoffs&season="+season).json
+            self.assertEqual(len(data["matches"]), count)
+            self.assertEqual(len(data["teams"]), 16)
+            self.assertEqual(sum(t["points"] for t in data["teams"]), count)
+            self.assertIn("CC BY-SA 4.0", data["credit"])
+            self.assertIn("oldid=", data["credit"])
+            self.assertFalse(data["players"])
 
     def test_player_coverage(self):
         nba = self.get("season?league=nba&season=2014-15").json

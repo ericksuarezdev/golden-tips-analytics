@@ -26,7 +26,7 @@ COMPETITIONS = {
     "paraguay": "Primera División Paraguay", "bolivia": "Primera División Bolivia",
     "venezuela": "Liga FUTVE", "concacaf-champions": "Concacaf Champions Cup",
     "leagues-cup": "Leagues Cup",
-    "nba": "NBA",
+    "nba": "NBA", "nba-playoffs": "NBA · Playoffs",
 }
 
 def initialize(target):
@@ -38,7 +38,7 @@ def initialize(target):
         for key, name in COMPETITIONS.items():
             con.execute(
                 "INSERT INTO gd_competitions VALUES (?,?,?) ON CONFLICT DO NOTHING",
-                (key, "nba" if key == "nba" else "football", name),
+                (key, "nba" if key in ("nba", "nba-playoffs") else "football", name),
             )
 
 def public_matches(target, competition_id):

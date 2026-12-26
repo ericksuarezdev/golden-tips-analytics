@@ -90,9 +90,28 @@ def seed_profiles(target):
                             (source, league, season, pid, name, team, json.dumps(metrics)))
 
 
+def seed_playoffs(target):
+    seasons = json.loads(Path(__file__).with_name("postseason.json").read_text(encoding="utf8"))
+    for year, dataset in seasons.items():
+        source = f"wikipedia-nba-{year}"
+        url = f"https://en.wikipedia.org/w/index.php?oldid={dataset['revision']}"
+        with db_session(target) as con:
+            con.execute("INSERT INTO gd_sources VALUES (?,?,?,?,?,1) ON CONFLICT DO NOTHING",
+                        (source, url, "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/", "2026-12-26"))
+            if not con.execute("SELECT 1 FROM gd_sources WHERE source_id=? AND approved=1", (source,)).fetchone():
+                continue
+            if con.execute("SELECT COUNT(*) AS n FROM gd_matches WHERE source_id=?", (source,)).fetchone()["n"] == len(dataset["matches"]):
+                continue
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "postseason.json"
+            path.write_text(json.dumps(dataset["matches"]), encoding="utf8")
+            import_file(target, path, source, "nba-playoffs", f"{int(year)-1}-{year[-2:]}")
+
+
 def seed(target):
     seed_football(target)
     seed_profiles(target)
+    seed_playoffs(target)
 
 
 if __name__ == "__main__":

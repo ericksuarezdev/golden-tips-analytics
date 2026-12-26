@@ -20,7 +20,10 @@ def import_file(target, path, source, competition, season, *, refresh=False):
         if not con.execute("SELECT source_id FROM gd_sources WHERE source_id=? AND approved=1", (source,)).fetchone():
             raise ValueError("Source not approved")
         comp = con.execute("SELECT sport FROM gd_competitions WHERE competition_id=?", (competition,)).fetchone()
-        sport = "nba" if source == "538-nba" else "football"
+        postseason = source.startswith("wikipedia-nba-")
+        if postseason != (competition == "nba-playoffs"):
+            raise ValueError("Invalid postseason source")
+        sport = "nba" if source == "538-nba" or postseason else "football"
         if not comp or comp["sport"] != sport:
             raise ValueError("Invalid competition for source")
         con.execute("INSERT INTO gd_seasons VALUES (?,?) ON CONFLICT DO NOTHING", (competition, season))

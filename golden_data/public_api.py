@@ -52,7 +52,7 @@ def seasons():
             SELECT c.competition_id, c.name, m.season, COUNT(*) AS total
             FROM gd_matches m JOIN gd_sources s ON m.source_id=s.source_id
             JOIN gd_competitions c ON c.competition_id=m.competition_id
-            WHERE s.approved=1 AND m.source_id IN ('openfootball-json','538-nba') AND m.status<>'superseded'
+            WHERE s.approved=1 AND m.source_id IN ('openfootball-json','538-nba','wikipedia-nba-2024','wikipedia-nba-2025','wikipedia-nba-2026') AND m.status<>'superseded'
             GROUP BY c.competition_id,c.name,m.season
             ORDER BY m.season DESC,c.name
         """).fetchall()
@@ -63,12 +63,12 @@ def seasons():
 def season():
     with db_session(targets()["production"]) as con:
         rows = con.execute("""
-            SELECT m.match_date AS day, h.name AS home, a.name AS away,
+            SELECT s.source_url, m.match_date AS day, h.name AS home, a.name AS away,
                    m.home_score AS hg, m.away_score AS ag, m.status
             FROM gd_matches m JOIN gd_sources s ON m.source_id=s.source_id
             JOIN gd_teams h ON m.home_id=h.team_id
             JOIN gd_teams a ON m.away_id=a.team_id
-            WHERE s.approved=1 AND m.source_id IN ('openfootball-json','538-nba') AND m.status<>'superseded'
+            WHERE s.approved=1 AND m.source_id IN ('openfootball-json','538-nba','wikipedia-nba-2024','wikipedia-nba-2025','wikipedia-nba-2026') AND m.status<>'superseded'
               AND m.competition_id=? AND m.season=?
             ORDER BY m.match_date,m.external_id
         """, (request.args.get("league"), request.args.get("season"))).fetchall()
@@ -82,10 +82,11 @@ def season():
     today = date.today().isoformat()
     matches = [dict(r) for r in rows]
     for match in matches:
+        source_url = match.pop("source_url")
         if match["status"] == "scheduled" and match["day"] < today:
             match["status"] = "unknown"
     from golden_data.stats import standings
-    sport = "nba" if request.args.get("league") == "nba" else "football"
+    sport = "nba" if request.args.get("league") in ("nba", "nba-playoffs") else "football"
     players = sorted([[p["player_name"], p["team"], *json.loads(p["metrics"])] for p in profiles],
                      key=lambda row: (-row[2], row[0]))
     credit = ("FiveThirtyEight · Historical NBA Elo (Basketball-Reference.com) y RAPTOR · "
@@ -93,6 +94,10 @@ def season():
               "Temporadas regulares seleccionadas, métricas redondeadas y fechas normalizadas. "
               "En sede neutral se usa el equipo de referencia como local."
               if sport == "nba" else "OpenFootball · CC0 1.0")
+    if request.args.get("league") == "nba-playoffs":
+        credit = ("Colaboradores de Wikipedia en inglés · NBA playoffs · " + source_url +
+                  " · Fechas y marcadores reordenados. Adaptación bajo CC BY-SA 4.0 · "
+                  "https://creativecommons.org/licenses/by-sa/4.0/")
     return jsonify(matches=matches, players=players, credit=credit,
                    player_source=profiles[0]["source_url"] if profiles else None,
                    **standings(matches, sport))
