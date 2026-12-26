@@ -1,0 +1,57 @@
+"""Import OpenFootball-shaped JSON from a locally obtained, reviewed dataset."""
+import argparse
+import hashlib
+import json
+from datetime import date, datetime, timezone
+from pathlib import Path
+from app.db import db_session
+from golden_data import initialize
+
+def key(*parts):
+    return hashlib.sha256(json.dumps(parts, ensure_ascii=False).encode()).hexdigest()
+
+def import_file(target, path, source, competition, season):
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    matches = raw.get("matches")
+    if not isinstance(matches, list):
+        raise ValueError("Expected a matches array")
+    observed = datetime.now(timezone.utc).isoformat()
+    with db_session(target) as con:
+        if not con.execute("SELECT source_id FROM gd_sources WHERE source_id=? AND approved=1", (source,)).fetchone():
+            raise ValueError("Source not approved")
+        comp = con.execute("SELECT sport FROM gd_competitions WHERE competition_id=?", (competition,)).fetchone()
+        if not comp or comp["sport"] != "football":
+            raise ValueError("Unknown football competition")
+        con.execute("INSERT INTO gd_seasons VALUES (?,?) ON CONFLICT DO NOTHING", (competition, season))
+        seen = set()
+        for m in matches:
+            home, away = m["team1"].strip(), m["team2"].strip()
+            day = date.fromisoformat(m["date"]).isoformat()
+            if not home or not away or home.casefold() == away.casefold():
+                raise ValueError("Invalid teams")
+            ids = [key("football", source, n.casefold()) for n in (home, away)]
+            external = key(competition, season, day, *ids)
+            if external in seen:
+                raise ValueError("Duplicate match in input")
+            seen.add(external)
+            score = (m.get("score") or {}).get("ft")
+            if score is not None and (not isinstance(score, list) or len(score)!=2 or any(type(x) is not int or x<0 for x in score)):
+                raise ValueError("Invalid full-time score")
+            for team_id, name in zip(ids, (home, away)):
+                con.execute("INSERT INTO gd_teams VALUES (?,?,?) ON CONFLICT DO NOTHING", (team_id,"football",name))
+            con.execute(
+                "INSERT INTO gd_matches (source_id,external_id,competition_id,season,home_id,away_id,match_date,status,home_score,away_score,observed_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(source_id,external_id) DO UPDATE SET "
+                "status=excluded.status,home_score=excluded.home_score,away_score=excluded.away_score,observed_at=excluded.observed_at "
+                "WHERE excluded.status='finished' OR gd_matches.status<>'finished'",
+                (source,external,competition,season,*ids,day,"finished" if score is not None else "unknown",
+                 *(score if score is not None else (None,None)),observed))
+    return len(seen)
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    for name in ("database","file","source","competition","season"):
+        p.add_argument("--"+name, required=True)
+    a = p.parse_args()
+    initialize(a.database)
+    print(import_file(a.database,a.file,a.source,a.competition,a.season), "records processed")
