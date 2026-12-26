@@ -42,3 +42,5 @@ body{background:var(--v9-bg)!important;color:#eef2f8;font-family:Inter,system-ui
 @media(prefers-reduced-motion:reduce){#golden-data-panel [data-gd-sport]{transition:none}}
 
 .gd-filter{width:100%;box-sizing:border-box;background:#101b29;color:#eef2f8;border:1px solid #45546b;border-radius:9px;padding:12px;margin-bottom:8px;font:inherit;min-height:44px}.gd-filter:focus{outline:2px solid var(--gold);outline-offset:2px}#gd-results tr[hidden]{display:none}#gd-results .gd-filter+p{margin-bottom:12px;color:#aebdd0}
+
+#nav .nav-item[hidden],#golden-data-panel[hidden]{display:none!important}.nav-filter{width:calc(100% - 24px);margin:8px 12px 12px;font-size:12px}.nav-item[aria-current="page"]{box-shadow:inset 3px 0 var(--gold)}#content{scroll-margin-top:80px}.nav-item{min-height:40px}@media(max-width:640px){.nav-item{min-height:44px}}
