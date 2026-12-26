@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es-CO"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ label }} · Copas · Golden Tips</title>
+<link rel="stylesheet" href="/archivo/stitch-theme.css">
+<style>
+*{box-sizing:border-box}body{background:#0b0c0d;color:#eee;margin:auto;max-width:1090px;padding:18px;font:14px/1.55 Inter,system-ui,sans-serif}
+header,nav,form,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.line{justify-content:space-between}header{border-bottom:1px solid #343435;padding-bottom:12px}
+a{color:#ffda59;text-decoration:none;font-weight:650;display:inline-flex;align-items:center;min-height:44px}
+a:hover{text-decoration:underline}:focus-visible{outline:3px solid #ffda59;outline-offset:3px}
+.tag{letter-spacing:2px;color:#79e4be;font-size:11px;font-weight:750;margin-top:25px}
+h1,h2,strong{font-family:Manrope,system-ui,sans-serif}h1{font-size:clamp(26px,5vw,42px);margin:2px 0 14px}h2{font-size:19px}
+nav a,select,button{padding:9px 14px;border-radius:10px;color:#eee;background:#1b1d20;border:1px solid #36383c;min-height:46px}
+nav a[aria-current],button{color:#151514;background:#ffda59;font-weight:750;cursor:pointer}
+form{margin:22px 0 12px}select{flex:1;min-width:0;font-size:16px}label{font-weight:650}
+p,time,small{color:#bbc1c8}p{margin:9px 0}.note{border-left:3px solid #ffda59;padding-left:12px;color:#f3da91}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:17px 0}
+.stats div{background:linear-gradient(140deg,#202326,#121416);border:1px solid #303439;border-radius:15px;padding:16px}
+strong{display:block;font-size:clamp(24px,4vw,34px);color:#ffda59}small{font-size:13px}
+.game{display:grid;grid-template-columns:105px minmax(0,1fr) 74px minmax(0,1fr);align-items:center;gap:12px;padding:15px 8px;border-bottom:1px solid #282b2f}
+.game span:first-of-type{text-align:right}.game span{overflow-wrap:anywhere}.game b{text-align:center;border-radius:8px;padding:6px 0;color:#88edc8;background:#122b24;font-size:16px}.game small{grid-column:1/-1;text-align:center;color:#f3da91}
+footer{margin:20px 0 40px;color:#bbc1c8}
+@media(max-width:670px){body{padding:13px}nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}nav a{padding:8px;font-size:13px}
+.stats{grid-template-columns:1fr 1fr}.stats div{padding:12px}.game{grid-template-columns:minmax(0,1fr) 55px minmax(0,1fr);gap:7px;padding:12px 0;font-size:13px}time{grid-column:1/-1;text-align:center;font-size:12px}label{width:100%}}
+</style></head><body>
+<header><a href="/">← Golden Tips</a><a href="/jornada/">Jornada y cuotas ↗</a></header>
+<main><div class="tag">GOLDEN DATA · COPAS</div><h1>{{ label }}</h1>
+<nav aria-label="Elegir edición">{% for id,info in sources.items() %}<a href="/copas/?edicion={{ id }}" {% if id==key %}aria-current="page"{% endif %}>{{ info[0] }}</a>{% endfor %}</nav>
+{% if partial %}<p class="note">Cobertura parcial. Solo se incluyen partidos con marcador publicado en la fuente.</p>{% endif %}
+{% if key=="clubes" %}<p>Incluye el partido de clasificación al torneo.</p>{% endif %}
+<form method="get" action="/copas/"><input type="hidden" name="edicion" value="{{ key }}">
+<label for="club">Equipo</label><select name="equipo" id="club"><option value="">Todos los equipos</option>{% for t in teams %}<option {% if selected==t %}selected{% endif %}>{{ t }}</option>{% endfor %}</select><button>Filtrar</button></form>
+{% if selected %}<h2>{{ selected }}</h2>{% endif %}
+<p>{{ count }} partidos analizados · Marcadores a 90 minutos · Sin prórroga ni penales</p>
+{% if stats %}<div class="stats">{% for title,value in stats %}<div><small>{{ title }}</small><strong>{{ value|replace('.',',') }}</strong></div>{% endfor %}</div>{% endif %}
+{% if count!=rows|length %}<p>Los fallos administrativos aparecen en la lista y se excluyen de los cálculos.</p>{% endif %}
+<p>Frecuencias históricas. El resultado a los 90 minutos puede diferir del ganador de una eliminatoria.</p>
+<div class="line"><h2>Resultados · {{ rows|length }}</h2><small>{{ origin }} · {{ total }} en la edición</small></div>
+{% for d,h,a,x,y,award in rows %}<div class="game"><time datetime="{{ d }}">{{ d[8:] }}/{{ d[5:7] }}/{{ d[:4] }}</time><span>{{ h }}</span><b>{{ x }} – {{ y }}</b><span>{{ a }}</span>{% if award %}<small>Fallo administrativo</small>{% endif %}</div>{% endfor %}
+</main><footer>Fuente · <a href="{{ url }}">OpenFootball ↗</a> · Dominio público · Cálculos de Golden Tips Analytics</footer>
+</body></html>

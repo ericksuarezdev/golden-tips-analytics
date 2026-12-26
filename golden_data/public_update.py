@@ -84,6 +84,8 @@ def refresh(target):
 
 
 def run(target):
+    from golden_data.cups import sync_partial
+    sync_partial()
     try:
         refresh(target)
     except Exception as exc:

@@ -25,7 +25,7 @@ window.livePanel=ctx=>{
  const seasonOptions=current.filter(s=>s.competition_id===league).map(s=>[s.season,s.season]);
  const other=seasons.find(s=>nba?s.competition_id==="epl"&&s.season==="2025-26":s.competition_id==="nba");
  const nav=[0,1,6,7,3,9,11,12,13,15];
- const link=`<a href="/radar/">${icon(5)}Golden Radar</a>`;
+ const link=`<a href="/copas/">${icon(3)}Copas internacionales</a><a href="/radar/">${icon(5)}Golden Radar</a>`;
  const todayUrl="/jornada/?liga="+(nba?"nba":league==="laliga"?"laliga":"epl");
  const menu=nav.map(i=>(i===1?`<a href="${todayUrl}">${icon(2)}Jornada y cuotas</a>`:i===6?link:"")+go(i)).join("");
  const n=results.length,avg=n?results.reduce((a,m)=>a+m.hg+m.ag,0)/n:0;
@@ -79,7 +79,7 @@ window.livePanel=ctx=>{
  <div class="selectors"><select id="competition" aria-label="Competición">${options(leagues,league)}</select><select id="campaign" aria-label="Temporada">${options(seasonOptions,season)}</select></div>
  <small class="status">◎ Archivo histórico · ${n} partidos</small></div>
  <div class="inner"><div class="headline"><div><b>CENTRO DE INTELIGENCIA</b><h1 id="pageTitle" tabindex="-1">Dashboard Principal</h1><p id="intro">Resumen estadístico, duelos destacados y validación predictiva sobre datos históricos.</p></div>${go(9,"Simular partido","primary")}</div>
- <div class="dayLink"><span>Archivo · ${esc(season)} · Último resultado ${esc(results[0]?.day||"sin registrar")}</span><a href="${todayUrl}">Jornada y cuotas ↗</a></div>
+ <div class="dayLink"><span>Archivo · ${esc(season)} · Último resultado ${esc(results[0]?.day||"sin registrar")}</span>${nba?"":'<a href="/copas/">Copas internacionales ↗</a>'}<a href="${todayUrl}">Jornada y cuotas ↗</a></div>
  <div id="subnav"></div>${controls}${coverage}
  ${screens.map(([,body],i)=>`<div class="st-view" data-screen="${i}" ${view===i?"":"hidden"}>${body}</div>`).join("")}
  ${creditLine}</div></main>

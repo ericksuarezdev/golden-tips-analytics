@@ -5,11 +5,13 @@ from threading import Lock
 from flask import Flask, abort, request, send_from_directory
 from golden_data.bootstrap import seed
 from golden_data.matchday import matchday
+from golden_data.cups import cups
 from golden_data.public_update import schedule
 from golden_data.public_api import season, seasons
 
 ROOT = Path(__file__).resolve().parent
 archive = Flask(__name__, static_folder=None, template_folder="public")
+archive.add_url_rule("/copas/", view_func=cups)
 archive.add_url_rule("/jornada/", view_func=matchday)
 _lock = Lock()
 _cache = TemporaryDirectory(prefix="golden-public-")
@@ -36,6 +38,9 @@ def headers(response):
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; "
         "base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+    if request.endpoint == "cups":
+        response.headers["Content-Security-Policy"] = response.headers["Content-Security-Policy"].replace(
+            "form-action 'none'", "form-action 'self'")
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Cache-Control"] = "no-store" if request.endpoint == "matchday" else "no-cache"
