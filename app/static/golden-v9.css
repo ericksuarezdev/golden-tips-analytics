@@ -17,3 +17,26 @@ body{background:var(--v9-bg)!important;color:#eef2f8;font-family:Inter,system-ui
 .card,.panel,.kpi{border-radius:14px!important;border-color:var(--v9-line)!important;background-color:var(--v9-panel)!important}
 @media(max-width:640px){.v9-hero{margin-bottom:12px}.v9-actions button{flex:1 1 130px}.workspace{min-width:0}.global-search{max-width:40vw}}
 @media(prefers-reduced-motion:reduce){.nav-item{transition:none}.nav-item:hover{transform:none}}
+
+/* Golden Data workspace */
+#golden-data-panel{background:linear-gradient(145deg,#152130,#101722);border-color:#344156}
+#golden-data-panel h2{font-size:clamp(20px,2.5vw,28px);letter-spacing:-.025em;margin:10px 0;color:#f6f8fc}
+#golden-data-panel .v9-actions{margin-bottom:18px}
+#golden-data-panel [data-gd-sport]{background:#192536;color:#dce5f2;border-color:#45546b;min-height:44px;transition:background .18s,border-color .18s}
+#golden-data-panel [data-gd-sport][aria-pressed="true"]{background:#e6bd63;color:#17130c;border-color:#e6bd63}
+#gd-results{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;color:#b8c5d7}
+#gd-results>section{min-width:0;padding:clamp(12px,2vw,20px);background:#0d1520;border:1px solid #28374a;border-radius:12px}
+#gd-results h3{font-size:15px;letter-spacing:.015em;color:#f0d49b;margin:0 0 14px}
+#gd-results table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+#gd-results th{background:#1b293b;color:#c4d0e0;text-align:left;font-size:11px;letter-spacing:.045em;text-transform:uppercase;white-space:nowrap}
+#gd-results td,#gd-results th{padding:12px 10px;border-bottom:1px solid #29374a}
+#gd-results td{color:#edf2f9}
+#gd-results tbody tr:nth-child(even){background:#15202d}
+#gd-results tbody tr:hover{background:#223248}
+#gd-results td:last-child{color:#e6bd63}
+#gd-results p{font-size:13px;line-height:1.65;margin:0}
+.v9-actions button:hover{filter:brightness(1.1)}
+.topbar input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+@media(min-width:1450px){#gd-results{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:640px){#gd-results td,#gd-results th{padding:10px 8px}#gd-results table{min-width:460px}.v9-hero h1{font-size:28px}.v9-actions button{min-height:44px}}
+@media(prefers-reduced-motion:reduce){#golden-data-panel [data-gd-sport]{transition:none}}
