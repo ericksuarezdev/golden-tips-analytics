@@ -96,11 +96,34 @@ article[data-day]{margin-bottom:8px}
  .tools{display:grid;grid-template-columns:minmax(0,1fr) auto}.tools input{grid-column:1/-1}
  .eyebrow{margin-top:14px}nav{margin-bottom:4px}
 }
+h3{font:750 17px/1.3 Manrope,system-ui,sans-serif;letter-spacing:-.025em;margin:16px 0 10px}
+.pick small,.history small{display:block;margin:6px 0;color:#b6c5d5;overflow-wrap:anywhere}
+.choices,.balance,.formGrid{display:flex;gap:6px}
+.choices button,.balance>div,.formGrid>div{min-width:0;flex:1;overflow-wrap:anywhere;text-align:center;border-radius:10px;background:#101921;padding:11px 6px;color:#f3f6fa;font:600 13px/1.35 Inter,system-ui,sans-serif}
+.choices button{display:flex;flex-direction:column;align-items:center;justify-content:space-between;min-height:48px;cursor:pointer;border-color:#526276}
+.choices button[aria-pressed=true]{border-color:var(--gold);background:#392f1e;color:var(--gold)}
+.choices strong,.balance b{display:block;color:#83e8cd;font-size:19px;margin-top:5px}
+.history{margin:16px 0;border-block:1px solid #344455;padding-bottom:12px}
+.history .scoreLine{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:7px;align-items:center;overflow-wrap:anywhere;font-size:13px}
+.scoreLine span:first-child{text-align:right}.scoreLine b{font:700 14px monospace;color:#f8d881;background:#101921;border-radius:7px;padding:6px 8px}
+.history .scoreDate{text-align:center;font-size:11px;margin:12px 0 4px}
+.history .note{background:#10332e;border-radius:12px;padding:13px 14px;color:#d3f3eb;margin:16px 0;line-height:1.5}
+.note h3{color:#8fe1c9;margin:0 0 7px}.note p{color:inherit;font-size:13px;margin:6px 0}
+.history .formGrid small{display:block;padding:6px 0;margin:0;border-bottom:1px solid #253442;font-size:11px}
+.formGrid b{display:block;font:700 13px monospace;margin-bottom:3px}.win{color:#82e5c9}.loss{color:#ffa497}.draw{color:#ffdc8a}
+.history details{padding:0 10px;font-size:12px;margin:8px 0 0}
+.history summary{font-size:13px}
+.history a{overflow-wrap:anywhere}
+.history .retry{min-height:44px;border-radius:9px;padding:8px 12px;cursor:pointer}
+@media(max-width:420px){.choices button,.balance>div{font-size:12px;padding:10px 4px}.choices strong{font-size:16px}.gameCard .fixture{font-size:13px}.history .scoreLine{font-size:12px}}
+.jumpLinks{display:flex;gap:5px;margin-top:12px;flex-wrap:wrap}
+.jumpLinks button{flex:auto;padding:6px 8px;min-height:44px;cursor:pointer;font-size:12px;font-weight:650;border-radius:9px;background:#233749;color:#ffda88;border:1px solid #405267}
+.gameCard [tabindex]{scroll-margin-top:16px}
 </style><script defer src="/archivo/matchday.js"></script></head><body>
 <header><a href="/{% if league=='nba' %}?sport=nba{% endif %}">← Golden Tips</a><a href="/copas/">Copas ↗</a><b>JORNADA</b></header>
 <div class="eyebrow">JORNADA · HORA DE COLOMBIA</div>
 <h1>{{ leagues[league][0] }}</h1>
-<p>Cuotas de EE. UU. · Sin seguimiento en vivo</p>
+<p>Abre un partido para elegir ganador, ver el H2H y consultar recomendaciones. Cuotas de EE. UU. · Sin seguimiento en vivo</p>
 <nav aria-label="Seleccionar liga">{% for key,info in leagues.items() %}<a href="/jornada/?liga={{ key }}" {% if key==league %}aria-current="page"{% endif %}>{{ info[0] }}</a>{% endfor %}</nav>
 <details class="updates"><summary>Actualización de datos · {{ 'Disponible' if odds_status==scores_status=='Consulta disponible' else 'Revisar estado' }}</summary><div class="cut" role="status">{% for label,ts,state in [('Cuotas', odds_time,odds_status),('Resultados',scores_time,scores_status)] %}
 <div><b>{{ label }}</b> · <small>{{ stamp(ts) if ts else '—' }}</small><br><span class="{{ 'ready' if state=='Consulta disponible' else 'pending' }}">{{ state }}</span></div>
@@ -117,11 +140,21 @@ article[data-day]{margin-bottom:8px}
 <p id="counter" role="status"></p></div>
 {% endif %}
 <div class="columns"><section data-phase="next"><h2>Próximos 7 días <output>{{ upcoming|length }}</output></h2>
-{% for g in upcoming %}<article data-day="{{ g.when[:10] }}"><details class="gameCard" name="fixtures"><summary>
+{% for g in upcoming %}<article data-day="{{ g.when[:10] }}"><details data-league="{{ league }}" class="gameCard" name="fixtures"><summary>
 <time>{{ g.when[13:] }}<small>{{ g.when[:5] }}</small></time>
 <span class="fixture"><span>{{ g.home }}</span><span>{{ g.away }}</span></span>
-<span class="moreOdds">{{ 'Cuotas' if g.market else 'Info' }}</span></summary>
+<span class="moreOdds">H2H</span></summary>
 <small>{{ g.when }} · Hora de Colombia</small>
+<div class="pick">
+<h3>¿Quién ganará?</h3>
+<div class="choices" role="group" aria-label="Tu pronóstico">
+{% for team in ([g.home,g.away] if league=='nba' else [g.home,'Empate',g.away]) %}
+<button type="button" aria-pressed="false" data-choice="{{ loop.index0 }}">{{ team }}{% if g.market %}<strong data-p="{{ g.market.rows[loop.index0].probability }}">{{ "%.1f"|format(100*g.market.rows[loop.index0].probability) }}%</strong>{% endif %}</button>
+{% endfor %}</div>
+<small class="vote" role="status">Elige tu resultado en este dispositivo.</small>
+{% if g.market %}<small>Porcentajes del mercado sin margen · {{ 'Incluye prórroga' if league=='nba' else 'Tiempo reglamentario' }}</small>{% endif %}</div>
+<div class="history" aria-live="polite">Cargando enfrentamientos…</div>
+<h3>Cuotas y movimientos</h3>
 {% if g.market %}<div class="price {{ 'two' if league=='nba' else '' }}">
 {% for o in g.market.rows %}<div><small>{{ o.label }}</small><strong>{{ "%.1f"|format(100*o.probability) }}%</strong>{% if o.delta is defined %}<small class="change {{ 'up' if o.delta>0 else 'down' if o.delta<0 else '' }}">{{ "%+.1f"|format(o.delta) if o.delta else "0.0" }} pp</small>{% endif %}<b>{{ "%.2f"|format(o.price) }}</b><small>{{ o.book }}</small><small>Media {{ "%.2f"|format(o.avg) }}</small></div>{% endfor %}
 </div><div class="bar">{% for o in g.market.rows %}<i style="width:{{ o.probability*100 }}%"></i>{% endfor %}</div>
@@ -135,4 +168,5 @@ article[data-day]{margin-bottom:8px}
 <p>Se comparan mercados completos de al menos dos casas. Se ocultan precios con más de 12 horas y partidos iniciados sin resultado final. Actualización al visitar esta sección, hasta dos consultas de cuotas y una de resultados por liga y día UTC. Las cuotas pueden cambiar y no son recomendaciones.</p></details>
 <footer><p>Fuente · <a href="https://the-odds-api.com/">The Odds API</a>. Cálculos de Golden Tips Analytics. Uso informativo para mayores de 18 años. Sin apuestas ni pagos en la plataforma.</p></footer>
 </body></html>
+
 
