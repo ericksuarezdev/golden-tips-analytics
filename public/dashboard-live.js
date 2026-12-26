@@ -3,6 +3,12 @@ const labels=["Resumen","Partidos","Resultados","Clasificaciones","Equipos","Rac
 const glyphs=["M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z","M4 6h16v15H4z M4 11h16 M8 3v5 M16 3v5","M3 12h18 M5 8h14 M7 16h10","M4 21v-9h4v9z M10 21V4h4v17z M16 21V8h4v13z","M4 20v-3q0-8 12-4v7 M14 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M17 5q6 3 0 6 M18 14q4 0 4 5","M3 19L9 9l5 4 7-10 M15 3h6v6","M3 9h17l-5-5 M21 15H4l5 5","M14 18q-6-10-12 0 M11 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0 M20 14a3 3 0 1 1-6 0 3 3 0 1 1 6 0 M19 17l3 4","M4 4h16v16H4z M12 4v16","M4 19a10 10 0 1 1 16 0 M12 15l4-7 M7 11L5 9 M12 5v2 M19 10l-2 1","M5 19L19 5 M7 7h.1 M17 17h.1","M3 19l6-7 4 3 8-10 M16 5h5v5","M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M8 12l3 3 5-6","M12 2l3 7 7 .5-5.5 5 1.6 7L12 18l-6.1 3.5 1.6-7-5.5-5L9 9z","M4 17h16l-2-4V9a6 6 0 0 0-12 0v4z M10 21h4","M3 6a9 3 0 1 0 18 0 9 3 0 1 0-18 0v12a9 3 0 0 0 18 0V6 M3 12q9 6 18 0"];
 const icon=i=>`<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${glyphs[i]}"/></svg>`;
 const go=(i,t=labels[i],cls="")=>`<button class="${cls}" data-view="${i}">${icon(i)}${t}</button>`;
+const crest=name=>{
+ const hue=Array.from(name).reduce((h,c)=>(h*31+c.charCodeAt(0))%360,17);
+ const words=name.replace(/\b(FC|CF|AC|SC|AFC)\b/g,"").trim().split(/\s+/).filter(s=>s!=="&");
+ const code=words.length>1?words.slice(0,2).map(w=>w[0]).join(""):name.slice(0,2);
+ return `<span class="crest" style="--h:${hue}" aria-hidden="true">${esc(code.toUpperCase())}</span>`;
+};
 const monogram=name=>'<span class="monogram" aria-hidden="true">'+esc(name.replace(/\b(FC|CF|AC|SC|AFC)\b/g,"").trim().split(/\s+/).filter(s=>s!=="&").slice(0,2).map(s=>s[0]).join("").toUpperCase()||name.slice(0,2))+'</span>';
 const logo=()=>`<a href="/" class="logo"><img alt="" src="${document.querySelector('link[rel=icon]').href}"><span>GOLDEN TIPS<small>ANALYTICS</small></span></a>`;
 let selectResult,updateRecent,refreshView,matchIndex=0,activeGroup="",lookup=[],updateCompare;
@@ -26,7 +32,7 @@ window.livePanel=ctx=>{
  const other=seasons.find(s=>nba?s.competition_id==="epl"&&s.season==="2025-26":s.competition_id==="nba");
  const shortDate=day=>new Intl.DateTimeFormat("es-CO",{day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(day));
  const todayUrl="/jornada/?liga="+(nba?"nba":league==="laliga"?"laliga":"epl");
- const menu=go(0)+go(1)+go(3)+go(13)+'<span class="navTitle">Análisis</span>'+go(6)+go(7)+go(11)+go(9)+'<a href="/radar/">'+icon(5)+'Golden Radar</a><span class="navTitle">Información</span>'+go(12)+go(15);
+ const menu=go(0,"Inicio")+`<a href="${todayUrl}">${icon(1)}Jornada y cuotas</a>`+go(1,"Partidos del archivo")+go(3,"Tabla")+go(13)+'<span class="navTitle">Análisis</span>'+go(6)+go(7)+go(11)+go(9)+'<a href="/radar/">'+icon(5)+'Golden Radar</a><span class="navTitle">Información</span>'+go(12)+go(15);
  const n=results.length,avg=n?results.reduce((a,m)=>a+m.hg+m.ag,0)/n:0;
  const ok=model?.status==="evaluated";
  const kpis=summary([["Partidos analizados",n],["Precisión del modelo",ok?pct(model.accuracy):"—"],["Brier score",ok?model.brier.toFixed(3):"—"],[nba?"Puntos / partido":"Goles / partido",n?avg.toFixed(2):"—"]]);
@@ -34,14 +40,21 @@ window.livePanel=ctx=>{
  const badges=t=>`<div class="streak">${form(t).map(v=>`<b class="s${v}">${v}</b>`).join("")}</div>`;
  const perf=t=>recent(t).slice(0,8).reverse().map(m=>m.home===t?m.hg:m.ag);
  const block=(title,sub,body)=>`<section class="box"><header><h2>${title}</h2><small>${sub}</small></header>${body}</section>`;
- const side=t=>`<div class="club">${monogram(t)}<strong>${esc(t)}</strong>${badges(t)}</div>`;
+ const side=t=>`<div class="club">${crest(t)}<strong>${esc(t)}</strong></div>`;
  const outcomes=[results.filter(m=>m.hg>m.ag).length,results.filter(m=>m.hg===m.ag).length,results.filter(m=>m.hg<m.ag).length].map(v=>v/(n||1));
  const score=m=>`<div class="duel">${side(m.home)}<div class="score"><small>Finalizado</small><strong>${m.hg} – ${m.ag}</strong><time>${shortDate(m.day)} ${esc(m.day.slice(0,4))}</time></div>${side(m.away)}</div>`;
  const trend=m=>`<p class="legend"><span>● ${esc(m.home)}</span>　● Media por equipo</p>`+chart(perf(m.home),avg/2);
- const preview=results.slice(0,6);
+ const preview=results.slice(0,10);
+ if(matchIndex>=preview.length)matchIndex=0;
+ const dayTitle=day=>new Intl.DateTimeFormat("es-CO",{weekday:"long",day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(day));
+ const formRow=t=>`<div class="formRow">${star(t)}<span>${esc(t)}</span>${badges(t)}</div>`;
+ const detail=m=>score(m)+`<div class="matchActions"><button data-duel="6">${icon(6)}Comparar</button><button data-duel="9">${icon(9)}Simular</button></div>
+ <div class="formBox"><div class="caption">Últimos 5 partidos de cada equipo en el archivo</div>${formRow(m.home)}${formRow(m.away)}
+ <div class="key"><span>V · Victoria</span>${nba?"":"<span>E · Empate</span>"}<span>D · Derrota</span></div></div>`;
+ 
  const feature=n?`<section class="feature ${nba?"court":"pitch"}">
- <header><h2>Partido destacado</h2><div class="pager"><button data-step="-1" aria-label="Partido anterior">‹</button><span id="position">${matchIndex+1} / ${preview.length}</span><button data-step="1" aria-label="Partido siguiente">›</button></div></header>
- <div id="scoreboard" aria-live="polite" aria-atomic="true">${score(preview[matchIndex])}</div>
+ <header><h2>Ficha del partido</h2><div class="pager"><button data-step="-1" aria-label="Partido anterior">‹</button><span id="position">${matchIndex+1} / ${preview.length}</span><button data-step="1" aria-label="Partido siguiente">›</button></div></header>
+ <div id="scoreboard" aria-live="polite" aria-atomic="true">${detail(preview[matchIndex])}</div>
  </section>`:panel("Partidos","Sin resultados disponibles en esta temporada.");
  const distribution=n?block("Balance de temporada",fmt(n)+" partidos",`
  <div class="averages"><strong>${fmt(avg)}</strong> ${nba?"puntos":"goles"} por partido</div>
@@ -49,20 +62,29 @@ window.livePanel=ctx=>{
  <div class="split"><span>Local ${pct(outcomes[0])}</span>${nba?"":"<span>Empate "+pct(outcomes[1])+"</span>"}<span>Visitante ${pct(outcomes[2])}</span></div>`):"";
  const ranks=(all=false)=>table(["#","Equipo","PJ","Dif.",...(all?["Forma"]:[]),nba?"V":"Pts"],teams.slice(0,all?teams.length:6).map((t,i)=>row([String(i+1).padStart(2,"0"),(all?star(t.name):"")+esc(t.name),t.played,(t.gf>t.ga?"+":"")+(t.gf-t.ga),...(all?[badges(t.name)]:[]),`${t.points}<div class="pts" style="width:${100*t.points/Math.max(teams[0].points,1)}%"></div>`])));
  const ranking=block("Clasificación",go(3,"Ver tabla →","jump"),'<div class="compact">'+ranks()+'</div>');
- const games=n?block("Últimos resultados",go(1,"Ver todos →","jump"),preview.map((m,i)=>`<button class="game" data-match="${i}" aria-current="${matchIndex===i}"><small>${shortDate(m.day)}</small><span>${esc(m.home)}</span><b>${m.hg} – ${m.ag}</b><span>${esc(m.away)}</span></button>`).join("")):"";
+ const games=n?block("Resultados",go(1,"Ver todos →","jump"),preview.map((m,i)=>{
+ const line=(t,v,w)=>`<span class="teamLine ${v>w?"won":""}">${crest(t)}<span>${esc(t)}</span><b>${v}</b></span>`;
+ return (i&&m.day===preview[i-1].day?"":`<div class="dateTitle">${dayTitle(m.day)}</div>`)+
+ `<button class="resultRow" data-match="${i}" aria-label="${esc(m.home)} ${m.hg}, ${esc(m.away)} ${m.ag}, ${esc(m.day)}. Ver ficha" aria-current="${matchIndex===i}">
+ <span class="lines">${line(m.home,m.hg,m.ag)}${line(m.away,m.ag,m.hg)}</span><span aria-hidden="true">›</span></button>`;
+ }).join("")):"";
  const curve=n?block(nba?"Puntos anotados":"Goles anotados","Últimos "+perf(preview[matchIndex].home).length+' partidos','<div id="homeTrend">'+trend(preview[matchIndex])+'</div>'):"";
- screens[0][1]=`<div class="columns"><div>${feature}${games}</div><div>${ranking}${distribution}</div></div>`+curve;
+ screens[0][1]=`<div class="hub"><div class="feed">${games}</div><div class="matchPane">${feature}${ranking}${distribution}${curve}</div></div>`;
  selectResult=(index,scroll)=>{
    if(!preview.length)return;
    matchIndex=(index+preview.length)%preview.length;
    const m=preview[matchIndex];
    byId("position").textContent=(matchIndex+1)+" / "+preview.length;
-   byId("scoreboard").innerHTML=score(m);
+   byId("scoreboard").innerHTML=detail(m);
    const target=byId("homeTrend");
    target.innerHTML=trend(m);
    target.previousElementSibling.querySelector("small").textContent="Últimos "+perf(m.home).length+" partidos";
    document.querySelectorAll("[data-match]").forEach(el=>el.setAttribute("aria-current",String(+el.dataset.match===matchIndex)));
-   if(scroll&&byId("scoreboard").getBoundingClientRect().top<0)byId("scoreboard").closest("section").scrollIntoView({block:"start"});
+   if(scroll){
+     const card=byId("scoreboard").closest("section"),rect=card.getBoundingClientRect();
+     if(rect.top<0||rect.bottom>innerHeight-64)card.scrollIntoView({block:"start"});
+     if(innerWidth<1050)card.querySelector("button").focus({preventScroll:true});
+   }
  };
  screens[3][1]=block("Clasificación calculada",esc(season),"<p>"+esc(standingsNote)+"</p>"+ranks(true));
 
@@ -80,15 +102,18 @@ window.livePanel=ctx=>{
  function formWins(t){return recent(t.name).filter(m=>(m.home===t.name?m.hg-m.ag:m.ag-m.hg)>0).length}
  buildModules(ctx,{block,badges,comp,team});
  lookup=[...teams.map(t=>[t.name,4]),...players.map(p=>[p[0],7])].map(([name,k])=>[name,k,searchText(name)]);
- const related=[[1,2,14],[4,5,6],[7,8],[9,10],[13,14,15]];
+ const related=[[0,1,3,4],[2,14,1],[5,6,4],[7,8],[9,10],[13,14,15]];
  refreshView=i=>{
    byId("pageTitle").textContent=i?labels[i]:comp;
-   byId("intro").hidden=!!i;
+   byId("intro").hidden=false;byId("intro").textContent=(i?comp+" · ":"Archivo · ")+season+" · "+fmt(n)+" partidos";
    document.querySelector(".headline b").textContent=({1:"CENTRO DE PARTIDOS",3:"TEMPORADA "+season,6:"ANÁLISIS COMPARATIVO",7:"RENDIMIENTO INDIVIDUAL",9:"MODELO HISTÓRICO",12:"AUDITORÍA ESTADÍSTICA",13:"SEGUIMIENTO",15:"ARCHIVO Y COBERTURA"})[i]||(i?"ANÁLISIS":"Resumen de temporada");
-   byId("subnav").innerHTML=(related.find(g=>g.includes(i))||[]).map(v=>go(v)).join("");
+   const tabs=related.find(g=>g.includes(i))||[];
+   byId("subnav").innerHTML=tabs.map(v=>go(v,({3:"Tabla",1:"Partidos",0:"Resumen"})[v]||labels[v])).join("")+
+    (i===1?go(2,"Resultados"):i===4?go(6,"Comparar"):"");
+   byId("finder").classList.remove("expanded");
    document.querySelectorAll("[data-view]").forEach(el=>el.setAttribute("aria-pressed",String(+el.dataset.view===i)));
    toggleMore(false);
-   byId("matchFilter").parentElement.hidden=![1,2].includes(i);document.querySelector(".headline button").hidden=i===9;
+   byId("matchFilter").parentElement.hidden=![1,2].includes(i);
    document.title=byId("pageTitle").textContent+" · Golden Tips";
  };
  requestAnimationFrame(()=>{refreshView(view);updateCompare()});
@@ -96,13 +121,13 @@ window.livePanel=ctx=>{
  <aside>${logo()}<div id="finder"><input id="query" autocomplete="off" placeholder="Buscar equipo o jugador…" aria-label="Buscar equipo o jugador"><div id="hits" aria-live="polite" hidden></div></div><nav>${menu}</nav><footer>● Archivo histórico<p>Acceso abierto · Sin registro</p></footer></aside>
  <main><div class="toolbar">${logo()}<div class="sports">${["Fútbol","NBA"].map((s,i)=>`<button aria-pressed="${Number(nba)===i}" ${Number(nba)===i?"":`data-players-season="${other?.competition_id}/${other?.season}"`}>${s}</button>`).join("")}</div>
  <div class="selectors"><select id="competition" aria-label="Competición">${options(leagues,league)}</select><select id="campaign" aria-label="Temporada">${options(seasonOptions,season)}</select></div>
- <div class="quick"><a href="${todayUrl}">${icon(1)} Jornada y cuotas</a><a href="/copas/">${icon(3)} Copas internacionales</a></div></div>
- <div class="inner"><div class="headline"><div><b>Resumen de temporada</b><h1 id="pageTitle" tabindex="-1">${esc(comp)}</h1><p id="intro">Archivo histórico · ${esc(season)} · ${fmt(n)} partidos</p></div>${go(9,"Simular partido","primary")}</div>
+ <div class="quick"><a href="/copas/">${icon(3)} Copas</a></div></div>
+ <div class="inner"><div class="headline"><div><b>Resumen de temporada</b><h1 id="pageTitle" tabindex="-1">${esc(comp)}</h1><p id="intro">Archivo histórico · ${esc(season)} · ${fmt(n)} partidos</p></div><a class="openDay" href="${todayUrl}">${icon(1)}${["epl","laliga","nba"].includes(league)?"Jornada actual":"Ver jornadas"} ↗</a></div>
  <div id="subnav"></div>${controls}${coverage}
  ${screens.map(([,body],i)=>`<div class="st-view" data-screen="${i}" ${view===i?"":"hidden"}>${body}</div>`).join("")}
  ${creditLine}</div></main>
- <nav id="more" aria-label="Más secciones" hidden>${menu}<a href="/beta/">Beta anterior</a></nav>
- <nav class="dock" aria-label="Navegación móvil">${go(0,"Inicio")}${go(1,"Partidos")}${go(9,"Simular")}${go(3,"Tabla")}<button id="moreBtn" aria-controls="more" aria-expanded="false">${icon(2)}Más</button></nav></div>`;
+ <nav id="more" aria-label="Más secciones" hidden>${menu}<a href="/copas/">Copas internacionales</a><a href="/beta/">Beta anterior</a></nav>
+ <nav class="dock" aria-label="Navegación móvil">${go(0,"Inicio")}<a href="${todayUrl}">${icon(1)}Jornada</a>${go(13,"Favoritos")}<button id="searchBtn" aria-label="Buscar equipo o jugador"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Buscar</button><button id="moreBtn" aria-controls="more" aria-expanded="false">${icon(2)}Más</button></nav></div>`;
 };
 
 function chooseSeason(v){
@@ -142,7 +167,9 @@ function toggleMore(open){
 }
 document.addEventListener("keydown",e=>{
  if(!byId("more")||e.isComposing)return;
- if(e.key==="Escape"&&!byId("more").hidden){
+ if(e.key==="Escape"&&byId("finder").classList.contains("expanded")&&byId("hits").hidden){
+  byId("finder").classList.remove("expanded");byId("searchBtn").focus();
+ }else if(e.key==="Escape"&&!byId("more").hidden){
   toggleMore(false);byId("moreBtn").focus();
  }else if(e.target.closest("#finder")&&!byId("hits").hidden){
   if(e.key==="Escape"){
@@ -155,15 +182,22 @@ document.addEventListener("keydown",e=>{
 document.addEventListener("focusin",e=>{
  if(!byId("more"))return;
  if(!e.target.closest("#more,#moreBtn")&&!byId("more").hidden)toggleMore(false);
- if(!e.target.closest("#finder"))byId("hits").hidden=true;
+ if(!e.target.closest("#finder")){
+   byId("hits").hidden=true;byId("finder").classList.remove("expanded");
+ }
 });
 document.addEventListener("click",e=>{
  const el=e.target.closest("button");
  if(!byId("hits"))return;
- if(!e.target.closest("#finder"))byId("hits").hidden=true;
+ if(!e.target.closest("#finder")){
+   byId("hits").hidden=true;byId("finder").classList.remove("expanded");
+ }
  if(!e.target.closest("#more,#moreBtn")&&!byId("more").hidden)toggleMore(false);
  if(!el)return;
  const d=el.dataset;
+ if(el.id==="searchBtn"){
+   byId("finder").classList.add("expanded");byId("query").focus();
+ }
  if(el.id==="moreBtn")toggleMore(byId("more").hidden);
  if(d.view!=null){
   refreshView(+d.view);window.scrollTo(0,0);
@@ -349,12 +383,12 @@ function buildModules(ctx,ui){
    byId("gtaPlayerA").dispatchEvent(new Event("change",{bubbles:true}));
    document.querySelector('#subnav [data-view="8"]').click();
   }
-  if(d.transfer!=null){
-   const m=records[chosen],form=byId("seasonSim");
+  if(d.transfer!=null||d.duel!=null){
+   const m=records[d.duel!=null?matchIndex:chosen],form=byId("seasonSim");
    byId("stA").value=form.elements.home.value=m.home;
    byId("stB").value=form.elements.away.value=m.away;
    byId("stA").dispatchEvent(new Event("change",{bubbles:true}));
-   document.querySelector('aside [data-view="'+d.transfer+'"]').click();
+   document.querySelector('aside [data-view="'+(d.duel??d.transfer)+'"]').click();
    form.elements.price.value="";scenario();
   }
  };
@@ -376,3 +410,4 @@ function spider(a,b,recent,block){
  const chart=`<svg role="img" aria-label="Perfil relativo de los dos equipos" viewBox="0 0 340 274">${[.25,.5,.75,1].map(k=>poly(()=>k,"#444")).join("")}${[aa,bb].map((v,j)=>poly(i=>v[i]/(Math.max(aa[i],bb[i])||1),j?"#ffd700":"#26c289")).join("")}${names.map((s,i)=>`<text transform="translate(${pt(i,119)})" text-anchor="middle" fill="#ccc" font-size="12">${s}</text>`).join("")}</svg>`;
  return block("Perfil de equipos","Escala relativa",`<p class="legend"><span>● ${esc(a.name)}</span>　● ${esc(b.name)}</p>`+chart+'<p>Mejor valor del par en el borde. Defensa premia recibir menos. Forma mide victorias en los últimos cinco partidos.</p>');
 }
+
