@@ -45,6 +45,31 @@ class PublicEntry(unittest.TestCase):
           const check=(ok,name)=>{if(!ok)throw Error(name)};
           const open=i=>click('aside [data-view="'+i+'"]');
           try {
+            const key=(el,key)=>el.dispatchEvent(new KeyboardEvent("keydown",{key,bubbles:true}));
+            const query=q("#query"), hits=q("#hits");
+            query.focus();
+            query.value="á";
+            query.dispatchEvent(new Event("input",{bubbles:true}));
+            const choices=hits.querySelectorAll("button");
+            check(choices.length===8,"accent folding and result cap");
+            key(query,"ArrowDown");
+            check(document.activeElement===choices[0],"search focus");
+            key(choices[0],"Escape");
+            check(hits.hidden&&document.activeElement===query,"dismiss search");
+            query.value="";
+            query.dispatchEvent(new Event("input",{bubbles:true}));
+            check(hits.hidden&&!hits.childElementCount,"empty query");
+            if(innerWidth<=850){
+              const trigger=q("#moreBtn"), menu=q("#more");
+              click("#moreBtn");
+              check(trigger.getAttribute("aria-expanded")==="true"&&menu.contains(document.activeElement),"open more");
+              check(menu.getBoundingClientRect().top>=0&&menu.getBoundingClientRect().bottom<=innerHeight,"menu bounds");
+              check(q('#more [data-view="11"]').getBoundingClientRect().height>=44,"touch target");
+              key(document.activeElement,"Escape");
+              check(menu.hidden&&document.activeElement===trigger,"close more");
+              click("#moreBtn");click('#more [data-view="11"]');
+              check(menu.hidden&&trigger.getAttribute("aria-expanded")==="false"&&document.activeElement===q("#pageTitle"),"mobile navigation");
+            }
             open(1);click('[data-inspect="1"]');click('[data-transfer="9"]');
             check(!q('[data-screen="9"]').hidden,"simulation");
             const sum=[...document.querySelectorAll("#forecast .distribution i")].reduce((n,e)=>n+parseFloat(e.style.width),0);
@@ -80,7 +105,7 @@ class PublicEntry(unittest.TestCase):
         worker.start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
-        for width, sport, title in [(390, "nba", "Dashboard Principal"),
+        for width, sport, title in [(320, "football", "Dashboard Principal"), (390, "nba", "Dashboard Principal"),
                                     (1366, "football", "Dashboard Principal")]:
             with TemporaryDirectory() as profile:
                 result = subprocess.run([

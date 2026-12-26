@@ -141,3 +141,13 @@ h1{font-size:clamp(23px,7vw,31px);margin:5px 0}.st-metrics{grid-template-columns
 .recentBars i+i{background:#ffd700}
 .recentBars small{font:11px 'Geist Mono'}
 @media(max-width:850px){.duel .monogram,#ranked .monogram{display:none}#formControls label:first-child{flex-basis:100%}#formControls label{flex-basis:42%}}
+
+.archive :is(button,a,select,input):focus-visible{outline:3px solid #ffdc46;outline-offset:2px}
+#hits{max-height:55vh;max-height:55dvh;overflow-y:auto;overscroll-behavior:contain}
+@media(max-width:850px){
+ #more:not([hidden]){max-height:min(70dvh,calc(100dvh - 85px - env(safe-area-inset-bottom)));overscroll-behavior:contain}
+ #more :is(button,a),#hits button,.dock button{min-height:44px}
+ #more a{display:flex;align-items:center}
+ #query{font-size:16px}
+ .archive :is(button,a,input,select){scroll-margin-bottom:85px}
+}
