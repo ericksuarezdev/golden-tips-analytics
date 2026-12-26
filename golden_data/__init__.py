@@ -12,7 +12,7 @@ COMPETITIONS = {
     "uefa-supercup": "Supercopa de Europa", "club-world-cup": "Mundial de Clubes",
     "intercontinental": "Copa Intercontinental", "libertadores": "Copa Libertadores",
     "sudamericana": "Copa Sudamericana", "recopa": "Recopa Sudamericana",
-    "epl": "Premier League", "bundesliga": "Bundesliga",
+    "laliga": "La Liga", "epl": "Premier League", "bundesliga": "Bundesliga",
     "serie-a": "Serie A", "ligue-1": "Ligue 1", "primeira": "Primeira Liga",
     "eredivisie": "Eredivisie", "championship": "Championship",
     "belgium": "Liga de Bélgica", "colombia": "Liga colombiana",

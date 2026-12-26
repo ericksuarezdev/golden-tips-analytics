@@ -144,7 +144,7 @@ def create_app(test_config=None):
     def server_error(_): return jsonify(error="Error interno; revisa el registro del servidor."),500
     @app.route("/")
     def home(): return redirect("/inicio" if app.config["COMMERCIAL_ENABLED"] else "/api/")
-    if not app.config.get("TESTING") and os.getenv("AUTO_SYNC","1")=="1":
+    if not app.config.get("TESTING") and (os.getenv("AUTO_SYNC","1")=="1" or os.getenv("GOLDEN_SYNC")=="1"):
         from app.automation import start_scheduler
         start_scheduler(app)
     return app

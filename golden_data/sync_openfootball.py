@@ -12,9 +12,9 @@ from golden_data.import_json import import_file
 
 SOURCE = "openfootball-json"
 BASE = "https://raw.githubusercontent.com/openfootball/football.json/master/"
-LEAGUES = {"epl":"en.1", "championship":"en.2", "bundesliga":"de.1",
+LEAGUES = {"laliga":"es.1","eredivisie":"nl.1","primeira":"pt.1","epl":"en.1", "championship":"en.2", "bundesliga":"de.1",
            "serie-a":"it.1", "ligue-1":"fr.1"}
-SEASONS = ("2023-24","2024-25","2025-26","2026-27")
+SEASONS = ("2024-25","2025-26","2026-27")
 
 def download(url):
     for attempt in range(4):
@@ -29,14 +29,14 @@ def download(url):
             if attempt == 3:
                 raise
 
-def sync(target):
+def sync(target, seasons=SEASONS):
     initialize(target)
     with db_session(target) as con:
         row = con.execute("SELECT approved FROM gd_sources WHERE source_id = ?", (SOURCE,)).fetchone()
         if not row or not row["approved"]:
             raise PermissionError("Source requires explicit license review before synchronization")
     failures = []
-    for season in SEASONS:
+    for season in seasons:
         for competition, filename in LEAGUES.items():
             url = BASE + season + "/" + filename + ".json"
             try:

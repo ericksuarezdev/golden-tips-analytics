@@ -42,3 +42,41 @@ def players():
           ORDER BY p.name,ps.metric LIMIT 500
         """,(sport,)).fetchall()
     return jsonify(statistics=[dict(r) for r in rows])
+
+
+@golden_api.get("/seasons")
+def seasons():
+    with db_session(targets()["production"]) as con:
+        rows = con.execute("""
+            SELECT c.competition_id, c.name, m.season, COUNT(*) AS total
+            FROM gd_matches m JOIN gd_sources s ON m.source_id=s.source_id
+            JOIN gd_competitions c ON c.competition_id=m.competition_id
+            WHERE s.approved=1 AND m.source_id='openfootball-json'
+            GROUP BY c.competition_id,c.name,m.season
+            ORDER BY m.season DESC,c.name
+        """).fetchall()
+    return jsonify(seasons=[dict(r) for r in rows])
+
+
+@golden_api.get("/season")
+def season():
+    with db_session(targets()["production"]) as con:
+        rows = con.execute("""
+            SELECT m.match_date AS day, h.name AS home, a.name AS away,
+                   m.home_score AS hg, m.away_score AS ag, m.status
+            FROM gd_matches m JOIN gd_sources s ON m.source_id=s.source_id
+            JOIN gd_teams h ON m.home_id=h.team_id
+            JOIN gd_teams a ON m.away_id=a.team_id
+            WHERE s.approved=1 AND m.source_id='openfootball-json'
+              AND m.competition_id=? AND m.season=?
+            ORDER BY m.match_date,m.external_id LIMIT 1000
+        """, (request.args.get("league"), request.args.get("season"))).fetchall()
+    if not rows:
+        return jsonify(error="Temporada sin registros autorizados"), 404
+    today = date.today().isoformat()
+    matches = [dict(r) for r in rows]
+    for match in matches:
+        if match["status"] == "scheduled" and match["day"] < today:
+            match["status"] = "unknown"
+    from golden_data.stats import standings
+    return jsonify(matches=matches, **standings(matches))

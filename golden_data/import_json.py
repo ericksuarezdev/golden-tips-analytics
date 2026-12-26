@@ -45,7 +45,7 @@ def import_file(target, path, source, competition, season):
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(source_id,external_id) DO UPDATE SET "
                 "status=excluded.status,home_score=excluded.home_score,away_score=excluded.away_score,observed_at=excluded.observed_at "
                 "WHERE excluded.status='finished' OR gd_matches.status<>'finished'",
-                (source,external,competition,season,*ids,day,"finished" if score is not None else ("scheduled" if day > datetime.now(timezone.utc).date().isoformat() else "unknown"),
+                (source,external,competition,season,*ids,day,"finished" if score is not None else ("scheduled" if day >= datetime.now(timezone.utc).date().isoformat() else "unknown"),
                  *(score if score is not None else (None,None)),observed))
     return len(seen)
 
