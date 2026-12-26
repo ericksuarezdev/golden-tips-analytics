@@ -83,12 +83,14 @@
     const years=seasons.filter(s=>s.competition_id===league&&s.season.slice(0,4)<=day.slice(0,4))
       .map(s=>s.season).sort().reverse().slice(0,3);
     const batches=await Promise.allSettled(years.map(y=>read("season?"+new URLSearchParams({league,season:y}))));
-    const games=[], credits=new Set(),loaded=[];
+    const squads=[], games=[], credits=new Set(),loaded=[];
     const seen=new Set();
     batches.forEach((batch,i)=>{
       if(batch.status!=="fulfilled")return;
       const season=batch.value;
       loaded.push(years[i]);
+      if(league==="nba" && years[i]>="2021-22" && season.players?.length)
+        squads.push({year:years[i],rows:season.players});
       if(season.credit)credits.add(season.credit);
       for(const m of season.matches){
         if(m.status!=="finished"||!m.day||m.day>=day||![m.hg,m.ag].every(v=>Number.isInteger(v)&&v>=0))continue;
@@ -99,7 +101,7 @@
       }
     });
     if(years.length&&!loaded.length)throw Error("archivo");
-    return {games:games.sort((a,b)=>b.day.localeCompare(a.day)),credits,loaded,partial:loaded.length<years.length};
+    return {squads,games:games.sort((a,b)=>b.day.localeCompare(a.day)),credits,loaded,partial:loaded.length<years.length};
   }
   const date=d=>d.split("-").reverse().join("/");
   function display(box,data,teams,nba,odds,day){
@@ -146,6 +148,7 @@
       node(note,"p",Math.abs(x-y)>=2?"Compara la forma de "+teams[x>y?0:1]+". Ganó "+Math.max(x,y)+" de sus últimos 5 partidos registrados frente a "+Math.min(x,y)+" de su rival.":"La diferencia de victorias en los últimos cinco es mínima. Revisa también quién juega en casa.");
     }
     node(note,"small","Orientación estadística. El mercado y el historial no garantizan el resultado.");
+    const leaders=nba && window.goldenLeaders?.(box,data.squads,teams,key);
     const formTitle=node(box,"h3","Últimos partidos registrados");
     node(box,"small","V victoria · E empate · D derrota. Primero aparece el marcador del equipo de la columna.");
     const grid=node(box,"div","","formGrid");
@@ -162,7 +165,7 @@
     });
     const links=document.createElement("div");
     links.className="jumpLinks";
-    for(const [label,target] of [["Recomendaciones",note],["Forma",formTitle],["Cuotas",box.nextElementSibling]]){
+    for(const [label,target] of [["Recomendaciones",note],...(leaders?[["Jugadores",leaders]]:[]),["Forma",formTitle],["Cuotas",box.nextElementSibling]]){
       const jump=node(links,"button",label);
       jump.onclick=()=>{
         target.tabIndex=-1;
