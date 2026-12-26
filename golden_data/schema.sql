@@ -39,5 +39,3 @@ CREATE TABLE IF NOT EXISTS gd_player_stats (
  PRIMARY KEY(source_id,external_id,player_id,metric),
  FOREIGN KEY(source_id,external_id) REFERENCES gd_matches(source_id,external_id)
 );
-CREATE VIEW IF NOT EXISTS gd_public_matches AS
- SELECT m.* FROM gd_matches m JOIN gd_sources s ON s.source_id=m.source_id WHERE s.approved=1;
