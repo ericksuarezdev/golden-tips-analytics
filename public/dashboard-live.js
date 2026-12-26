@@ -32,7 +32,7 @@ window.livePanel=ctx=>{
  const other=seasons.find(s=>nba?s.competition_id==="epl"&&s.season==="2025-26":s.competition_id==="nba");
  const shortDate=day=>new Intl.DateTimeFormat("es-CO",{day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(day));
  const todayUrl="/jornada/?liga="+(nba?"nba":league==="laliga"?"laliga":"epl");
- const menu=go(0,"Inicio")+`<a href="${todayUrl}">${icon(1)}Jornada y cuotas</a>`+go(1,"Partidos del archivo")+go(3,"Tabla")+go(13)+'<span class="navTitle">Análisis</span>'+go(6)+go(7)+go(11)+go(9)+'<a href="/radar/">'+icon(5)+'Golden Radar</a><span class="navTitle">Información</span>'+go(12)+go(15);
+ const menu=go(0,"Inicio")+`<a href="${todayUrl}">${icon(1)}Jornada y H2H</a>`+go(1,"Partidos del archivo")+go(3,"Tabla")+go(13)+'<span class="navTitle">Análisis</span>'+go(6)+go(7)+go(11)+go(9)+'<a href="/radar/">'+icon(5)+'Golden Radar</a><span class="navTitle">Información</span>'+go(12)+go(15);
  const n=results.length,avg=n?results.reduce((a,m)=>a+m.hg+m.ag,0)/n:0;
  const ok=model?.status==="evaluated";
  const kpis=summary([["Partidos analizados",n],["Precisión del modelo",ok?pct(model.accuracy):"—"],["Brier score",ok?model.brier.toFixed(3):"—"],[nba?"Puntos / partido":"Goles / partido",n?avg.toFixed(2):"—"]]);
@@ -122,7 +122,7 @@ window.livePanel=ctx=>{
  <main><div class="toolbar">${logo()}<div class="sports">${["Fútbol","NBA"].map((s,i)=>`<button aria-pressed="${Number(nba)===i}" ${Number(nba)===i?"":`data-players-season="${other?.competition_id}/${other?.season}"`}>${s}</button>`).join("")}</div>
  <div class="selectors"><select id="competition" aria-label="Competición">${options(leagues,league)}</select><select id="campaign" aria-label="Temporada">${options(seasonOptions,season)}</select></div>
  <div class="quick"><a href="/copas/">${icon(3)} Copas</a></div></div>
- <div class="inner"><div class="headline"><div><b>Resumen de temporada</b><h1 id="pageTitle" tabindex="-1">${esc(comp)}</h1><p id="intro">Archivo histórico · ${esc(season)} · ${fmt(n)} partidos</p></div><a class="openDay" href="${todayUrl}">${icon(1)}${["epl","laliga","nba"].includes(league)?"Jornada actual":"Ver jornadas"} ↗</a></div>
+ <div class="inner"><div class="headline"><div><b>Resumen de temporada</b><h1 id="pageTitle" tabindex="-1">${esc(comp)}</h1><p id="intro">Archivo histórico · ${esc(season)} · ${fmt(n)} partidos</p></div><a class="openDay" href="${todayUrl}">${icon(1)}${["epl","laliga","nba"].includes(league)?"Jornada · H2H":"Ver jornadas"} ↗</a></div>
  <div id="subnav"></div>${controls}${coverage}
  ${screens.map(([,body],i)=>`<div class="st-view" data-screen="${i}" ${view===i?"":"hidden"}>${body}</div>`).join("")}
  ${creditLine}</div></main>
@@ -410,4 +410,5 @@ function spider(a,b,recent,block){
  const chart=`<svg role="img" aria-label="Perfil relativo de los dos equipos" viewBox="0 0 340 274">${[.25,.5,.75,1].map(k=>poly(()=>k,"#444")).join("")}${[aa,bb].map((v,j)=>poly(i=>v[i]/(Math.max(aa[i],bb[i])||1),j?"#ffd700":"#26c289")).join("")}${names.map((s,i)=>`<text transform="translate(${pt(i,119)})" text-anchor="middle" fill="#ccc" font-size="12">${s}</text>`).join("")}</svg>`;
  return block("Perfil de equipos","Escala relativa",`<p class="legend"><span>● ${esc(a.name)}</span>　● ${esc(b.name)}</p>`+chart+'<p>Mejor valor del par en el borde. Defensa premia recibir menos. Forma mide victorias en los últimos cinco partidos.</p>');
 }
+
 

@@ -40,3 +40,172 @@
   render();
   filters.hidden = false;
 })();
+
+
+// Previa de la jornada. El archivo público solo se consulta al abrir una ficha.
+(() => {
+  const aliases = new Map(Object.entries({
+    "la clippers":"los angeles clippers","brighton":"brighton hove albion",
+    "brighton and hove albion":"brighton hove albion","wolves":"wolverhampton wanderers",
+    "tottenham":"tottenham hotspur","nottingham":"nottingham forest",
+    "athletic bilbao":"athletic club","athletic club bilbao":"athletic club",
+    "atletico madrid":"atletico de madrid","club atletico de madrid":"atletico de madrid",
+    "real madrid cf":"real madrid","celta vigo":"celta de vigo","rc celta":"celta de vigo",
+    "rc celta de vigo":"celta de vigo","betis":"real betis","real betis balompie":"real betis",
+    "real sociedad de futbol":"real sociedad","rayo vallecano de madrid":"rayo vallecano",
+    "rcd espanyol de barcelona":"espanyol","deportivo alaves":"alaves"
+  }));
+  function key(name) {
+    const clean=name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()
+      .replace(/\b(fc|afc|cf|cd|ud|rcd|ca|sad)\b/g," ").replace(/[^a-z0-9]+/g," ").trim();
+    return aliases.get(clean)||clean;
+  }
+  function node(parent,tag,txt="",cls=""){
+    const element=document.createElement(tag);
+    element.textContent=txt;
+    if(cls)element.className=cls;
+    parent.append(element);
+    return element;
+  }
+  const cache=new Map();
+  function read(path){
+    if(!cache.has(path)){
+      const controller=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),18000);
+      cache.set(path,fetch("/archivo/golden-data/"+path,{signal:controller.signal})
+        .then(r=>{if(!r.ok)throw Error("archivo");return r.json()})
+        .catch(e=>{cache.delete(path);throw e}).finally(()=>clearTimeout(timer)));
+    }
+    return cache.get(path);
+  }
+  async function history(league,day){
+    const {seasons}=await read("seasons");
+    const years=seasons.filter(s=>s.competition_id===league&&s.season.slice(0,4)<=day.slice(0,4))
+      .map(s=>s.season).sort().reverse().slice(0,3);
+    const batches=await Promise.allSettled(years.map(y=>read("season?"+new URLSearchParams({league,season:y}))));
+    const games=[], credits=new Set(),loaded=[];
+    const seen=new Set();
+    batches.forEach((batch,i)=>{
+      if(batch.status!=="fulfilled")return;
+      const season=batch.value;
+      loaded.push(years[i]);
+      if(season.credit)credits.add(season.credit);
+      for(const m of season.matches){
+        if(m.status!=="finished"||!m.day||m.day>=day||![m.hg,m.ag].every(v=>Number.isInteger(v)&&v>=0))continue;
+        const h=key(m.home),a=key(m.away),id=[m.day,h,a].join("|");
+        if(h===a||seen.has(id)||!h||!a||(league==="nba"&&m.hg===m.ag))continue;
+        seen.add(id);
+        games.push({...m,h,a});
+      }
+    });
+    if(years.length&&!loaded.length)throw Error("archivo");
+    return {games:games.sort((a,b)=>b.day.localeCompare(a.day)),credits,loaded,partial:loaded.length<years.length};
+  }
+  const date=d=>d.split("-").reverse().join("/");
+  function display(box,data,teams,nba,odds,day){
+    const {games,loaded,partial,credits}=data;
+    const [a,b]=teams.map(key);
+    const h2h=games.filter(m=>(m.h===a&&m.a===b)||(m.h===b&&m.a===a)).slice(0,10);
+    const result=(m,t)=>(m.h===t?m.hg-m.ag:m.ag-m.hg);
+    const wins=(list,t)=>list.filter(m=>result(m,t)>0).length;
+    const recent=[a,b].map(t=>games.filter(m=>m.h===t||m.a===t).slice(0,5));
+    box.replaceChildren();
+    node(box,"h3","Enfrentamientos directos · H2H");
+    node(box,"small",(nba?"NBA · Fase regular":"Liga seleccionada")+" · "+(loaded.join(" · ")||"Sin temporadas disponibles"));
+    if(partial)node(box,"small","Carga parcial. Faltan temporadas por consultar.");
+    if(h2h.length){
+      node(box,"small","Victorias por equipo"+(nba?"":" y empates"));
+      const balance=node(box,"div","","balance");
+      const stat=(name,n)=>node(node(balance,"div",name),"b",n);
+      stat(teams[0],wins(h2h,a));
+      if(!nba)stat("Empates",h2h.filter(m=>m.hg===m.ag).length);
+      stat(teams[1],wins(h2h,b));
+      node(box,"small",h2h.length+" partidos en la muestra · Local a la izquierda");
+      h2h.forEach(m=>{
+        node(box,"small",date(m.day)+(nba?" · "+(m.hg+m.ag)+" puntos en total": " · Marcador final"),"scoreDate");
+        const row=node(box,"div","","scoreLine");
+        node(row,"span",m.home);node(row,"b",m.hg+" – "+m.ag);node(row,"span",m.away);
+      });
+    }else node(box,"p","Sin enfrentamientos directos en el archivo consultado.");
+    const note=node(box,"section","","note");
+    node(note,"h3","Recomendaciones");
+    const ranked=odds.slice().sort((x,y)=>y.p-x.p);
+    if(ranked.length>1){
+      const gap=ranked[0].p-ranked[1].p;
+      node(note,"p",gap<0.05?"Mercado parejo. Hay menos de 5 puntos porcentuales entre las dos primeras opciones.":"Favorito del mercado · "+ranked[0].name+" ("+(ranked[0].p*100).toFixed(1)+" % sin margen).");
+    }else node(note,"p","Sin cuotas suficientes para identificar un favorito del mercado.");
+    if(h2h.length>=3){
+      const mean=h2h.reduce((s,m)=>s+m.hg+m.ag,0)/h2h.length;
+      node(note,"p","Revisa el total de "+(nba?"puntos":"goles")+". En estos "+h2h.length+" cruces, ambos equipos sumaron en promedio "+mean.toFixed(1)+" por partido.");
+    }else node(note,"p","Hay menos de tres cruces registrados. Evita sacar conclusiones del H2H por sí solo.");
+    const old=recent.some(list=>!list.length||Date.parse(day)-Date.parse(list[0].day)>45*86400000);
+    if(old||partial||recent.some(list=>list.length<5)){
+      node(note,"p","Faltan resultados recientes o completos. Consulta las últimas novedades antes de decidir tu pronóstico.");
+    }else{
+      const [x,y]=recent.map((list,i)=>wins(list,i?b:a));
+      node(note,"p",Math.abs(x-y)>=2?"Compara la forma de "+teams[x>y?0:1]+". Ganó "+Math.max(x,y)+" de sus últimos 5 partidos registrados frente a "+Math.min(x,y)+" de su rival.":"La diferencia de victorias en los últimos cinco es mínima. Revisa también quién juega en casa.");
+    }
+    node(note,"small","Orientación estadística. El mercado y el historial no garantizan el resultado.");
+    const formTitle=node(box,"h3","Últimos partidos registrados");
+    node(box,"small","V victoria · E empate · D derrota. Primero aparece el marcador del equipo de la columna.");
+    const grid=node(box,"div","","formGrid");
+    recent.forEach((list,i)=>{
+      const col=node(grid,"div",teams[i]),t=i?b:a;
+      if(!list.length)node(col,"small","Sin registros");
+      list.forEach(m=>{
+        const diff=result(m,t),local=m.h===t;
+        const line=node(col,"small");
+        node(line,"b",(diff>0?"V ":diff<0?"D ":"E ")+(local?m.hg+" – "+m.ag:m.ag+" – "+m.hg),diff>0?"win":diff<0?"loss":"draw");
+        node(line,"span",(local?"vs. ":"en ")+(local?m.away:m.home));
+        node(line,"div",date(m.day));
+      });
+    });
+    const links=document.createElement("div");
+    links.className="jumpLinks";
+    for(const [label,target] of [["Recomendaciones",note],["Forma",formTitle],["Cuotas",box.nextElementSibling]]){
+      const jump=node(links,"button",label);
+      jump.onclick=()=>{
+        target.tabIndex=-1;
+        target.focus({preventScroll:true});
+        target.scrollIntoView({block:"start"});
+      };
+    }
+    box.prepend(links);
+    const source=node(box,"details");
+    node(source,"summary","Fuentes y criterios");
+    node(source,"p","Hasta 10 cruces finalizados antes de la fecha del partido, en las últimas tres temporadas disponibles. La cobertura puede ser parcial. Se marca la forma como desactualizada tras 45 días sin resultados. Las cuotas provienen de The Odds API.");
+    credits.forEach(c=>node(source,"p",c));
+    node(source,"a","Consultar archivo y fuentes ↗").href=nba?"/?sport=nba":"/";
+  }
+  document.querySelectorAll(".gameCard[data-league]").forEach(card=>{
+    const league=card.dataset.league;
+    const teams=[...card.querySelectorAll(".fixture span")].map(s=>s.textContent.trim());
+    const day=card.closest("[data-day]").dataset.day.split("/").reverse().join("-");
+    const choices=[...card.querySelectorAll("[data-choice]")];
+    const odds=choices.filter(btn=>btn.querySelector("[data-p]")).map(btn=>({name:btn.firstChild.textContent,p:Number(btn.querySelector("[data-p]").dataset.p)}));
+    const storageKey="golden:vote:"+JSON.stringify([league,day,...teams]);
+    const status=card.querySelector(".vote");
+    function select(value,save){
+      const selected=choices.find(btn=>btn.dataset.choice===value);
+      if(!selected)return;
+      choices.forEach(btn=>btn.setAttribute("aria-pressed",String(btn===selected)));
+      let saved=true;
+      if(save)try{localStorage.setItem(storageKey,value)}catch{saved=false}
+      status.textContent="Tu elección · "+selected.firstChild.textContent+(saved?" · Guardada en este navegador":" · Solo en esta página");
+    }
+    try{select(localStorage.getItem(storageKey),false)}catch{}
+    choices.forEach(btn=>btn.onclick=()=>select(btn.dataset.choice,true));
+    const box=card.querySelector(".history");
+    async function load(){
+      box.textContent="Cargando enfrentamientos…";
+      try{display(box,await history(league,day),teams,league==="nba",odds,day)}
+      catch{
+        box.textContent="No se pudo consultar el historial. ";
+        node(box,"button","Reintentar","retry").onclick=load;
+      }
+    }
+    card.addEventListener("toggle",()=>{
+      if(card.open&&!card.dataset.loaded){card.dataset.loaded="1";load()}
+    });
+  });
+})();
