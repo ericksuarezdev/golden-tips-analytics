@@ -1,4 +1,1553 @@
 {
+ "2022": {
+  "revision": "1393218608",
+  "matches": [
+   {
+    "date": "2022-04-16",
+    "team1": "Philadelphia 76ers",
+    "team2": "Toronto Raptors",
+    "score": [
+     131,
+     111
+    ]
+   },
+   {
+    "date": "2022-04-16",
+    "team1": "Memphis Grizzlies",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     117,
+     130
+    ]
+   },
+   {
+    "date": "2022-04-16",
+    "team1": "Golden State Warriors",
+    "team2": "Denver Nuggets",
+    "score": [
+     123,
+     107
+    ]
+   },
+   {
+    "date": "2022-04-16",
+    "team1": "Dallas Mavericks",
+    "team2": "Utah Jazz",
+    "score": [
+     93,
+     99
+    ]
+   },
+   {
+    "date": "2022-04-17",
+    "team1": "Miami Heat",
+    "team2": "Atlanta Hawks",
+    "score": [
+     115,
+     91
+    ]
+   },
+   {
+    "date": "2022-04-17",
+    "team1": "Boston Celtics",
+    "team2": "Brooklyn Nets",
+    "score": [
+     115,
+     114
+    ]
+   },
+   {
+    "date": "2022-04-17",
+    "team1": "Milwaukee Bucks",
+    "team2": "Chicago Bulls",
+    "score": [
+     93,
+     86
+    ]
+   },
+   {
+    "date": "2022-04-17",
+    "team1": "Phoenix Suns",
+    "team2": "New Orleans Pelicans",
+    "score": [
+     110,
+     99
+    ]
+   },
+   {
+    "date": "2022-04-18",
+    "team1": "Philadelphia 76ers",
+    "team2": "Toronto Raptors",
+    "score": [
+     112,
+     97
+    ]
+   },
+   {
+    "date": "2022-04-18",
+    "team1": "Golden State Warriors",
+    "team2": "Denver Nuggets",
+    "score": [
+     126,
+     106
+    ]
+   },
+   {
+    "date": "2022-04-18",
+    "team1": "Dallas Mavericks",
+    "team2": "Utah Jazz",
+    "score": [
+     110,
+     104
+    ]
+   },
+   {
+    "date": "2022-04-19",
+    "team1": "Miami Heat",
+    "team2": "Atlanta Hawks",
+    "score": [
+     115,
+     105
+    ]
+   },
+   {
+    "date": "2022-04-19",
+    "team1": "Phoenix Suns",
+    "team2": "New Orleans Pelicans",
+    "score": [
+     114,
+     125
+    ]
+   },
+   {
+    "date": "2022-04-19",
+    "team1": "Memphis Grizzlies",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     124,
+     96
+    ]
+   },
+   {
+    "date": "2022-04-20",
+    "team1": "Boston Celtics",
+    "team2": "Brooklyn Nets",
+    "score": [
+     114,
+     107
+    ]
+   },
+   {
+    "date": "2022-04-20",
+    "team1": "Milwaukee Bucks",
+    "team2": "Chicago Bulls",
+    "score": [
+     110,
+     114
+    ]
+   },
+   {
+    "date": "2022-04-20",
+    "team1": "Toronto Raptors",
+    "team2": "Philadelphia 76ers",
+    "score": [
+     101,
+     104
+    ]
+   },
+   {
+    "date": "2022-04-21",
+    "team1": "Minnesota Timberwolves",
+    "team2": "Memphis Grizzlies",
+    "score": [
+     95,
+     104
+    ]
+   },
+   {
+    "date": "2022-04-21",
+    "team1": "Denver Nuggets",
+    "team2": "Golden State Warriors",
+    "score": [
+     113,
+     118
+    ]
+   },
+   {
+    "date": "2022-04-21",
+    "team1": "Utah Jazz",
+    "team2": "Dallas Mavericks",
+    "score": [
+     118,
+     126
+    ]
+   },
+   {
+    "date": "2022-04-22",
+    "team1": "Atlanta Hawks",
+    "team2": "Miami Heat",
+    "score": [
+     111,
+     110
+    ]
+   },
+   {
+    "date": "2022-04-22",
+    "team1": "Chicago Bulls",
+    "team2": "Milwaukee Bucks",
+    "score": [
+     81,
+     111
+    ]
+   },
+   {
+    "date": "2022-04-22",
+    "team1": "New Orleans Pelicans",
+    "team2": "Phoenix Suns",
+    "score": [
+     111,
+     114
+    ]
+   },
+   {
+    "date": "2022-04-23",
+    "team1": "Brooklyn Nets",
+    "team2": "Boston Celtics",
+    "score": [
+     103,
+     109
+    ]
+   },
+   {
+    "date": "2022-04-23",
+    "team1": "Toronto Raptors",
+    "team2": "Philadelphia 76ers",
+    "score": [
+     110,
+     102
+    ]
+   },
+   {
+    "date": "2022-04-23",
+    "team1": "Minnesota Timberwolves",
+    "team2": "Memphis Grizzlies",
+    "score": [
+     119,
+     118
+    ]
+   },
+   {
+    "date": "2022-04-23",
+    "team1": "Utah Jazz",
+    "team2": "Dallas Mavericks",
+    "score": [
+     100,
+     99
+    ]
+   },
+   {
+    "date": "2022-04-24",
+    "team1": "Atlanta Hawks",
+    "team2": "Miami Heat",
+    "score": [
+     86,
+     110
+    ]
+   },
+   {
+    "date": "2022-04-24",
+    "team1": "Chicago Bulls",
+    "team2": "Milwaukee Bucks",
+    "score": [
+     95,
+     119
+    ]
+   },
+   {
+    "date": "2022-04-24",
+    "team1": "New Orleans Pelicans",
+    "team2": "Phoenix Suns",
+    "score": [
+     118,
+     103
+    ]
+   },
+   {
+    "date": "2022-04-24",
+    "team1": "Denver Nuggets",
+    "team2": "Golden State Warriors",
+    "score": [
+     126,
+     121
+    ]
+   },
+   {
+    "date": "2022-04-25",
+    "team1": "Brooklyn Nets",
+    "team2": "Boston Celtics",
+    "score": [
+     112,
+     116
+    ]
+   },
+   {
+    "date": "2022-04-25",
+    "team1": "Philadelphia 76ers",
+    "team2": "Toronto Raptors",
+    "score": [
+     88,
+     103
+    ]
+   },
+   {
+    "date": "2022-04-25",
+    "team1": "Dallas Mavericks",
+    "team2": "Utah Jazz",
+    "score": [
+     102,
+     77
+    ]
+   },
+   {
+    "date": "2022-04-26",
+    "team1": "Miami Heat",
+    "team2": "Atlanta Hawks",
+    "score": [
+     97,
+     94
+    ]
+   },
+   {
+    "date": "2022-04-26",
+    "team1": "Phoenix Suns",
+    "team2": "New Orleans Pelicans",
+    "score": [
+     112,
+     97
+    ]
+   },
+   {
+    "date": "2022-04-26",
+    "team1": "Memphis Grizzlies",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     111,
+     109
+    ]
+   },
+   {
+    "date": "2022-04-27",
+    "team1": "Milwaukee Bucks",
+    "team2": "Chicago Bulls",
+    "score": [
+     116,
+     100
+    ]
+   },
+   {
+    "date": "2022-04-27",
+    "team1": "Golden State Warriors",
+    "team2": "Denver Nuggets",
+    "score": [
+     102,
+     98
+    ]
+   },
+   {
+    "date": "2022-04-28",
+    "team1": "Toronto Raptors",
+    "team2": "Philadelphia 76ers",
+    "score": [
+     97,
+     132
+    ]
+   },
+   {
+    "date": "2022-04-28",
+    "team1": "New Orleans Pelicans",
+    "team2": "Phoenix Suns",
+    "score": [
+     109,
+     115
+    ]
+   },
+   {
+    "date": "2022-04-28",
+    "team1": "Utah Jazz",
+    "team2": "Dallas Mavericks",
+    "score": [
+     96,
+     98
+    ]
+   },
+   {
+    "date": "2022-04-29",
+    "team1": "Minnesota Timberwolves",
+    "team2": "Memphis Grizzlies",
+    "score": [
+     106,
+     114
+    ]
+   },
+   {
+    "date": "2022-05-01",
+    "team1": "Boston Celtics",
+    "team2": "Milwaukee Bucks",
+    "score": [
+     89,
+     101
+    ]
+   },
+   {
+    "date": "2022-05-01",
+    "team1": "Memphis Grizzlies",
+    "team2": "Golden State Warriors",
+    "score": [
+     116,
+     117
+    ]
+   },
+   {
+    "date": "2022-05-02",
+    "team1": "Miami Heat",
+    "team2": "Philadelphia 76ers",
+    "score": [
+     106,
+     92
+    ]
+   },
+   {
+    "date": "2022-05-02",
+    "team1": "Phoenix Suns",
+    "team2": "Dallas Mavericks",
+    "score": [
+     121,
+     114
+    ]
+   },
+   {
+    "date": "2022-05-03",
+    "team1": "Boston Celtics",
+    "team2": "Milwaukee Bucks",
+    "score": [
+     109,
+     86
+    ]
+   },
+   {
+    "date": "2022-05-03",
+    "team1": "Memphis Grizzlies",
+    "team2": "Golden State Warriors",
+    "score": [
+     106,
+     101
+    ]
+   },
+   {
+    "date": "2022-05-04",
+    "team1": "Miami Heat",
+    "team2": "Philadelphia 76ers",
+    "score": [
+     119,
+     103
+    ]
+   },
+   {
+    "date": "2022-05-04",
+    "team1": "Phoenix Suns",
+    "team2": "Dallas Mavericks",
+    "score": [
+     129,
+     109
+    ]
+   },
+   {
+    "date": "2022-05-06",
+    "team1": "Philadelphia 76ers",
+    "team2": "Miami Heat",
+    "score": [
+     99,
+     79
+    ]
+   },
+   {
+    "date": "2022-05-06",
+    "team1": "Dallas Mavericks",
+    "team2": "Phoenix Suns",
+    "score": [
+     103,
+     94
+    ]
+   },
+   {
+    "date": "2022-05-07",
+    "team1": "Milwaukee Bucks",
+    "team2": "Boston Celtics",
+    "score": [
+     103,
+     101
+    ]
+   },
+   {
+    "date": "2022-05-07",
+    "team1": "Golden State Warriors",
+    "team2": "Memphis Grizzlies",
+    "score": [
+     142,
+     112
+    ]
+   },
+   {
+    "date": "2022-05-08",
+    "team1": "Philadelphia 76ers",
+    "team2": "Miami Heat",
+    "score": [
+     116,
+     108
+    ]
+   },
+   {
+    "date": "2022-05-08",
+    "team1": "Dallas Mavericks",
+    "team2": "Phoenix Suns",
+    "score": [
+     111,
+     101
+    ]
+   },
+   {
+    "date": "2022-05-09",
+    "team1": "Milwaukee Bucks",
+    "team2": "Boston Celtics",
+    "score": [
+     108,
+     116
+    ]
+   },
+   {
+    "date": "2022-05-09",
+    "team1": "Golden State Warriors",
+    "team2": "Memphis Grizzlies",
+    "score": [
+     101,
+     98
+    ]
+   },
+   {
+    "date": "2022-05-10",
+    "team1": "Miami Heat",
+    "team2": "Philadelphia 76ers",
+    "score": [
+     120,
+     85
+    ]
+   },
+   {
+    "date": "2022-05-10",
+    "team1": "Phoenix Suns",
+    "team2": "Dallas Mavericks",
+    "score": [
+     110,
+     80
+    ]
+   },
+   {
+    "date": "2022-05-11",
+    "team1": "Boston Celtics",
+    "team2": "Milwaukee Bucks",
+    "score": [
+     107,
+     110
+    ]
+   },
+   {
+    "date": "2022-05-11",
+    "team1": "Memphis Grizzlies",
+    "team2": "Golden State Warriors",
+    "score": [
+     134,
+     95
+    ]
+   },
+   {
+    "date": "2022-05-12",
+    "team1": "Philadelphia 76ers",
+    "team2": "Miami Heat",
+    "score": [
+     90,
+     99
+    ]
+   },
+   {
+    "date": "2022-05-12",
+    "team1": "Dallas Mavericks",
+    "team2": "Phoenix Suns",
+    "score": [
+     113,
+     86
+    ]
+   },
+   {
+    "date": "2022-05-13",
+    "team1": "Milwaukee Bucks",
+    "team2": "Boston Celtics",
+    "score": [
+     95,
+     108
+    ]
+   },
+   {
+    "date": "2022-05-13",
+    "team1": "Golden State Warriors",
+    "team2": "Memphis Grizzlies",
+    "score": [
+     110,
+     96
+    ]
+   },
+   {
+    "date": "2022-05-15",
+    "team1": "Boston Celtics",
+    "team2": "Milwaukee Bucks",
+    "score": [
+     109,
+     81
+    ]
+   },
+   {
+    "date": "2022-05-15",
+    "team1": "Phoenix Suns",
+    "team2": "Dallas Mavericks",
+    "score": [
+     90,
+     123
+    ]
+   },
+   {
+    "date": "2022-05-17",
+    "team1": "Miami Heat",
+    "team2": "Boston Celtics",
+    "score": [
+     118,
+     107
+    ]
+   },
+   {
+    "date": "2022-05-18",
+    "team1": "Golden State Warriors",
+    "team2": "Dallas Mavericks",
+    "score": [
+     112,
+     87
+    ]
+   },
+   {
+    "date": "2022-05-19",
+    "team1": "Miami Heat",
+    "team2": "Boston Celtics",
+    "score": [
+     102,
+     127
+    ]
+   },
+   {
+    "date": "2022-05-20",
+    "team1": "Golden State Warriors",
+    "team2": "Dallas Mavericks",
+    "score": [
+     126,
+     117
+    ]
+   },
+   {
+    "date": "2022-05-21",
+    "team1": "Boston Celtics",
+    "team2": "Miami Heat",
+    "score": [
+     103,
+     109
+    ]
+   },
+   {
+    "date": "2022-05-22",
+    "team1": "Dallas Mavericks",
+    "team2": "Golden State Warriors",
+    "score": [
+     100,
+     109
+    ]
+   },
+   {
+    "date": "2022-05-23",
+    "team1": "Boston Celtics",
+    "team2": "Miami Heat",
+    "score": [
+     102,
+     82
+    ]
+   },
+   {
+    "date": "2022-05-24",
+    "team1": "Dallas Mavericks",
+    "team2": "Golden State Warriors",
+    "score": [
+     119,
+     109
+    ]
+   },
+   {
+    "date": "2022-05-25",
+    "team1": "Miami Heat",
+    "team2": "Boston Celtics",
+    "score": [
+     80,
+     93
+    ]
+   },
+   {
+    "date": "2022-05-26",
+    "team1": "Golden State Warriors",
+    "team2": "Dallas Mavericks",
+    "score": [
+     120,
+     110
+    ]
+   },
+   {
+    "date": "2022-05-27",
+    "team1": "Boston Celtics",
+    "team2": "Miami Heat",
+    "score": [
+     103,
+     111
+    ]
+   },
+   {
+    "date": "2022-05-29",
+    "team1": "Miami Heat",
+    "team2": "Boston Celtics",
+    "score": [
+     96,
+     100
+    ]
+   },
+   {
+    "date": "2022-06-02",
+    "team1": "Golden State Warriors",
+    "team2": "Boston Celtics",
+    "score": [
+     108,
+     120
+    ]
+   },
+   {
+    "date": "2022-06-05",
+    "team1": "Golden State Warriors",
+    "team2": "Boston Celtics",
+    "score": [
+     107,
+     88
+    ]
+   },
+   {
+    "date": "2022-06-08",
+    "team1": "Boston Celtics",
+    "team2": "Golden State Warriors",
+    "score": [
+     116,
+     100
+    ]
+   },
+   {
+    "date": "2022-06-10",
+    "team1": "Boston Celtics",
+    "team2": "Golden State Warriors",
+    "score": [
+     97,
+     107
+    ]
+   },
+   {
+    "date": "2022-06-13",
+    "team1": "Golden State Warriors",
+    "team2": "Boston Celtics",
+    "score": [
+     104,
+     94
+    ]
+   },
+   {
+    "date": "2022-06-16",
+    "team1": "Boston Celtics",
+    "team2": "Golden State Warriors",
+    "score": [
+     90,
+     103
+    ]
+   }
+  ]
+ },
+ "2023": {
+  "revision": "1392590884",
+  "matches": [
+   {
+    "date": "2023-04-15",
+    "team1": "Boston Celtics",
+    "team2": "Atlanta Hawks",
+    "score": [
+     112,
+     99
+    ]
+   },
+   {
+    "date": "2023-04-15",
+    "team1": "Philadelphia 76ers",
+    "team2": "Brooklyn Nets",
+    "score": [
+     121,
+     101
+    ]
+   },
+   {
+    "date": "2023-04-15",
+    "team1": "Cleveland Cavaliers",
+    "team2": "New York Knicks",
+    "score": [
+     97,
+     101
+    ]
+   },
+   {
+    "date": "2023-04-15",
+    "team1": "Sacramento Kings",
+    "team2": "Golden State Warriors",
+    "score": [
+     126,
+     123
+    ]
+   },
+   {
+    "date": "2023-04-16",
+    "team1": "Milwaukee Bucks",
+    "team2": "Miami Heat",
+    "score": [
+     117,
+     130
+    ]
+   },
+   {
+    "date": "2023-04-16",
+    "team1": "Denver Nuggets",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     109,
+     80
+    ]
+   },
+   {
+    "date": "2023-04-16",
+    "team1": "Memphis Grizzlies",
+    "team2": "Los Angeles Lakers",
+    "score": [
+     112,
+     128
+    ]
+   },
+   {
+    "date": "2023-04-16",
+    "team1": "Phoenix Suns",
+    "team2": "Los Angeles Clippers",
+    "score": [
+     110,
+     115
+    ]
+   },
+   {
+    "date": "2023-04-17",
+    "team1": "Philadelphia 76ers",
+    "team2": "Brooklyn Nets",
+    "score": [
+     96,
+     84
+    ]
+   },
+   {
+    "date": "2023-04-17",
+    "team1": "Sacramento Kings",
+    "team2": "Golden State Warriors",
+    "score": [
+     114,
+     106
+    ]
+   },
+   {
+    "date": "2023-04-18",
+    "team1": "Boston Celtics",
+    "team2": "Atlanta Hawks",
+    "score": [
+     119,
+     106
+    ]
+   },
+   {
+    "date": "2023-04-18",
+    "team1": "Cleveland Cavaliers",
+    "team2": "New York Knicks",
+    "score": [
+     107,
+     90
+    ]
+   },
+   {
+    "date": "2023-04-18",
+    "team1": "Phoenix Suns",
+    "team2": "Los Angeles Clippers",
+    "score": [
+     123,
+     109
+    ]
+   },
+   {
+    "date": "2023-04-19",
+    "team1": "Milwaukee Bucks",
+    "team2": "Miami Heat",
+    "score": [
+     138,
+     122
+    ]
+   },
+   {
+    "date": "2023-04-19",
+    "team1": "Denver Nuggets",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     122,
+     113
+    ]
+   },
+   {
+    "date": "2023-04-19",
+    "team1": "Memphis Grizzlies",
+    "team2": "Los Angeles Lakers",
+    "score": [
+     103,
+     93
+    ]
+   },
+   {
+    "date": "2023-04-20",
+    "team1": "Brooklyn Nets",
+    "team2": "Philadelphia 76ers",
+    "score": [
+     97,
+     102
+    ]
+   },
+   {
+    "date": "2023-04-20",
+    "team1": "Golden State Warriors",
+    "team2": "Sacramento Kings",
+    "score": [
+     114,
+     97
+    ]
+   },
+   {
+    "date": "2023-04-20",
+    "team1": "Los Angeles Clippers",
+    "team2": "Phoenix Suns",
+    "score": [
+     124,
+     129
+    ]
+   },
+   {
+    "date": "2023-04-21",
+    "team1": "Atlanta Hawks",
+    "team2": "Boston Celtics",
+    "score": [
+     130,
+     122
+    ]
+   },
+   {
+    "date": "2023-04-21",
+    "team1": "New York Knicks",
+    "team2": "Cleveland Cavaliers",
+    "score": [
+     99,
+     79
+    ]
+   },
+   {
+    "date": "2023-04-21",
+    "team1": "Minnesota Timberwolves",
+    "team2": "Denver Nuggets",
+    "score": [
+     111,
+     120
+    ]
+   },
+   {
+    "date": "2023-04-22",
+    "team1": "Miami Heat",
+    "team2": "Milwaukee Bucks",
+    "score": [
+     121,
+     99
+    ]
+   },
+   {
+    "date": "2023-04-22",
+    "team1": "Brooklyn Nets",
+    "team2": "Philadelphia 76ers",
+    "score": [
+     88,
+     96
+    ]
+   },
+   {
+    "date": "2023-04-22",
+    "team1": "Los Angeles Lakers",
+    "team2": "Memphis Grizzlies",
+    "score": [
+     111,
+     101
+    ]
+   },
+   {
+    "date": "2023-04-22",
+    "team1": "Los Angeles Clippers",
+    "team2": "Phoenix Suns",
+    "score": [
+     100,
+     112
+    ]
+   },
+   {
+    "date": "2023-04-23",
+    "team1": "Atlanta Hawks",
+    "team2": "Boston Celtics",
+    "score": [
+     121,
+     129
+    ]
+   },
+   {
+    "date": "2023-04-23",
+    "team1": "New York Knicks",
+    "team2": "Cleveland Cavaliers",
+    "score": [
+     102,
+     93
+    ]
+   },
+   {
+    "date": "2023-04-23",
+    "team1": "Minnesota Timberwolves",
+    "team2": "Denver Nuggets",
+    "score": [
+     114,
+     108
+    ]
+   },
+   {
+    "date": "2023-04-23",
+    "team1": "Golden State Warriors",
+    "team2": "Sacramento Kings",
+    "score": [
+     126,
+     125
+    ]
+   },
+   {
+    "date": "2023-04-24",
+    "team1": "Miami Heat",
+    "team2": "Milwaukee Bucks",
+    "score": [
+     119,
+     114
+    ]
+   },
+   {
+    "date": "2023-04-24",
+    "team1": "Los Angeles Lakers",
+    "team2": "Memphis Grizzlies",
+    "score": [
+     117,
+     111
+    ]
+   },
+   {
+    "date": "2023-04-25",
+    "team1": "Boston Celtics",
+    "team2": "Atlanta Hawks",
+    "score": [
+     117,
+     119
+    ]
+   },
+   {
+    "date": "2023-04-25",
+    "team1": "Denver Nuggets",
+    "team2": "Minnesota Timberwolves",
+    "score": [
+     112,
+     109
+    ]
+   },
+   {
+    "date": "2023-04-25",
+    "team1": "Phoenix Suns",
+    "team2": "Los Angeles Clippers",
+    "score": [
+     136,
+     130
+    ]
+   },
+   {
+    "date": "2023-04-26",
+    "team1": "Milwaukee Bucks",
+    "team2": "Miami Heat",
+    "score": [
+     126,
+     128
+    ]
+   },
+   {
+    "date": "2023-04-26",
+    "team1": "Cleveland Cavaliers",
+    "team2": "New York Knicks",
+    "score": [
+     95,
+     106
+    ]
+   },
+   {
+    "date": "2023-04-26",
+    "team1": "Memphis Grizzlies",
+    "team2": "Los Angeles Lakers",
+    "score": [
+     116,
+     99
+    ]
+   },
+   {
+    "date": "2023-04-26",
+    "team1": "Sacramento Kings",
+    "team2": "Golden State Warriors",
+    "score": [
+     116,
+     123
+    ]
+   },
+   {
+    "date": "2023-04-27",
+    "team1": "Atlanta Hawks",
+    "team2": "Boston Celtics",
+    "score": [
+     120,
+     128
+    ]
+   },
+   {
+    "date": "2023-04-28",
+    "team1": "Los Angeles Lakers",
+    "team2": "Memphis Grizzlies",
+    "score": [
+     125,
+     85
+    ]
+   },
+   {
+    "date": "2023-04-28",
+    "team1": "Golden State Warriors",
+    "team2": "Sacramento Kings",
+    "score": [
+     99,
+     118
+    ]
+   },
+   {
+    "date": "2023-04-29",
+    "team1": "Denver Nuggets",
+    "team2": "Phoenix Suns",
+    "score": [
+     125,
+     107
+    ]
+   },
+   {
+    "date": "2023-04-30",
+    "team1": "Sacramento Kings",
+    "team2": "Golden State Warriors",
+    "score": [
+     100,
+     120
+    ]
+   },
+   {
+    "date": "2023-04-30",
+    "team1": "New York Knicks",
+    "team2": "Miami Heat",
+    "score": [
+     101,
+     108
+    ]
+   },
+   {
+    "date": "2023-05-01",
+    "team1": "Boston Celtics",
+    "team2": "Philadelphia 76ers",
+    "score": [
+     115,
+     119
+    ]
+   },
+   {
+    "date": "2023-05-01",
+    "team1": "Denver Nuggets",
+    "team2": "Phoenix Suns",
+    "score": [
+     97,
+     87
+    ]
+   },
+   {
+    "date": "2023-05-02",
+    "team1": "New York Knicks",
+    "team2": "Miami Heat",
+    "score": [
+     111,
+     105
+    ]
+   },
+   {
+    "date": "2023-05-02",
+    "team1": "Golden State Warriors",
+    "team2": "Los Angeles Lakers",
+    "score": [
+     112,
+     117
+    ]
+   },
+   {
+    "date": "2023-05-03",
+    "team1": "Boston Celtics",
+    "team2": "Philadelphia 76ers",
+    "score": [
+     121,
+     87
+    ]
+   },
+   {
+    "date": "2023-05-04",
+    "team1": "Golden State Warriors",
+    "team2": "Los Angeles Lakers",
+    "score": [
+     127,
+     100
+    ]
+   },
+   {
+    "date": "2023-05-05",
+    "team1": "Philadelphia 76ers",
+    "team2": "Boston Celtics",
+    "score": [
+     102,
+     114
+    ]
+   },
+   {
+    "date": "2023-05-05",
+    "team1": "Phoenix Suns",
+    "team2": "Denver Nuggets",
+    "score": [
+     121,
+     114
+    ]
+   },
+   {
+    "date": "2023-05-06",
+    "team1": "Miami Heat",
+    "team2": "New York Knicks",
+    "score": [
+     105,
+     86
+    ]
+   },
+   {
+    "date": "2023-05-06",
+    "team1": "Los Angeles Lakers",
+    "team2": "Golden State Warriors",
+    "score": [
+     127,
+     97
+    ]
+   },
+   {
+    "date": "2023-05-07",
+    "team1": "Philadelphia 76ers",
+    "team2": "Boston Celtics",
+    "score": [
+     116,
+     115
+    ]
+   },
+   {
+    "date": "2023-05-07",
+    "team1": "Phoenix Suns",
+    "team2": "Denver Nuggets",
+    "score": [
+     129,
+     124
+    ]
+   },
+   {
+    "date": "2023-05-08",
+    "team1": "Miami Heat",
+    "team2": "New York Knicks",
+    "score": [
+     109,
+     101
+    ]
+   },
+   {
+    "date": "2023-05-08",
+    "team1": "Los Angeles Lakers",
+    "team2": "Golden State Warriors",
+    "score": [
+     104,
+     101
+    ]
+   },
+   {
+    "date": "2023-05-09",
+    "team1": "Boston Celtics",
+    "team2": "Philadelphia 76ers",
+    "score": [
+     103,
+     115
+    ]
+   },
+   {
+    "date": "2023-05-09",
+    "team1": "Denver Nuggets",
+    "team2": "Phoenix Suns",
+    "score": [
+     118,
+     102
+    ]
+   },
+   {
+    "date": "2023-05-10",
+    "team1": "New York Knicks",
+    "team2": "Miami Heat",
+    "score": [
+     112,
+     103
+    ]
+   },
+   {
+    "date": "2023-05-10",
+    "team1": "Golden State Warriors",
+    "team2": "Los Angeles Lakers",
+    "score": [
+     121,
+     106
+    ]
+   },
+   {
+    "date": "2023-05-11",
+    "team1": "Philadelphia 76ers",
+    "team2": "Boston Celtics",
+    "score": [
+     86,
+     95
+    ]
+   },
+   {
+    "date": "2023-05-11",
+    "team1": "Phoenix Suns",
+    "team2": "Denver Nuggets",
+    "score": [
+     100,
+     125
+    ]
+   },
+   {
+    "date": "2023-05-12",
+    "team1": "Miami Heat",
+    "team2": "New York Knicks",
+    "score": [
+     96,
+     92
+    ]
+   },
+   {
+    "date": "2023-05-12",
+    "team1": "Los Angeles Lakers",
+    "team2": "Golden State Warriors",
+    "score": [
+     122,
+     101
+    ]
+   },
+   {
+    "date": "2023-05-14",
+    "team1": "Boston Celtics",
+    "team2": "Philadelphia 76ers",
+    "score": [
+     112,
+     88
+    ]
+   },
+   {
+    "date": "2023-05-16",
+    "team1": "Denver Nuggets",
+    "team2": "Los Angeles Lakers",
+    "score": [
+     132,
+     126
+    ]
+   },
+   {
+    "date": "2023-05-17",
+    "team1": "Boston Celtics",
+    "team2": "Miami Heat",
+    "score": [
+     116,
+     123
+    ]
+   },
+   {
+    "date": "2023-05-18",
+    "team1": "Denver Nuggets",
+    "team2": "Los Angeles Lakers",
+    "score": [
+     108,
+     103
+    ]
+   },
+   {
+    "date": "2023-05-19",
+    "team1": "Boston Celtics",
+    "team2": "Miami Heat",
+    "score": [
+     105,
+     111
+    ]
+   },
+   {
+    "date": "2023-05-20",
+    "team1": "Los Angeles Lakers",
+    "team2": "Denver Nuggets",
+    "score": [
+     108,
+     119
+    ]
+   },
+   {
+    "date": "2023-05-21",
+    "team1": "Miami Heat",
+    "team2": "Boston Celtics",
+    "score": [
+     128,
+     102
+    ]
+   },
+   {
+    "date": "2023-05-22",
+    "team1": "Los Angeles Lakers",
+    "team2": "Denver Nuggets",
+    "score": [
+     111,
+     113
+    ]
+   },
+   {
+    "date": "2023-05-23",
+    "team1": "Miami Heat",
+    "team2": "Boston Celtics",
+    "score": [
+     99,
+     116
+    ]
+   },
+   {
+    "date": "2023-05-25",
+    "team1": "Boston Celtics",
+    "team2": "Miami Heat",
+    "score": [
+     110,
+     97
+    ]
+   },
+   {
+    "date": "2023-05-27",
+    "team1": "Miami Heat",
+    "team2": "Boston Celtics",
+    "score": [
+     103,
+     104
+    ]
+   },
+   {
+    "date": "2023-05-29",
+    "team1": "Boston Celtics",
+    "team2": "Miami Heat",
+    "score": [
+     84,
+     103
+    ]
+   },
+   {
+    "date": "2023-06-01",
+    "team1": "Denver Nuggets",
+    "team2": "Miami Heat",
+    "score": [
+     104,
+     93
+    ]
+   },
+   {
+    "date": "2023-06-04",
+    "team1": "Denver Nuggets",
+    "team2": "Miami Heat",
+    "score": [
+     108,
+     111
+    ]
+   },
+   {
+    "date": "2023-06-07",
+    "team1": "Miami Heat",
+    "team2": "Denver Nuggets",
+    "score": [
+     94,
+     109
+    ]
+   },
+   {
+    "date": "2023-06-09",
+    "team1": "Miami Heat",
+    "team2": "Denver Nuggets",
+    "score": [
+     95,
+     108
+    ]
+   },
+   {
+    "date": "2023-06-12",
+    "team1": "Denver Nuggets",
+    "team2": "Miami Heat",
+    "score": [
+     94,
+     89
+    ]
+   }
+  ]
+ },
  "2024": {
   "revision": "1392591519",
   "matches": [

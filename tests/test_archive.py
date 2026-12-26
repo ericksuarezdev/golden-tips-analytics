@@ -56,24 +56,38 @@ class ArchiveTests(unittest.TestCase):
     def test_coverage_and_validation(self):
         seed(self.target)
         groups = self.get("seasons").json["seasons"]
-        self.assertEqual(len(groups), 29)
-        self.assertEqual(sum(r["total"] for r in groups), 11469)
+        self.assertEqual(len(groups), 36)
+        self.assertEqual(sum(r["total"] for r in groups), 17711)
         data = self.get("season?league=epl&season=2024-25").json
         finals = [m for m in data["matches"] if m["status"] == "finished"]
         self.assertEqual(sum(t["played"] for t in data["teams"]), 2 * len(finals))
         self.assertEqual(data["model"]["status"], "evaluated")
         self.assertGreaterEqual(data["model"]["test"], 10)
-        self.assertEqual(self.get("season?league=nba&season=2024-25").status_code, 404)
+        self.assertEqual(self.get("season?league=nba&season=2020-21").status_code, 404)
 
     def test_playoffs(self):
-        for season, count in (("2023-24",82), ("2024-25",84), ("2025-26",85)):
+        for season, count in (("2021-22",87), ("2022-23",84), ("2023-24",82), ("2024-25",84), ("2025-26",85)):
             data = self.get("season?league=nba-playoffs&season="+season).json
             self.assertEqual(len(data["matches"]), count)
             self.assertEqual(len(data["teams"]), 16)
             self.assertEqual(sum(t["points"] for t in data["teams"]), count)
             self.assertIn("CC BY-SA 4.0", data["credit"])
             self.assertIn("oldid=", data["credit"])
-            self.assertFalse(data["players"])
+            self.assertTrue(data["players"])
+            self.assertTrue(all(len(p)==9 for p in data["players"]))
+
+    def test_regular_seasons(self):
+        for year, count in enumerate((1202,1206,1221,1228,1214),2021):
+            season = f"{year}-{(year+1)%100}"
+            data = self.get("season?league=nba&season="+season).json
+            self.assertEqual(len(data["matches"]),count)
+            self.assertEqual(len(data["teams"]),30)
+            self.assertEqual(len(data["revisions"]),30)
+            self.assertTrue(all(t["played"]<=82 for t in data["teams"]))
+            self.assertEqual(sum(t["points"] for t in data["teams"]),count)
+            self.assertTrue(data["players"])
+            self.assertTrue(all(len(p)==9 and 0<p[-1]<=82 for p in data["players"]))
+            self.assertIn("CC BY-SA",data["credit"])
 
     def test_player_coverage(self):
         nba = self.get("season?league=nba&season=2014-15").json

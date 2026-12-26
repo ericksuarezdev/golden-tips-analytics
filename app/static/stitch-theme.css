@@ -77,3 +77,6 @@ body :is(.pro-hero h1,.module h2,.auth h1,.score-head h1){font-family:Manrope,sa
  .st-nav button{scroll-snap-align:start}
  .st-split table td,.st-split table th{font-size:11px!important;padding-inline:6px!important}
 }
+.st-sources{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.st-sources a{font-size:13px;color:#57dbad;text-decoration:underline;text-underline-offset:4px}
+.st-year{border:1px solid #395040;border-radius:7px;padding:8px 12px;color:#5de1ac;background:#0b2118;cursor:pointer}.st-year:hover{color:#ffda27;border-color:currentColor}

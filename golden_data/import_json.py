@@ -23,7 +23,7 @@ def import_file(target, path, source, competition, season, *, refresh=False):
         postseason = source.startswith("wikipedia-nba-")
         if postseason != (competition == "nba-playoffs"):
             raise ValueError("Invalid postseason source")
-        sport = "nba" if source == "538-nba" or postseason else "football"
+        sport = "nba" if source == "538-nba" or source.startswith("wiki-regular-") or postseason else "football"
         if not comp or comp["sport"] != sport:
             raise ValueError("Invalid competition for source")
         con.execute("INSERT INTO gd_seasons VALUES (?,?) ON CONFLICT DO NOTHING", (competition, season))

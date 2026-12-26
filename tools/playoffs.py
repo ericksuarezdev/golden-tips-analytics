@@ -39,5 +39,5 @@ def parse(path, year):
 
 
 if __name__ == "__main__":
-    data = {year: parse(Path(sys.argv[1])/f"play{year}",year) for year in (2024,2025,2026)}
+    data = {year: parse(Path(sys.argv[1])/f"play{year}",year) for year in (2022,2023,2024,2025,2026)}
     Path("golden_data/postseason.json").write_text(json.dumps(data, ensure_ascii=False, indent=1)+"\n")

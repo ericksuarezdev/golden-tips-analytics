@@ -19,10 +19,12 @@
     const {seasons} = await api("/golden-data/seasons");
     if (!seasons.length) return empty("Sin temporadas","No hay registros autorizados.");
     const groups = seasons.map(s=>[s.competition_id+"/"+s.season,s.name+" · "+s.season]);
+    const latestNBA=groups.find(([key])=>key.startsWith("nba/"));
+    if(!group&&state.sport==="nba"&&latestNBA)group=latestNBA[0];
     if (!groups.some(([id])=>id===group)) group=groups[0][0];
     const [league,season]=group.split("/");
     const nba=league==="nba"||league==="nba-playoffs";
-    const {teams,matches,model,players,credit,player_source}=await api("/golden-data/season?league="+encodeURIComponent(league)+"&season="+encodeURIComponent(season));
+    const {teams,matches,model,players,credit,player_source,revisions={}}=await api("/golden-data/season?league="+encodeURIComponent(league)+"&season="+encodeURIComponent(season));
     if(requestId!==renderPage.token)return "";
     const names=teams.map(t=>[t.name,t.name]);
     const results=matches.filter(m=>m.status==="finished").reverse();
@@ -40,7 +42,8 @@
       <label>Visitante<select name="away">${options(names,rival||teams[1]?.name)}</select></label>
       <label>Cuota decimal local<input type="number" name="price" min="1.01" step=".01" placeholder="Opcional"></label>
       <button class="btn primary">Simular</button></form><output id="forecast" aria-live="polite"></output>`;
-    const metrics=nba?["WAR","RAPTOR","Ataque","Defensa","Min","Posesiones"]:["Goles","Penales"];
+    const modern=nba&&season>="2021-22";
+    const metrics=modern?["PTS","REB","AST","ROB","TAP","MIN","PJ"]:nba?["WAR","RAPTOR","Ataque","Defensa","Min","Posesiones"]:["Goles","Penales"];
     const playerNames=players.map(([name,team],i)=>[i,name+" · "+team]);
     const comparison=players.length>1?`<div class="filters">
       <label>Jugador A<select id="gtaPlayerA">${options(playerNames,0)}</select></label>
@@ -48,10 +51,10 @@
       <div id="gtaDuel" aria-live="polite">${duel(players,metrics,0,1)}</div>`:"";
     currentPlayers=players;
     currentMetrics=metrics;
-    const roster=players.length?panel(nba?"RAPTOR por equipo":"Goleadores",
-      nba?"Acumulados de temporada regular":"Solo goles registrados. No incluye autogoles.",
+    const roster=players.length?panel(modern?"Promedios por partido":nba?"RAPTOR por equipo":"Goleadores",
+      modern?"Puntos, rebotes, asistencias, robos, tapones y minutos por partido. PJ indica el total disputado.":nba?"Acumulados de temporada regular":"Solo goles registrados. No incluye autogoles.",
       '<label>Buscar jugador o equipo<input type="search" id="playerFilter"></label><div id="seasonPlayers">'+
-      table(nba?["Jugador","Equipo","WAR","RAPTOR","Ataque","Defensa","Min","Posesiones"]:["Jugador","Equipo","Goles","Penales"],
+      table(["Jugador","Equipo",...metrics],
         players.map(p=>row(p.map(esc))))+'</div><p>'+esc(player_source)+'</p>'):"";
     const playoff=league==="nba-playoffs";
     const tab=(title,body)=>panel(title,"",body);
@@ -67,18 +70,25 @@
     const chooseTeam=(id,label,i)=>`<label>${label}<select id="${id}">${options(names,teams[i]?.name)}</select></label>`;
     const winners=teams.filter(t=>t.played).sort((a,b)=>b.elo-a.elo);
     const creditLine='<p class="source-credit">'+esc(credit)+'</p>';
-    const otherSeason=nba?"nba/2014-15":"epl/2025-26";
-    const noPlayers=!groups.some(([id])=>id===otherSeason)?"<p>Sin registros individuales autorizados.</p>":`<p>Esta temporada no incluye datos individuales autorizados.</p><button type="button" class="btn primary" data-players-season="${otherSeason}">Ver ${nba?"NBA 2014-15":"Premier League 2025-26"}</button>`;
+    const otherSeason=nba?"nba/2025-26":"epl/2025-26";
+    const noPlayers=!groups.some(([id])=>id===otherSeason)?"<p>Sin registros individuales autorizados.</p>":`<p>Esta temporada no incluye datos individuales autorizados.</p><button type="button" class="btn primary" data-players-season="${otherSeason}">Ver ${nba?"NBA 2025-26":"Premier League 2025-26"}</button>`;
     const standingsNote=playoff?"Victorias acumuladas en eliminatorias. No incluye temporada regular.":nba?
       "Temporada regular · orden por victorias y diferencia de puntos":
       "Tres puntos por victoria. Incluye eliminatorias disponibles y no aplica sanciones oficiales.";
     const performance=teams.map(t=>[t.name,form(t.name)]);
     const saved=teams.filter(t=>favorites.has(t.name));
+    const sources=Object.entries(revisions).map(([name,id])=>
+      `<a rel="noopener noreferrer" target="_blank" href="https://en.wikipedia.org/w/index.php?oldid=${encodeURIComponent(id)}">${esc(name)} ↗</a>`).join("");
+    const annual=nba?seasons.filter(s=>s.competition_id==="nba"&&s.season>="2021-22"):[];
+    const seasonLink=s=>s?`<button class="st-year" data-players-season="${esc(s.competition_id+"/"+s.season)}">${s.total} ↗</button>`:"—";
+    const history=annual.length?panel("NBA · Cinco temporadas","Partidos cotejados por fase. Selecciona una cifra para abrir la temporada.",
+      table(["Temporada","Regular","Cobertura","Playoffs"],annual.map(s=>row([esc(s.season),seasonLink(s),pct(s.total/1230),
+        seasonLink(seasons.find(r=>r.season===s.season&&r.competition_id==="nba-playoffs"))])))):"";
     const screens=[
-      ["Resumen",summary([["Equipos",teams.length],["Finalizados",results.length],["Programados",upcoming.length],["Sin confirmar",matches.length-results.length-upcoming.length]])+
+      ["Resumen",summary([["Equipos",teams.length],["Finalizados",results.length],["Programados",upcoming.length],modern&&!playoff?["Sin cotejar",1230-results.length]:["Sin confirmar",matches.length-results.length-upcoming.length]])+
         '<div class="st-split">'+tab("Últimos resultados",fixtures(results.slice(0,5)))+
         tab("Líderes por Elo",bars(winners.slice(0,5).map(t=>[t.name,t.elo]),Math.ceil(winners[0]?.elo||1500)))+'</div>'+
-        tab("Próximos encuentros",fixtures(upcoming.slice(0,6)))],
+        history+(nba?"":tab("Próximos encuentros",fixtures(upcoming.slice(0,6))))],
       ["Calendario",panel("Calendario","Fechas de la fuente, sujetas a cambios.",fixtures(upcoming))],
       ["Resultados",panel("Resultados","Solo encuentros con marcador registrado.",fixtures(results))],
       ["Clasificación",panel("Clasificación calculada",standingsNote,rank)],
@@ -101,12 +111,14 @@
         saved.length?fixtures(alerts):'<button class="btn primary" data-view="13">Elegir favoritos</button>')],
       ["Fuentes",tab("Cobertura de la temporada",summary([["Partidos",matches.length],["Marcadores",results.length],["Perfiles",players.length]])+
         '<p class="source-credit">'+esc(player_source||"Sin fuente individual en esta temporada.")+'</p>'+
-        '<p>Último marcador registrado · '+esc(results[0]?.day||"—")+'</p>')]
+        '<div class="st-sources">'+sources+'</div><p>Último marcador registrado · '+esc(results[0]?.day||"—")+'</p>')]
     ];
     const nav='<nav class="st-nav" aria-label="Secciones del archivo">'+screens.map(([name],i)=>
       `<button type="button" data-view="${i}" aria-pressed="${view===i}">${name}</button>`).join("")+'</nav>';
-    const html='<div class="archive">'+heading(playoff?"NBA · Playoffs":nba?"NBA · Temporada regular":"Archivo de fútbol",
-      "Último marcador · "+(results[0]?.day||"—"))+controls+nav+
+    const coverage=modern&&!playoff?`<p class="source-credit">Fase regular · ${results.length} de 1.230 partidos cotejados. Clasificación parcial.</p>`:"";
+    const switcher=latestNBA&&!nba?`<button type="button" class="btn" data-players-season="${esc(latestNBA[0])}">NBA · ${esc(latestNBA[1].split(" · ").pop())} ↗</button>`:"";
+    const html='<div class="archive">' +heading(playoff?"NBA · Playoffs":nba?"NBA · Temporada regular":"Archivo de fútbol",
+      "Último marcador · "+(results[0]?.day||"—"),switcher)+coverage+controls+nav+
       screens.map(([,body],i)=>`<div class="st-view" data-screen="${i}" ${view===i?"":"hidden"}>${body}</div>`).join("")+creditLine+"</div>";
     updateTeam=()=>{
       const team=byId("stTeam").value;

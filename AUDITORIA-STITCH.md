@@ -2,6 +2,10 @@
 
 Rama `stitch-redesign`, PR #4. Referencia inicial `f07871b`. La revisión cubrió el arranque, plantillas, navegación, API, control de acceso, procedencia, sincronización, modelos, copias y configuración del servicio. Queda pendiente el cotejo visual de las 16 pantallas. El ZIP no estaba en el árbol de Git, su historial accesible ni los archivos compartidos.
 
+## Ampliación NBA · Cinco temporadas
+
+[Informe de cobertura, 150 referencias de origen y licencias](golden_data/NBA.md). Se verificaron 6.071 partidos de temporada regular por coincidencia de las dos fichas y 422 partidos de playoffs por suma de periodos. Se incorporaron 4.160 perfiles por equipo y fase. En Chromium se abrieron las diez combinaciones de año y fase, se cotejaron sus recuentos, los siete campos del comparador, los enlaces a las fuentes y el simulador de margen. [Resumen](docs/qa/nba.png) · [Móvil](docs/qa/nba-movil.png) · [Selector de temporada](docs/qa/nba-campanas.png).
+
 ## Segunda integración · Archivo deportivo
 
 En **Ligas y favoritos** se puede acceder a 16 vistas propias con el tema Stitch del proyecto. Resumen, calendario, resultados, clasificación, equipos, rachas, cara a cara, jugadores, comparador, simulador, cuotas, ratings, backtesting, favoritos, alertas y fuentes. Falta verificar la correspondencia con los originales del ZIP. El filtro de partidos abre resultados y se aplica también al calendario.
@@ -28,16 +32,18 @@ Las 16 vistas se abrieron en Chromium a 390 y 1366 px. Se probaron el filtro de 
 | Fútbol 2026-27 | 2.916 | 470 | Último marcador el 20 de septiembre de 2026 |
 | NBA 2013-14 y 2014-15 | 2.460 | 2.460 | Solo temporada regular |
 | NBA 2023-24 a 2025-26 | 251 | 251 | Solo playoffs, 82, 84 y 85 partidos |
+| NBA 2021-22 y 2022-23 | 171 | 171 | Playoffs |
+| NBA 2021-22 a 2025-26 | 6.071 | 6.071 | Fase regular parcial |
 
-Los 11.469 registros incluyen 9.011 marcadores. Al comprobar la sincronización había 1.623 partidos programados y 835 sin marcador confirmado. Las tablas excluyen resultados desconocidos.
+Los 17.711 registros incluyen 15.253 marcadores. Al comprobar la sincronización había 1.623 partidos programados y 835 sin marcador confirmado. Las tablas excluyen resultados desconocidos.
 
 [OpenFootball](https://github.com/openfootball/football.json/tree/d2e7f3a19cc33c927bc094a6206e6251475cfa20) publica con CC0. Se verificaron también las licencias de england, espana, deutschland, italy y europe. Se reutilizaron los eventos enlazados desde la beta para 1.751 partidos y 1.411 registros de goleador por equipo. No se atribuyen autogoles ni se infieren minutos o asistencias.
 
-[FiveThirtyEight](https://github.com/fivethirtyeight/data) publica Historical NBA Elo y RAPTOR bajo [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). La beta aporta 1.123 registros de jugador por equipo y temporada, fechas normalizadas y métricas redondeadas. Crédito de partidos a Basketball-Reference.com según la fuente. La fase regular reciente de NBA, cuotas en vivo y escudos oficiales nuevos siguen pendientes de una fuente con permisos verificables. Se preservaron los módulos anteriores y los distintivos con iniciales.
+[FiveThirtyEight](https://github.com/fivethirtyeight/data) publica Historical NBA Elo y RAPTOR bajo [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). La beta aporta 1.123 registros de jugador por equipo y temporada, fechas normalizadas y métricas redondeadas. Crédito de partidos a Basketball-Reference.com según la fuente. Los 79 partidos de fase regular sin cotejar, las cuotas en vivo y escudos oficiales nuevos siguen pendientes de una fuente con permisos verificables. Se preservaron los módulos anteriores y los distintivos con iniciales.
 
 ## Verificación local
 
-- Antes del cambio pasaron 73 pruebas y se omitió PostgreSQL. Al final pasaron 81 con SQLite y PostgreSQL 16.2 temporal mediante `python -m pytest -q tests golden_data`. Hubo un aviso de obsolescencia de AnyIO en el entorno de pruebas. También pasaron compileall, node --check y git diff --check.
+- Antes del cambio pasaron 73 pruebas y se omitió PostgreSQL. Al final pasaron 82 con SQLite y PostgreSQL 16.2 temporal mediante `python -m pytest -q tests golden_data`. Hubo un aviso de obsolescencia de AnyIO en el entorno de pruebas. También pasaron compileall, node --check y git diff --check.
 - Chromium y Gunicorn comprobaron el acceso de administración, salud, beta, selección de temporada, favorito, Monte Carlo con cuota, cambio a NBA, búsqueda de jugadores, comparador y margen. Se abrieron las 21 secciones del menú a 390 px sin desbordamiento horizontal de página. Las tablas anchas permiten desplazamiento interno. Capturas del comparador en [escritorio](docs/qa/escritorio.png) y [móvil](docs/qa/movil.png). No se certificaron todos los controles ni otros navegadores.
 - La actualización real de OpenFootball procesó las ocho competiciones 2026-27. El Blueprint validó contra el [esquema de Render](https://render.com/schema/render.yaml.json). No se ejecutó despliegue ni restauración de producción.
 

@@ -108,10 +108,44 @@ def seed_playoffs(target):
             import_file(target, path, source, "nba-playoffs", f"{int(year)-1}-{year[-2:]}")
 
 
+def seed_nba(target):
+    from golden_data.import_json import key
+    data = json.loads(gzip.decompress(Path(__file__).with_name("nba.json.gz").read_bytes()))
+    for year, dataset in data.items():
+        season = f"{int(year)-1}-{year[-2:]}"
+        source = "wiki-regular-" + year
+        with db_session(target) as con:
+            con.execute("INSERT INTO gd_sources VALUES (?,?,?,?,?,1) ON CONFLICT DO NOTHING",
+                        (source, f"https://en.wikipedia.org/wiki/{int(year)-1}–{year[-2:]}_NBA_season",
+                         "CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/", "2026-12-26"))
+            if not con.execute("SELECT 1 FROM gd_sources WHERE source_id=? AND approved=1", (source,)).fetchone():
+                continue
+            count = con.execute("SELECT COUNT(*) AS n FROM gd_matches WHERE source_id=?", (source,)).fetchone()["n"]
+        if count != len(dataset["games"]):
+            matches = [dict(date=day, team1=h, team2=a, score=[x,y]) for day,h,a,x,y in dataset["games"]]
+            with TemporaryDirectory() as tmp:
+                path = Path(tmp) / "games.json"
+                path.write_text(json.dumps(matches), encoding="utf8")
+                import_file(target, path, source, "nba", season)
+        with db_session(target) as con:
+            imported = con.execute("SELECT COUNT(*) AS n FROM gd_profiles WHERE source_id=?", (source,)).fetchone()["n"]
+            if imported == len(dataset["players"]):
+                continue
+            has_playoffs = con.execute(
+                "SELECT 1 FROM gd_seasons WHERE competition_id=? AND season=?", ("nba-playoffs",season)).fetchone()
+            for phase, name, team, *stats in dataset["players"]:
+                league = "nba" if phase == "regular season" else "nba-playoffs"
+                if league == "nba-playoffs" and not has_playoffs:
+                    continue
+                con.execute("INSERT INTO gd_profiles VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
+                            (source, league, season, key(team,name), name, team, json.dumps(stats)))
+
+
 def seed(target):
     seed_football(target)
     seed_profiles(target)
     seed_playoffs(target)
+    seed_nba(target)
 
 
 if __name__ == "__main__":

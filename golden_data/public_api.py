@@ -1,4 +1,7 @@
+import gzip
 import json
+from functools import lru_cache
+from pathlib import Path
 from datetime import date, timedelta
 from flask import Blueprint, jsonify, request
 from app.db import db_session
@@ -45,6 +48,12 @@ def players():
     return jsonify(statistics=[dict(r) for r in rows])
 
 
+@lru_cache(maxsize=1)
+def nba_revisions():
+    data = json.loads(gzip.decompress(Path(__file__).with_name("nba.json.gz").read_bytes()))
+    return {year: detail["revisions"] for year, detail in data.items()}
+
+
 @golden_api.get("/seasons")
 def seasons():
     with db_session(targets()["production"]) as con:
@@ -52,7 +61,7 @@ def seasons():
             SELECT c.competition_id, c.name, m.season, COUNT(*) AS total
             FROM gd_matches m JOIN gd_sources s ON m.source_id=s.source_id
             JOIN gd_competitions c ON c.competition_id=m.competition_id
-            WHERE s.approved=1 AND m.source_id IN ('openfootball-json','538-nba','wikipedia-nba-2024','wikipedia-nba-2025','wikipedia-nba-2026') AND m.status<>'superseded'
+            WHERE s.approved=1 AND m.source_id IN ('openfootball-json','538-nba','wiki-regular-2022','wiki-regular-2023','wiki-regular-2024','wiki-regular-2025','wiki-regular-2026','wikipedia-nba-2022','wikipedia-nba-2023','wikipedia-nba-2024','wikipedia-nba-2025','wikipedia-nba-2026') AND m.status<>'superseded'
             GROUP BY c.competition_id,c.name,m.season
             ORDER BY m.season DESC,c.name
         """).fetchall()
@@ -68,7 +77,7 @@ def season():
             FROM gd_matches m JOIN gd_sources s ON m.source_id=s.source_id
             JOIN gd_teams h ON m.home_id=h.team_id
             JOIN gd_teams a ON m.away_id=a.team_id
-            WHERE s.approved=1 AND m.source_id IN ('openfootball-json','538-nba','wikipedia-nba-2024','wikipedia-nba-2025','wikipedia-nba-2026') AND m.status<>'superseded'
+            WHERE s.approved=1 AND m.source_id IN ('openfootball-json','538-nba','wiki-regular-2022','wiki-regular-2023','wiki-regular-2024','wiki-regular-2025','wiki-regular-2026','wikipedia-nba-2022','wikipedia-nba-2023','wikipedia-nba-2024','wikipedia-nba-2025','wikipedia-nba-2026') AND m.status<>'superseded'
               AND m.competition_id=? AND m.season=?
             ORDER BY m.match_date,m.external_id
         """, (request.args.get("league"), request.args.get("season"))).fetchall()
@@ -98,6 +107,15 @@ def season():
         credit = ("Colaboradores de Wikipedia en inglés · NBA playoffs · " + source_url +
                   " · Fechas y marcadores reordenados. Adaptación bajo CC BY-SA 4.0 · "
                   "https://creativecommons.org/licenses/by-sa/4.0/")
-    return jsonify(matches=matches, players=players, credit=credit,
+    revisions = {}
+    if sport == "nba" and request.args.get("season","") >= "2021-22":
+        if request.args.get("league") == "nba":
+            credit = ("Colaboradores de Wikipedia en inglés · Fase regular parcial. Solo se incluyen "
+                      "marcadores que coinciden en las fichas de ambos equipos. Datos reordenados "
+                      "bajo CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/")
+        if players or request.args.get("league") == "nba":
+            revisions = nba_revisions().get(str(int(request.args["season"][:4])+1), {})
+            credit += " Promedios individuales de las fichas de equipo disponibles. Consulta Fuentes."
+    return jsonify(matches=matches, players=players, credit=credit, revisions=revisions,
                    player_source=profiles[0]["source_url"] if profiles else None,
                    **standings(matches, sport))
