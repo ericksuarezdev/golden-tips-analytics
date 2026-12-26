@@ -18,6 +18,14 @@ COMPETITIONS = {
     "belgium": "Liga de Bélgica", "colombia": "Liga colombiana",
     "brazil": "Brasileirão", "argentina": "Liga argentina", "liga-mx": "Liga MX",
     "mls": "MLS", "chile": "Liga chilena", "uruguay": "Liga uruguaya",
+    "colombia-b": "Torneo BetPlay", "colombia-cup": "Copa BetPlay",
+    "colombia-supercup": "Superliga colombiana", "brazil-b": "Brasileirão Série B",
+    "brazil-cup": "Copa do Brasil", "argentina-cup": "Copa Argentina",
+    "us-open-cup": "US Open Cup", "chile-cup": "Copa Chile",
+    "peru": "Liga 1 Perú", "ecuador": "LigaPro Ecuador",
+    "paraguay": "Primera División Paraguay", "bolivia": "Primera División Bolivia",
+    "venezuela": "Liga FUTVE", "concacaf-champions": "Concacaf Champions Cup",
+    "leagues-cup": "Leagues Cup",
     "nba": "NBA",
 }
 
