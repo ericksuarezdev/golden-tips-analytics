@@ -13,7 +13,7 @@ def app(environ, start_response):
     path, method = environ['PATH_INFO'], environ['REQUEST_METHOD']
     status, mime, body = "200 OK", "text/html; charset=utf-8", PAGE
     headers = [('Content-Security-Policy', POLICY), ('Referrer-Policy', 'no-referrer'),
-               ('X-Content-Type-Options', 'nosniff'), ('Cache-Control', 'public, max-age=120, stale-while-revalidate=86400' if path in ("/", "/index.html") else "no-store"),
+               ('X-Content-Type-Options', 'nosniff'), ('Cache-Control', 'no-cache, must-revalidate' if path in ("/", "/index.html") else "no-store"),
                ('Vary', 'Accept-Encoding')]
     if method not in ('GET', 'HEAD'):
         status, body = '405 Method Not Allowed', b''
