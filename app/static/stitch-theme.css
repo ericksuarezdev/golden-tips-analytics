@@ -1,0 +1,24 @@
+/* Stitch design system: editorial dark, no simulated data. */
+:root{--gold:#FFD700;--emerald:#26C289;--v9-bg:#000;--v9-panel:#0B0B0B;--v9-line:#2A2A2A;color-scheme:dark}
+body,.shell,.sidebar,.topbar{background:#000!important;color:#fff}
+body,button,input,select{font-family:Inter,system-ui,sans-serif}
+.workspace{max-width:1800px;padding-inline:clamp(12px,2vw,32px)}
+.workspace h1,.workspace h2,.workspace h3,.brand b{font-family:Manrope,Inter,system-ui,sans-serif;letter-spacing:-.025em}
+.workspace #content :is(.card,.panel,.stat-card,.metric-card,.table-wrap,.kpi),#golden-data-panel,#gd-results>section{background:#0B0B0B!important;border:1px solid #2A2A2A!important;border-radius:12px!important;box-shadow:none!important}
+.workspace>.v9-hero:first-child{min-height:0!important;padding:24px!important;background:#0B0B0B!important;border:1px solid #2A2A2A!important;box-shadow:none!important}
+.workspace>.v9-hero:first-child:after{display:none}
+.workspace>.v9-hero:first-child h1{font-size:clamp(28px,3vw,36px)!important;line-height:1.17;font-weight:800}
+.v9-hero h1 em{color:#FFD700!important;text-shadow:none!important}
+.v9-quicklinks button{background:#161616!important;border-color:#2A2A2A!important;box-shadow:none}
+.sidebar .nav-item{min-height:44px;border-radius:8px!important}
+.sidebar .nav-item.active,.sport-switch button.active,.gta-mobile-dock button[aria-current=page]{background:#221B00!important;color:#FFD700!important;box-shadow:inset 3px 0 #FFD700}
+.workspace #content :is(h1,h2,h3){color:#fff!important}
+.workspace #content table{font-variant-numeric:tabular-nums}
+.workspace #content th,#gd-results th{background:#161616!important;color:#A8A8A8!important}
+.workspace #content td,#gd-results td{border-color:#2A2A2A!important}
+.workspace #content tr:hover td{background:#222!important}
+.workspace #content :is(input,select),.global-search{background:#161616!important;color:#fff!important;border-color:#2A2A2A!important}
+.v9-actions button:first-child,.workspace #content .btn.primary{background:#FFD700!important;color:#000!important;box-shadow:none!important}
+:where(button,a,input,select):focus-visible{outline:2px solid #FFD700;outline-offset:3px}
+@media(max-width:760px){.workspace{padding-inline:12px}.workspace>.v9-hero:first-child{padding:16px!important}.v9-quicklinks{grid-template-columns:1fr!important}.v9-quicklinks button{padding:12px!important}.gta-mobile-dock{background:#0B0B0B!important;border-color:#2A2A2A!important}.workspace #content .table-wrap{overflow-x:auto}}
+@media(prefers-reduced-motion:reduce){.nav-item,.v9-quicklinks button{transition:none!important;transform:none!important}}
