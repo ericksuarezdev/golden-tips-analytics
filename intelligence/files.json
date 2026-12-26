@@ -1,0 +1,202 @@
+{
+  "football.json/2024-25/en.1.json": [
+    "en.1",
+    2024,
+    "c3d18f552d83382cd4b6b21127adbbfe38e7f8618ddc979fb5404f2df07d0a75"
+  ],
+  "football.json/2024-25/es.1.json": [
+    "es.1",
+    2024,
+    "3434ca36516f4d348271d38e03162600b9f2e0c8ed468b742f283b7d68d07b33"
+  ],
+  "football.json/2024-25/de.1.json": [
+    "de.1",
+    2024,
+    "f473d6595e6c29ebedc08b09177aed6a6b2ff0fa8378b82f51dea469139f44c3"
+  ],
+  "football.json/2024-25/it.1.json": [
+    "it.1",
+    2024,
+    "7d9bb936de3ccaeec54d57371512a58a5eeb21277e7d5f0882911a834d22b659"
+  ],
+  "football.json/2024-25/fr.1.json": [
+    "fr.1",
+    2024,
+    "90e9974afe6597452622387ad218f6b0011a5f91f1b426f05152f5b9c105e355"
+  ],
+  "football.json/2024-25/nl.1.json": [
+    "nl.1",
+    2024,
+    "e6398379f3d68eb2863cc7dcac12c60219ab186614366bb86560039638b2f6c5"
+  ],
+  "football.json/2024-25/pt.1.json": [
+    "pt.1",
+    2024,
+    "204a047e80abae556e9aed6afede82335d93866a49b479f585313ae5e7a9ecff"
+  ],
+  "football.json/2024-25/en.2.json": [
+    "en.2",
+    2024,
+    "65b13a9e769ac2ed78a3c3f628cb5d76e196d514d4eeb7e0f743a8dd332d8e4f"
+  ],
+  "football.json/2024-25/uefa.cl.json": [
+    "uefa.cl",
+    2024,
+    "12d6dc343a83ec353efbb89f84186a20d3f5c11aee1f10fdebe2219754d4a1b6"
+  ],
+  "south-america/colombia/2024_co1.txt": [
+    "co.1",
+    2024,
+    "94ce01499dd57f63ee969659bcb275f8c78159d5c8d12de05e31d1119fdaa7b8"
+  ],
+  "south-america/copa-libertadores/2024_copas.txt": [
+    "sud",
+    2024,
+    "b20962acaa9bf6c9d372f4e1a16294c101dee43cc3a827a39ad5c672194214a6"
+  ],
+  "south-america/copa-libertadores/2024_copal.txt": [
+    "lib",
+    2024,
+    "620d352bb82d0e3168f278be3b76e3abe00fac752c4342ddf3071be498daa03e"
+  ],
+  "football.json/2025-26/en.1.json": [
+    "en.1",
+    2025,
+    "d6070bdf731546ccf97767f062e8af4bd26dd309dee69f6092025bf9c78f43c1"
+  ],
+  "football.json/2025-26/es.1.json": [
+    "es.1",
+    2025,
+    "b40397d8e62c640138548d57a1a9f76150549213d2a07fcbbb90ed0eabc6ccea"
+  ],
+  "football.json/2025-26/de.1.json": [
+    "de.1",
+    2025,
+    "17d0999db6281e6365823acdbce41a4f01dd469eac63e1f897e4e47c02906672"
+  ],
+  "football.json/2025-26/it.1.json": [
+    "it.1",
+    2025,
+    "28f7773dea86345aeb0cbb4aff2f90231033f7ed855219e70fdd1cf45d4d7e7f"
+  ],
+  "football.json/2025-26/fr.1.json": [
+    "fr.1",
+    2025,
+    "3e9403445dd96f4bb7f740de22d4ea7e3ea7d640777a12eab621ae4d4dbf3bc7"
+  ],
+  "football.json/2025-26/nl.1.json": [
+    "nl.1",
+    2025,
+    "67b38b62062641055946f99f0f393e44ac22a7df3021d4fc7ba1bb6adf94df30"
+  ],
+  "football.json/2025-26/pt.1.json": [
+    "pt.1",
+    2025,
+    "885785b35cbba2d148e7cae7dd2453fabcc0f6c1f614a7883e83abcf79b3b624"
+  ],
+  "football.json/2025-26/en.2.json": [
+    "en.2",
+    2025,
+    "492a2fad47b787d694a33f06c6a9828fcb91f6351e2466385550c9a2d98a44ae"
+  ],
+  "football.json/2025/br.1.json": [
+    "br.1",
+    2025,
+    "0fcc4647256b2e1f58b50f1372b751aeb7e6aacb5b8cd747579dd7ab71303fbb"
+  ],
+  "south-america/colombia/2025_co1.txt": [
+    "co.1",
+    2025,
+    "344077bf938fd58817afe5d61850a259a2a339985c278b6dd924f43a52f68d18"
+  ],
+  "south-america/copa-libertadores/2025_copas.txt": [
+    "sud",
+    2025,
+    "7e118c27f290ae87d2019ea524c5cfe993431ebbac3896fdeff6a03dd208cdf9"
+  ],
+  "south-america/copa-libertadores/2025_copal.txt": [
+    "lib",
+    2025,
+    "a83944dfbc0ecd0eedc3b43ad9004f0b9ade64dbcd7fca41e183ec763bca03ff"
+  ],
+  "football.json/2026-27/en.1.json": [
+    "en.1",
+    2026,
+    "bb91f0ab3e8359df163bb9ec98549bfed85e200dd4c32f3bd606b5890d932dd2"
+  ],
+  "football.json/2026-27/es.1.json": [
+    "es.1",
+    2026,
+    "4b1a9906e3f2b279a1f25497a38f2f58e21ec19ea726b882fa646da7c07bc0e0"
+  ],
+  "football.json/2026-27/de.1.json": [
+    "de.1",
+    2026,
+    "07fab65d4a1de8ce4c8472da9ccf4d1d2b145ecd5abdc5b6d4250a5c119d7681"
+  ],
+  "football.json/2026-27/it.1.json": [
+    "it.1",
+    2026,
+    "721a6c220fecb8208287e41401fa2fce652cd23765ce58a39bf98cdaa3d528ad"
+  ],
+  "football.json/2026-27/fr.1.json": [
+    "fr.1",
+    2026,
+    "f875275f835e378fc8c4e7d48c7a2f327e7d426237bd057fe652fd47f30b5a4f"
+  ],
+  "football.json/2026-27/nl.1.json": [
+    "nl.1",
+    2026,
+    "970507a228aa4ccd2968d52a9862b0d2844148bc548bc7ffe5e83d1c0d8f0517"
+  ],
+  "football.json/2026-27/pt.1.json": [
+    "pt.1",
+    2026,
+    "57cac2d6caab5a303d0b846ce523462b4571da10766a128ac0a5102bd0182e7e"
+  ],
+  "football.json/2026-27/en.2.json": [
+    "en.2",
+    2026,
+    "869f91d6f0c3d48e50c3a7c05d5a220e309077c47ff48a15f3848b78bc346d45"
+  ],
+  "football.json/2026/br.1.json": [
+    "br.1",
+    2026,
+    "828be04070293393096d88f13c9e7f06784516963843ff09ba47fedd08c4e171"
+  ],
+  "south-america/copa-libertadores/2026_copal.txt": [
+    "lib",
+    2026,
+    "6660b870b44164869c6710f385440d77421ff9eb17a246a163e6fe436caadd12"
+  ],
+  "worldcup.json/2018/worldcup.json": [
+    "wc",
+    2018,
+    "6af380e875cc52fe12073ab7862fbe8d3e5505ee029cb84d8b5480bf6d603d11"
+  ],
+  "worldcup.json/2022/worldcup.json": [
+    "wc",
+    2022,
+    "f4f0499c30076bc8e3702f400765900797fb22212a32aaa8137e1dfc49449a68"
+  ],
+  "worldcup.json/2026/worldcup.json": [
+    "wc",
+    2026,
+    "0ae2c18109b5aa86bc11928b43586ca430c234804d5bbf808d2c3bf2051ecfca"
+  ],
+  "euro.json/2020/euro.json": [
+    "euro",
+    2020,
+    "c94006eded92eb8ab00eb291d8573c4a3522f095e6c94e3decd3cf9dcfcfe07e"
+  ],
+  "euro.json/2024/euro.json": [
+    "euro",
+    2024,
+    "fdb4b858cc88603e69fe3b1ce34923fc6b69a774d4c8416f2d166ea57c556609"
+  ],
+  "worldcup.json/2025/clubworldcup.json": [
+    "cwc",
+    2025,
+    "25605630c5b6c62f13ba8753e0758d88eae6fdfb2ad17f7c474d2ab0ddedfaff"
+  ]
+}

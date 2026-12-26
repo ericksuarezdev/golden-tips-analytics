@@ -29,7 +29,15 @@ def nba(doc, asof):
 
 def sync(db, comp, year, raw, asof):
     source = "bdl" if comp == "nba" else "openfootball"
-    if comp not in [*LEAGUES, "nba"]:
+    source = {
+        "wc": "worldcup",
+        "cwc": "worldcup",
+        "euro": "euro",
+        "co.1": "south",
+        "lib": "south",
+        "sud": "south",
+    }.get(comp, source)
+    if comp not in [*LEAGUES, "nba", "wc", "cwc", "euro", "co.1", "lib", "sud"]:
         raise ValueError("competition")
     origin = f"{comp}/{year}/" + hashlib.sha256(raw).hexdigest()
     changed = 0

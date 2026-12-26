@@ -6,6 +6,9 @@ CREATE TABLE IF NOT EXISTS sources(
  allow_results boolean NOT NULL DEFAULT false, public_export boolean NOT NULL DEFAULT false);
 INSERT INTO sources VALUES
  ('openfootball','https://github.com/openfootball/football.json/blob/d2e7f3a19cc33c927bc094a6206e6251475cfa20/LICENSE.md','2026-12-25',true,false),
+ ('south','https://github.com/openfootball/south-america/blob/87c56de7a684f1de9e907e22ea09e990284a3e93/LICENSE.md','2026-12-25',true,false),
+ ('worldcup','https://github.com/openfootball/worldcup.json/blob/80111f3af1dc58cadda66ac90f139cd440ad1dd4/LICENSE.md','2026-12-25',true,false),
+ ('euro','https://github.com/openfootball/euro.json/blob/7bbf6309bdda6896d6bb9ca218c1e15eaf418ce3/LICENSE.md','2026-12-25',true,false),
  ('bdl','https://www.balldontlie.io/terms.html','2026-12-25',true,false)
 ON CONFLICT DO NOTHING;
 CREATE TABLE IF NOT EXISTS competitions(id text PRIMARY KEY, name text UNIQUE NOT NULL, sport text NOT NULL CHECK(sport IN ('football','nba')));

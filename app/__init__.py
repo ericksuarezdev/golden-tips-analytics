@@ -58,6 +58,12 @@ def create_app(test_config=None):
     app.register_blueprint(v8,url_prefix="/api/v8")
     app.register_blueprint(api,url_prefix="/api")
     app.register_blueprint(analytics,url_prefix="/api/analytics")
+    if app.config.get("DI_DSN") or os.getenv("DI_DSN"):
+        if not os.getenv("APP_PASSWORD") and not app.testing:
+            raise RuntimeError("DI_DSN requires APP_PASSWORD")
+        app.config["DI_DSN"]=app.config.get("DI_DSN") or os.environ["DI_DSN"]
+        from intelligence.api import api as intelligence_api
+        app.register_blueprint(intelligence_api)
     if os.getenv("GOLDEN_DATA_PRODUCTION_DB") and os.getenv("GOLDEN_DATA_LAB_DB"):
         from golden_data.environments import initialize_environments
         from golden_data.public_api import golden_api
