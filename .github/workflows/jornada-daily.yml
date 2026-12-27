@@ -1,0 +1,32 @@
+name: Jornada daily trigger
+on:
+  schedule:
+    - cron: '37 11 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/jornada-daily.yml']
+permissions: {}
+concurrency:
+  group: jornada-daily-trigger
+  cancel-in-progress: false
+jobs:
+  request-refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Request the archive refresh under the shared server quotas
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --fail --silent --show-error --max-time 115 \
+            --retry 1 --retry-delay 15 --retry-max-time 135 \
+            --output "$RUNNER_TEMP/seasons.json" \
+            'https://golden-tips-analytics-v8.onrender.com/archivo/golden-data/seasons'
+          python - <<'PY'
+          import json, os, pathlib
+          data = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "seasons.json").read_bytes())
+          if not isinstance(data.get("seasons"), list) or not data["seasons"]:
+              raise SystemExit("Archive missing or empty")
+          print("Archive responded. Verify persisted timestamps separately in Neon.")
+          PY
