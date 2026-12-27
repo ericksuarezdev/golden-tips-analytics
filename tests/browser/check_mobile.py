@@ -30,7 +30,11 @@ def test_archive(browser, width):
     else:
         expect(page.locator(".dock")).to_be_hidden()
     page.locator(".sports button").filter(has_text="NBA").click()
-    expect(page.locator("#pageTitle")).to_have_text("NBA", timeout=45_000)
+    expect(page.locator("#competition")).to_have_value("nba", timeout=45_000)
+    expect(page.locator(".sports button").filter(has_text="NBA")).to_have_attribute("aria-pressed","true")
+    expect(page.locator("#pageTitle")).to_have_text("Comparar equipos" if width <= 850 else "NBA")
+    expect(page.locator("#intro")).to_contain_text("NBA" if width <= 850 else "Archivo")
+    expect(page.locator(".st-view[data-screen='6']" if width <= 850 else ".st-view[data-screen='0']")).to_be_visible()
     expect(page.locator(".dock a")).to_have_attribute("href","/jornada/?liga=nba")
     no_overflow(page)
     assert not errors, errors
