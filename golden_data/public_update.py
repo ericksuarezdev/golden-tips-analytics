@@ -84,6 +84,8 @@ def refresh(target):
 
 
 def run(target):
+    from golden_data.matchday import sync_current
+    sync_current()
     from golden_data.cups import sync_partial
     sync_partial()
     try:
