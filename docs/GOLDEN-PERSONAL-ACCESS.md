@@ -1,0 +1,40 @@
+# Golden Personal: primera barrera privada
+
+Este candidato añade una barrera HTTP Basic compartida para `run:app`,
+`public_archive:archive` y la fábrica Flask (también montada bajo `wsgi:app`).
+No añade cuentas ni modifica la base de datos. El modo histórico permanece
+igual hasta activar explícitamente el modo personal.
+
+## Activación controlada
+
+1. Ejecutar las pruebas unitarias e integración y comprobar CI.
+2. Confirmar cuál servicio Render y comando sirve cada URL. Revisar también
+   despliegues antiguos: un servicio que conserva acceso público no queda
+   protegido por activar otro.
+3. Configurar **GOLDEN_PERSONAL_MODE=1** y una contraseña **APP_PASSWORD**
+   robusta de 12–256 caracteres, mediante secretos del servicio, nunca en
+   GitHub. No copiar la contraseña de ejemplo de las pruebas. Usar HTTPS.
+   El usuario inicial es `admin`. La aplicación no arrancará con el modo
+   activo y una contraseña ausente o inválida.
+4. Comprobar que `GET /api/health` devuelve 200 y que las peticiones sin
+   credenciales a Jornada, Radar, Datos, Archivo, recursos estáticos y APIs
+   devuelven 401. Verificar la sesión del propietario en móvil y escritorio.
+   Las respuestas protegidas no se deben guardar en caches compartidos.
+5. Verificar que registro, portal comercial y API de socios no están disponibles
+   y que las tareas de captura autorizadas continúan sin depender de visitas.
+   No incorporar datos de licencia personal hasta completar la revisión.
+
+La barrera es solo la primera fase. Están pendientes autenticación de dos
+factores, gestión de invitados y permisos por licencia, pruebas de fuerza bruta,
+auditoría de sesiones, y revisión de todos los servicios y la visibilidad del
+repositorio. El repositorio público no debe almacenar datos restringidos ni
+credenciales. No confundir este cambio de código con privacidad ya comprobada
+en producción.
+
+## Pruebas
+
+```sh
+python -m unittest discover -s tests -p 'test_personal_access.py' -v
+python -m unittest discover -s tests -p 'test_personal_entrypoints.py' -v
+python -m unittest discover -s tests -v
+```
