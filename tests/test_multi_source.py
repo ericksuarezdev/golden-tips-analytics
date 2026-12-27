@@ -1,4 +1,5 @@
 import json
+import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -104,6 +105,10 @@ class MultiSources(unittest.TestCase):
         self.assertEqual(len(p),10)
         self.assertEqual(p[0]["count"],1)
         self.assertEqual(p[0]["pts"],3)
+
+    def test_persistent_cache_uses_existing_day_database(self):
+        with patch.dict(os.environ,{"GOLDEN_SUPPLEMENTAL_DB":"","GOLDEN_DAY_DATABASE_URL":"postgresql://day","DATABASE_URL":"postgresql://general"}):
+            self.assertEqual(m.cache_target(),"postgresql://day")
 
     def test_public_view_attribution_and_invalid_scope(self):
         app=Flask(__name__,template_folder=str(Path(__file__).resolve().parents[1]/"public"))

@@ -357,7 +357,7 @@ def refresh(target,scope,now=None):
 
 def cache_target():
     # PostgreSQL if already configured; local ephemeral cache otherwise. Never use the lab DB.
-    return os.environ.get("GOLDEN_SUPPLEMENTAL_DB") or os.environ.get("DATABASE_URL") or "/tmp/golden-supplemental-v1.db"
+    return os.environ.get("GOLDEN_SUPPLEMENTAL_DB") or os.environ.get("GOLDEN_DAY_DATABASE_URL") or os.environ.get("DATABASE_URL") or "/tmp/golden-supplemental-v1.db"
 
 def enabled():
     return os.getenv("RENDER")=="true" and os.getenv("GOLDEN_SUPPLEMENTAL","1")=="1"
