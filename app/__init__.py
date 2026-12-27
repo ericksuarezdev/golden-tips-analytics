@@ -4,6 +4,7 @@ from pathlib import Path
 from datetime import timedelta
 from flask import Flask, redirect, request, jsonify, Response, g, session
 from werkzeug.security import check_password_hash
+from personal_access import personal_mode_enabled, protect_personal
 from app.db import db_session
 from app.v4 import v4
 from app.v8 import v8, init_v8
@@ -37,6 +38,11 @@ def create_app(test_config=None):
         SESSION_COOKIE_SECURE=os.getenv("RENDER")=="true" or os.getenv("SECURE_COOKIES")=="1",
         PERMANENT_SESSION_LIFETIME=timedelta(hours=8))
     if test_config: app.config.update(test_config)
+    if personal_mode_enabled():
+        # Personal edition never exposes registration, partners or the commercial portal.
+        app.config.update(COMMERCIAL_ENABLED=False, PUBLIC_ARCHIVE=False,
+                          PUBLIC_REAL_DATA=False, COMMERCIAL_API_REAL=False)
+        app.wsgi_app = protect_personal(app.wsgi_app)
     if app.config["COMMERCIAL_ENABLED"]:
         if len(os.getenv("APP_PASSWORD",""))<12 or (not app.config.get("TESTING") and len(os.getenv("SECRET_KEY",""))<32):
             raise RuntimeError("Modo comercial: configura APP_PASSWORD (12+) y SECRET_KEY (32+ caracteres).")

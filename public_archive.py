@@ -3,6 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
 from flask import Flask, abort, request, send_from_directory
+from personal_access import protect_personal
 from golden_data.bootstrap import seed
 from golden_data.matchday import matchday
 from golden_data.cups import cups
@@ -12,6 +13,7 @@ from golden_data.multi_source import page as supplemental_page
 
 ROOT = Path(__file__).resolve().parent
 archive = Flask(__name__, static_folder=None, template_folder="public")
+archive.wsgi_app = protect_personal(archive.wsgi_app)
 archive.add_url_rule("/copas/", view_func=cups)
 archive.add_url_rule("/jornada/", view_func=matchday)
 archive.add_url_rule("/datos/", endpoint="supplemental", view_func=supplemental_page)
@@ -70,4 +72,3 @@ def asset(name):
 
 archive.add_url_rule("/archivo/golden-data/seasons", view_func=seasons)
 archive.add_url_rule("/archivo/golden-data/season", view_func=season)
-

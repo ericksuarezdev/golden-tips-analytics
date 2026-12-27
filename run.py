@@ -3,6 +3,7 @@ from pathlib import Path
 from wsgiref.simple_server import make_server
 import gzip
 import os
+from personal_access import protect_personal
 
 PAGE = Path(__file__).with_name("public").joinpath("index.html").read_bytes().replace(
     b'<main>', b'<main><a style="display:block;padding:12px;color:#ffd700;font-weight:700" href="/archivo/">Archivo deportivo &middot; F&uacute;tbol y NBA &rarr;</a><a style="display:block;padding:10px;color:#ffd700;font-weight:700" href="/radar/">Golden Radar &middot; Tendencias &rarr;</a>', 1)
@@ -14,7 +15,7 @@ COMPRESSED = gzip.compress(PAGE, compresslevel=6)
 POLICY = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
           "img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
 
-def app(environ, start_response):
+def public_app(environ, start_response):
     path, method = environ['PATH_INFO'], environ['REQUEST_METHOD']
     if path in ('/', '/index.html', '/jornada/', '/copas/', '/datos/', '/archivo') or path.startswith('/archivo/'):
         from public_archive import archive
@@ -40,7 +41,8 @@ def app(environ, start_response):
     start_response(status,headers+[('Content-Type',mime),('Content-Length',str(len(body)))])
     return [] if method == 'HEAD' else [body]
 
+app = protect_personal(public_app)
+
 if __name__ == '__main__':
     with make_server("127.0.0.1",int(os.getenv("PORT","8123")),app) as server:
         server.serve_forever()
-
