@@ -34,7 +34,8 @@ CREDITS = {
     SPORTSCORE: ("SportScore", "https://sportscore.com/", "https://sportscore.com/developers/terms/"),
     OPENLIGA: ("OpenLigaDB · ODbL 1.0", "https://www.openligadb.de/", "https://www.openligadb.de/en/license"),
 }
-TITLES = {"nba": "NBA", "epl": "Premier League", "laliga": "La Liga", "bundesliga": "Bundesliga"}
+GERMAN = {"bundesliga": "bl1", "bundesliga2": "bl2"}
+TITLES = {"nba": "NBA", "epl": "Premier League", "laliga": "La Liga", "bundesliga": "Bundesliga", "bundesliga2": "2. Bundesliga"}
 PLAYER_METRICS = ("pts", "reb", "oreb", "dreb", "ast", "stl", "blk", "to", "pf", "fgm", "fga", "tpm", "tpa", "ftm", "fta")
 TTL = timedelta(hours=36)
 RETRY = timedelta(hours=6)
@@ -58,7 +59,7 @@ def get_json(url):
         if delay>0:
             time.sleep(delay)
         last_http=time.monotonic()
-    req = Request(url, headers={"User-Agent": "GoldenTipsAnalytics/1.0", "Accept": "application/json"})
+    req = Request(url, headers={"User-Agent": "GoldenTipsAnalytics/1.0 (+https://github.com/ericksuarezdev/golden-tips-analytics/issues)", "Accept": "application/json"})
     with build_opener(NoRedirect()).open(req, timeout=12) as response:
         raw = response.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:
@@ -255,16 +256,17 @@ def collect_sportscore(scope, now, previous=None):
 def season_year(now):
     return now.year if now.month>=7 else now.year-1
 
-def collect_openliga(now):
+def collect_openliga(now, scope="bundesliga"):
+    shortcut = GERMAN[scope]
     year=season_year(now)
-    raw=get_json("https://api.openligadb.de/getmatchdata/bl1/"+str(year))
+    raw=get_json("https://api.openligadb.de/getmatchdata/"+shortcut+"/"+str(year))
     if not isinstance(raw,list) or not 1<=len(raw)<=400:
         raise ValueError("invalid Bundesliga list")
     games={}
     for row in raw:
         code=None
         try:
-            if row.get("leagueShortcut")!="bl1" or row.get("leagueSeason")!=year:
+            if row.get("leagueShortcut")!=shortcut or row.get("leagueSeason")!=year:
                 continue
             start=dt(row["matchDateTimeUTC"])
             if not datetime(year,7,1,tzinfo=UTC)<=start<datetime(year+1,7,1,tzinfo=UTC):
@@ -303,7 +305,7 @@ def collect_openliga(now):
 def provider_for(scope):
     if scope in SCOPES:
         return SPORTSCORE
-    if scope=="bundesliga":
+    if scope in GERMAN:
         return OPENLIGA
     raise ValueError("unsupported scope")
 
@@ -355,7 +357,7 @@ def refresh(target,scope,now=None):
         return read_cache(target,scope,now)
     try:
         previous=read_cache(target,scope,now)
-        payload=collect_sportscore(scope,now,previous) if provider==SPORTSCORE else collect_openliga(now)
+        payload=collect_sportscore(scope,now,previous) if provider==SPORTSCORE else collect_openliga(now,scope)
         with db_session(target) as db:
             db.execute("""INSERT INTO model_cache(name,updated,data) VALUES (?,?,?)
                ON CONFLICT(name) DO UPDATE SET updated=excluded.updated,data=excluded.data
@@ -405,28 +407,43 @@ def get_snapshot(scope, now):
         LOG.warning("Supplemental cache %s %s",scope,type(exc).__name__)
         return None
 
-def trend_rows(games):
-    """L5 observed games only, never infer missing/DNP values or mix names across teams."""
+def trend_rows(games, window=5):
+    """Recent observed games only, never infer missing/DNP values or mix names across teams."""
     players={}
     for game in sorted(games,key=lambda g:g["start"],reverse=True):
         for p in game.get("box",{}).get("players",[]):
             key=(p["team_key"],p["name"].casefold())
             item=players.setdefault(key,dict(name=p["name"],team=p["team"],games=[]))
-            if len(item["games"])<5:
+            if len(item["games"])<window:
                 item["games"].append({**p,"day":dt(game["start"]).astimezone(BOG).strftime("%d/%m")})
     for item in players.values():
         rows=item["games"]
         item["count"]=len(rows)
+        item["pra"]=round(sum(p["pts"]+p["reb"]+p["ast"] for p in rows)/len(rows),1)
+        item["shooting"]=[]
+        for label,made,attempted in (("Campo","fgm","fga"),("Triples","tpm","tpa"),("Libres","ftm","fta")):
+            pairs=[(p[made],p[attempted]) for p in rows
+                   if made in p and attempted in p and 0<=p[made]<=p[attempted]]
+            hits=sum(a for a,b in pairs)
+            attempts=sum(b for a,b in pairs)
+            item["shooting"].append(dict(label=label,n=len(pairs),hits=hits,attempts=attempts,
+                                         pct=round(hits*100/attempts,1) if attempts else None))
+        item["extras"]=[]
+        for label,key in (("Robos","stl"),("Tapones","blk"),("Pérdidas","to"),
+                          ("Reb. ofensivos","oreb"),("Reb. defensivos","dreb")):
+            values=[p[key] for p in rows if p.get(key) is not None]
+            if values:
+                item["extras"].append((label,round(sum(values)/len(values),1),len(values)))
         for metric in ("pts","reb","ast","minutes"):
             item[metric]=round(sum(p[metric] for p in rows)/len(rows),1)
     return sorted(players.values(),key=lambda p:(-p["count"],-p["pts"],p["name"]))
 
-def display(scope,now,snapshot):
+def display(scope,now,snapshot,window=5):
     data=snapshot or {}
     games=data.get("games",[])
     upcoming=[g for g in games if g["status"]=="upcoming" and now<dt(g["start"])<=now+timedelta(days=7)]
     finals=[g for g in games if g["status"]=="finished" and now-timedelta(days=3)<=dt(g["start"])<=now]
-    return dict(upcoming=upcoming,finals=list(reversed(finals)),players=trend_rows(games) if scope=="nba" else [],
+    return dict(upcoming=upcoming,finals=list(reversed(finals)),players=trend_rows(games,window) if scope=="nba" else [],
                 game_count=len(games),final_count=sum(g["status"]=="finished" for g in games),
                 box_count=sum(bool(g.get("box")) for g in games),partial=data.get("partial",True),
                 captured=data.get("captured"),teams_read=data.get("teams_read"),teams_expected=data.get("teams_expected"))
@@ -464,7 +481,9 @@ def page():
         schedule(scope)
     def stamp(value):
         return dt(value).astimezone(BOG).strftime("%d/%m/%Y · %H:%M") if value else "Sin captura"
-    view=display(scope,now,get_snapshot(scope,now))
+    window={"5":5,"10":10,"20":20}.get(request.args.get("ventana"),5)
+    view=display(scope,now,get_snapshot(scope,now),window)
+    view.update(window=window,german=scope in GERMAN)
     query=request.args.get("jugador","")[:100].strip()
     view["player_total"]=len(view["players"])
     if query:
