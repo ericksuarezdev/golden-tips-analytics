@@ -19,7 +19,9 @@ POLICY = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inl
 
 def public_app(environ, start_response):
     path, method = environ['PATH_INFO'], environ['REQUEST_METHOD']
-    if PERSONAL_MODE and (path.startswith("/signals/") or path == "/api/analytics/signals/evaluate-history"):
+    if PERSONAL_MODE and (path.startswith("/signals/") or path == "/api/analytics/signals/evaluate-history"
+                          or path == "/api/analytics/signals/journal"
+                          or path.startswith("/api/analytics/signals/journal/")):
         from signal_portal import portal
         return portal(environ, start_response)
     if path in ('/', '/index.html', '/jornada/', '/copas/', '/datos/', '/archivo') or path.startswith('/archivo/'):
@@ -51,3 +53,4 @@ app = protect_personal(public_app)
 if __name__ == '__main__':
     with make_server("127.0.0.1",int(os.getenv("PORT","8123")),app) as server:
         server.serve_forever()
+
