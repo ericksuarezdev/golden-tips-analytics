@@ -3,7 +3,9 @@ from pathlib import Path
 from wsgiref.simple_server import make_server
 import gzip
 import os
-from personal_access import protect_personal
+from personal_access import personal_mode_enabled, protect_personal
+
+PERSONAL_MODE = personal_mode_enabled()
 
 PAGE = Path(__file__).with_name("public").joinpath("index.html").read_bytes().replace(
     b'<main>', b'<main><a style="display:block;padding:12px;color:#ffd700;font-weight:700" href="/archivo/">Archivo deportivo &middot; F&uacute;tbol y NBA &rarr;</a><a style="display:block;padding:10px;color:#ffd700;font-weight:700" href="/radar/">Golden Radar &middot; Tendencias &rarr;</a>', 1)
@@ -17,6 +19,9 @@ POLICY = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inl
 
 def public_app(environ, start_response):
     path, method = environ['PATH_INFO'], environ['REQUEST_METHOD']
+    if PERSONAL_MODE and (path.startswith("/signals/") or path == "/api/analytics/signals/evaluate-history"):
+        from signal_portal import portal
+        return portal(environ, start_response)
     if path in ('/', '/index.html', '/jornada/', '/copas/', '/datos/', '/archivo') or path.startswith('/archivo/'):
         from public_archive import archive
         return archive(environ, start_response)

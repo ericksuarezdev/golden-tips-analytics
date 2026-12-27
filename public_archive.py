@@ -2,8 +2,8 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
-from flask import Flask, abort, request, send_from_directory
-from personal_access import protect_personal
+from flask import Flask, Response, abort, request, send_from_directory
+from personal_access import personal_mode_enabled, protect_personal
 from golden_data.bootstrap import seed
 from golden_data.matchday import matchday
 from golden_data.cups import cups
@@ -55,6 +55,10 @@ def headers(response):
 @archive.get("/index.html")
 @archive.get("/archivo/")
 def page():
+    if personal_mode_enabled():
+        content = (ROOT / "public" / "archivo.html").read_bytes().replace(
+            b'<body data-page="archive"', b'<body data-personal-mode="1" data-page="archive"', 1)
+        return Response(content, mimetype="text/html")
     return send_from_directory(ROOT / "public", "archivo.html")
 
 
