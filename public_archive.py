@@ -56,6 +56,8 @@ def page():
 
 @archive.get("/archivo/<path:name>")
 def asset(name):
+    if name == "golden-mobile.css":
+        return send_from_directory(ROOT / "design", name)
     if name in {"nba-profile.js", "nba-profile.css", "archive.js", "matchday.js", "dashboard-live.css", "dashboard-live.js"}:
         return send_from_directory(ROOT / "public", name)
     if name not in {"stitch-theme.css", "seasons.js", "fonts/inter.woff2",

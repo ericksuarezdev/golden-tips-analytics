@@ -34,6 +34,8 @@ window.livePanel=ctx=>{
  const todayUrl="/jornada/?liga="+(nba?"nba":league==="laliga"?"laliga":"epl");
  const menu=go(0,"Inicio")+`<a href="${todayUrl}">${icon(1)}Jornada y H2H</a>`+go(1,"Partidos del archivo")+go(3,"Tabla")+go(13)+'<span class="navTitle">Análisis</span>'+go(6)+go(7)+go(11)+go(9)+'<a href="/radar/">'+icon(5)+'Golden Radar</a><span class="navTitle">Información</span>'+go(12)+go(15);
  const n=results.length,avg=n?results.reduce((a,m)=>a+m.hg+m.ag,0)/n:0;
+ const latestResult=results.reduce((latest,m)=>typeof m.day==="string"&&m.day>latest?m.day:latest,"");
+ const coverageDate=latestResult?` · Último marcador: ${esc(latestResult)}`:" · Sin marcadores verificados";
  const ok=model?.status==="evaluated";
  const kpis=summary([["Partidos analizados",n],["Precisión del modelo",ok?pct(model.accuracy):"—"],["Brier score",ok?model.brier.toFixed(3):"—"],[nba?"Puntos / partido":"Goles / partido",n?avg.toFixed(2):"—"]]);
  const team=t=>teams.find(x=>x.name===t);
@@ -105,7 +107,7 @@ window.livePanel=ctx=>{
  const related=[[0,1,3,4],[2,14,1],[5,6,4],[7,8],[9,10],[13,14,15]];
  refreshView=i=>{
    byId("pageTitle").textContent=i?labels[i]:comp;
-   byId("intro").hidden=false;byId("intro").textContent=(i?comp+" · ":"Archivo · ")+season+" · "+fmt(n)+" partidos";
+   byId("intro").hidden=false;byId("intro").textContent=(i?comp+" · ":"Archivo · ")+season+" · "+fmt(n)+" partidos"+coverageDate;
    document.querySelector(".headline b").textContent=({1:"CENTRO DE PARTIDOS",3:"TEMPORADA "+season,6:"ANÁLISIS COMPARATIVO",7:"RENDIMIENTO INDIVIDUAL",9:"MODELO HISTÓRICO",12:"AUDITORÍA ESTADÍSTICA",13:"SEGUIMIENTO",15:"ARCHIVO Y COBERTURA"})[i]||(i?"ANÁLISIS":"Resumen de temporada");
    const tabs=related.find(g=>g.includes(i))||[];
    byId("subnav").innerHTML=tabs.map(v=>go(v,({3:"Tabla",1:"Partidos",0:"Resumen"})[v]||labels[v])).join("")+
@@ -122,12 +124,12 @@ window.livePanel=ctx=>{
  <main><div class="toolbar">${logo()}<div class="sports">${["Fútbol","NBA"].map((s,i)=>`<button aria-pressed="${Number(nba)===i}" ${Number(nba)===i?"":`data-players-season="${other?.competition_id}/${other?.season}"`}>${s}</button>`).join("")}</div>
  <div class="selectors"><select id="competition" aria-label="Competición">${options(leagues,league)}</select><select id="campaign" aria-label="Temporada">${options(seasonOptions,season)}</select></div>
  <div class="quick"><a href="/copas/">${icon(3)} Copas</a></div></div>
- <div class="inner"><div class="headline"><div><b>Resumen de temporada</b><h1 id="pageTitle" tabindex="-1">${esc(comp)}</h1><p id="intro">Archivo histórico · ${esc(season)} · ${fmt(n)} partidos</p></div><a class="openDay" href="${todayUrl}">${icon(1)}${["epl","laliga","nba"].includes(league)?"Jornada · H2H":"Ver jornadas"} ↗</a></div>
+ <div class="inner"><div class="headline"><div><b>Resumen de temporada</b><h1 id="pageTitle" tabindex="-1">${esc(comp)}</h1><p id="intro">Archivo histórico · ${esc(season)} · ${fmt(n)} partidos${coverageDate}</p></div><a class="openDay" href="${todayUrl}">${icon(1)}${["epl","laliga","nba"].includes(league)?"Jornada · H2H":"Jornada Premier League"} ↗</a></div>
  <div id="subnav"></div>${controls}${coverage}
  ${screens.map(([,body],i)=>`<div class="st-view" data-screen="${i}" ${view===i?"":"hidden"}>${body}</div>`).join("")}
  ${creditLine}</div></main>
  <nav id="more" aria-label="Más secciones" hidden>${menu}<a href="/copas/">Copas internacionales</a><a href="/beta/">Beta anterior</a></nav>
- <nav class="dock" aria-label="Navegación móvil">${go(0,"Inicio")}<a href="${todayUrl}">${icon(1)}Jornada</a>${go(13,"Favoritos")}<button id="searchBtn" aria-label="Buscar equipo o jugador"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Buscar</button><button id="moreBtn" aria-controls="more" aria-expanded="false">${icon(2)}Más</button></nav></div>`;
+ <nav class="dock" aria-label="Navegación móvil">${go(0,"Inicio")}<a href="${todayUrl}">${icon(1)}Jornada</a>${go(6,"Comparar")}<button id="searchBtn" aria-label="Buscar equipo o jugador"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Buscar</button><button id="moreBtn" aria-controls="more" aria-expanded="false">${icon(2)}Más</button></nav></div>`;
 };
 
 function chooseSeason(v){
