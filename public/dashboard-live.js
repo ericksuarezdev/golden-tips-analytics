@@ -127,7 +127,7 @@ window.livePanel=ctx=>{
  ${screens.map(([,body],i)=>`<div class="st-view" data-screen="${i}" ${view===i?"":"hidden"}>${body}</div>`).join("")}
  ${creditLine}</div></main>
  <nav id="more" aria-label="Más secciones" hidden>${menu}<a href="/copas/">Copas internacionales</a><a href="/beta/">Beta anterior</a></nav>
- <nav class="dock" aria-label="Navegación móvil">${go(0,"Inicio")}<a href="${todayUrl}">${icon(1)}Jornada</a>${go(13,"Favoritos")}<button id="searchBtn" aria-label="Buscar equipo o jugador"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Buscar</button><button id="moreBtn" aria-controls="more" aria-expanded="false">${icon(2)}Más</button></nav></div>`;
+ <nav class="dock" aria-label="Navegación móvil">${go(0,"Inicio")}<a href="${todayUrl}">${icon(1)}Jornada</a>${go(6,"Comparar")}<button id="searchBtn" aria-label="Buscar equipo o jugador"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Buscar</button><button id="moreBtn" aria-controls="more" aria-expanded="false">${icon(2)}Más</button></nav></div>`;
 };
 
 function chooseSeason(v){
