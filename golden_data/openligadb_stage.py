@@ -7,6 +7,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 import requests
+from golden_data.history_window import eligible
 
 SOURCE = 'https://api.openligadb.de'
 LICENSE = 'https://www.openligadb.de/en/license'
@@ -24,7 +25,7 @@ def normalize(match):
     day = datetime.fromisoformat(match['matchDateTimeUTC'].replace('Z', '+00:00'))
     if day.tzinfo is None:
         day = day.replace(tzinfo=timezone.utc)
-    if day > datetime.now(timezone.utc):
+    if day > datetime.now(timezone.utc) or not eligible(day):
         return None
     return dict(source='openligadb', source_id=match['matchID'], league=match['leagueShortcut'], season=match['leagueSeason'], kickoff=day.isoformat(), home=match['team1']['teamName'], away=match['team2']['teamName'], home_score=scores[0], away_score=scores[1])
 
