@@ -1,5 +1,7 @@
 """Owner-only historical evaluation in the standalone Render service."""
 from datetime import datetime, timezone
+import os
+import sqlite3
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -7,6 +9,11 @@ from flask import Flask, abort, jsonify, request, send_from_directory
 from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
 
 from app.engine.signal_lab import evaluate_signal_history
+from app.db import is_postgres
+from app.engine.signal_journal import (
+    JournalConflict, available_events, journal_summary, journal_metrics,
+    record_forecast, settle_forecast,
+)
 from personal_access import personal_mode_enabled, protect_personal
 
 ROOT = Path(__file__).resolve().parent / "public"
@@ -48,32 +55,42 @@ def oversized(_):
     return jsonify(error="Archivo superior a 2 MiB."), 413
 
 
-@portal.post("/api/analytics/signals/evaluate-history")
-def evaluate():
+def private_json():
     if request.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):
-        return jsonify(error="Origen no autorizado."), 403
+        return None, (jsonify(error="Origen no autorizado."), 403)
     origin = request.headers.get("Origin")
     if origin is not None:
         try:
             source = urlsplit(origin)
         except ValueError:
-            return jsonify(error="Origen no autorizado."), 403
+            return None, (jsonify(error="Origen no autorizado."), 403)
         # Render terminates TLS before forwarding to the WSGI service.
         if (source.scheme not in ("https", request.scheme) or source.netloc != request.host
                 or source.path or source.query or source.fragment):
-            return jsonify(error="Origen no autorizado."), 403
+            return None, (jsonify(error="Origen no autorizado."), 403)
     if request.headers.get("X-Data-Mode") == "demo":
-        return jsonify(error="Usa exclusivamente registros históricos autorizados."), 400
+        return None, (jsonify(error="Usa exclusivamente registros autorizados."), 400)
     if not request.is_json:
-        return jsonify(error="Envía un archivo JSON."), 415
+        return None, (jsonify(error="Envía un archivo JSON."), 415)
     if request.content_length is None:
-        return jsonify(error="Tamaño de archivo requerido."), 411
+        return None, (jsonify(error="Tamaño de archivo requerido."), 411)
     if request.content_length > MAX_BYTES:
-        return jsonify(error="Archivo superior a 2 MiB."), 413
+        return None, (jsonify(error="Archivo superior a 2 MiB."), 413)
     try:
         data = request.get_json()
         if not isinstance(data, dict):
             raise ValueError("Se requiere un objeto JSON.")
+    except (BadRequest, RecursionError, OverflowError, ValueError):
+        return None, (jsonify(error="JSON inválido o estructura demasiado compleja."), 400)
+    return data, None
+
+
+@portal.post("/api/analytics/signals/evaluate-history")
+def evaluate():
+    data, error = private_json()
+    if error:
+        return error
+    try:
         result = evaluate_signal_history(
             data.get("records"), sport=data.get("sport"), market=data.get("market"),
             model_version=data.get("model_version"), as_of=datetime.now(timezone.utc).isoformat())
@@ -82,3 +99,74 @@ def evaluate():
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
     return jsonify(result)
+
+
+def _journal_target():
+    target = os.environ.get("DATABASE_URL", "")
+    # Never silently write a transient or demonstration database in Render.
+    if not is_postgres(target):
+        raise RuntimeError("Diario no disponible: PostgreSQL persistente requerido.")
+    return target
+
+
+def _journal_action(action, *, created=False):
+    if request.headers.get("X-Data-Mode") == "demo":
+        return jsonify(error="El diario no admite datos de demostración."), 400
+    try:
+        result = action(_journal_target())
+    except JournalConflict as exc:
+        return jsonify(error=str(exc)), 409
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    except RuntimeError:
+        return jsonify(error="Diario no disponible. Verifica PostgreSQL persistente."), 503
+    except Exception as exc:
+        # psycopg is a deployment dependency; keep exceptions/DSNs out of responses.
+        if isinstance(exc, sqlite3.Error) or type(exc).__module__.startswith("psycopg"):
+            return jsonify(error="Diario temporalmente no disponible."), 503
+        raise
+    return jsonify(result), 201 if created else 200
+
+
+@portal.get("/signals/journal/")
+def journal_page():
+    return send_from_directory(ROOT, "signals-journal.html", conditional=False)
+
+
+@portal.get("/signals/journal.js")
+def journal_script():
+    return send_from_directory(ROOT, "signals-journal.js", conditional=False)
+
+
+@portal.get("/api/analytics/signals/journal/events")
+def journal_events():
+    return _journal_action(available_events)
+
+
+@portal.get("/api/analytics/signals/journal")
+def journal_list():
+    return _journal_action(journal_summary)
+
+
+@portal.post("/api/analytics/signals/journal")
+def journal_record():
+    data, error = private_json()
+    if error:
+        return error
+    return _journal_action(lambda target: record_forecast(target, data), created=True)
+
+
+@portal.post("/api/analytics/signals/journal/settle")
+def journal_settle():
+    data, error = private_json()
+    if error:
+        return error
+    if set(data) != {"forecast_id"}:
+        return jsonify(error="Solo se admite el identificador del pronóstico."), 400
+    return _journal_action(lambda target: settle_forecast(target, data["forecast_id"]))
+
+
+@portal.get("/api/analytics/signals/journal/metrics")
+def journal_evaluate():
+    return _journal_action(lambda target: journal_metrics(
+        target, sport=request.args.get("sport"), model_version=request.args.get("model_version")))
