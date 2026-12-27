@@ -1,0 +1,40 @@
+name: Golden mobile browser check
+on:
+  pull_request:
+    paths:
+      - 'public/**'
+      - 'design/**'
+      - 'app/static/**'
+      - 'golden_data/**'
+      - 'public_archive.py'
+      - 'tests/browser/**'
+      - '.github/workflows/mobile-browser.yml'
+  push:
+    branches: [feature/launch-mobile-2812]
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      RENDER: "false"
+      AUTO_SYNC: "0"
+      GOLDEN_ARCHIVE_REFRESH: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install application and browser
+        run: |
+          python -m pip install -r requirements.txt "playwright>=1.50,<2"
+          python -m playwright install --with-deps chromium
+      - name: Test mobile and desktop locally, with no production credentials
+        run: |
+          python run.py >/tmp/golden-browser.log 2>&1 &
+          SERVER=$!
+          trap 'kill "$SERVER" 2>/dev/null || true; cat /tmp/golden-browser.log' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8123/api/health >/dev/null && break; sleep 1; done
+          python tests/browser/check_mobile.py
