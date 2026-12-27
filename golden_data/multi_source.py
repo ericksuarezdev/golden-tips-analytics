@@ -1,0 +1,472 @@
+"""Bounded, source-separated supplemental Golden Data snapshots.
+
+SportScore permits analytics and caching, not redistribution of the raw feed.
+OpenLigaDB is ODbL: keep its dataset independent. No third-party images, odds,
+or raw payloads are stored. Neither dataset is silently mixed into archive stats.
+"""
+import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timedelta, timezone
+import hashlib
+import json
+import logging
+import os
+from pathlib import Path
+import re
+import time
+from threading import Lock, Thread
+from urllib.parse import urlencode
+from urllib.request import Request, build_opener, HTTPRedirectHandler
+
+from app.db import db_session
+
+UTC = timezone.utc
+BOG = timezone(timedelta(hours=-5))
+LOG = logging.getLogger(__name__)
+SPORTSCORE = "sportscore"
+OPENLIGA = "openligadb"
+SCOPES = {
+    "nba": ("basketball", "nba", "national-basketball-association"),
+    "epl": ("football", "premier-league", "english-premier-league"),
+    "laliga": ("football", "la-liga", "spanish-la-liga"),
+}
+CREDITS = {
+    SPORTSCORE: ("SportScore", "https://sportscore.com/", "https://sportscore.com/developers/terms/"),
+    OPENLIGA: ("OpenLigaDB · ODbL 1.0", "https://www.openligadb.de/", "https://www.openligadb.de/en/license"),
+}
+TITLES = {"nba": "NBA", "epl": "Premier League", "laliga": "La Liga", "bundesliga": "Bundesliga"}
+PLAYER_METRICS = ("pts", "reb", "oreb", "dreb", "ast", "stl", "blk", "to", "pf", "fgm", "fga", "tpm", "tpa", "ftm", "fta")
+TTL = timedelta(hours=36)
+RETRY = timedelta(hours=6)
+WINDOW = timedelta(days=15)
+MAX_BYTES = 6 * 1024 * 1024
+guard = Lock()
+running = set()
+last_schedule = {}
+http_guard = Lock()
+last_http = 0.0
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+def get_json(url):
+    # All URLs generated from fixed providers, never from request data.
+    global last_http
+    with http_guard:
+        delay = .25 - (time.monotonic()-last_http)
+        if delay>0:
+            time.sleep(delay)
+        last_http=time.monotonic()
+    req = Request(url, headers={"User-Agent": "GoldenTipsAnalytics/1.0", "Accept": "application/json"})
+    with build_opener(NoRedirect()).open(req, timeout=12) as response:
+        raw = response.read(MAX_BYTES + 1)
+    if len(raw) > MAX_BYTES:
+        raise ValueError("response too large")
+    return json.loads(raw)
+
+def sc(endpoint, **params):
+    if endpoint not in ("matches", "match", "standings", "team"):
+        raise ValueError("unknown endpoint")
+    return get_json("https://sportscore.com/api/widget/" + endpoint + "/?" +
+                    urlencode(dict(params, src="golden-tips-analytics")))
+
+def dt(value):
+    x = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if x.tzinfo is None:
+        raise ValueError("time zone required")
+    return x.astimezone(UTC)
+
+def slug(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,119}", value):
+        raise ValueError("bad slug")
+    return value
+
+def name(value):
+    if not isinstance(value, str) or not value.strip() or len(value)>120:
+        raise ValueError("bad name")
+    return value.strip()
+
+def number(value, maximum=400):
+    if isinstance(value, bool) or not isinstance(value, (int, str)) or not re.fullmatch(r"[0-9]{1,4}", str(value)):
+        raise ValueError("invalid count")
+    val = int(value)
+    if not 0 <= val <= maximum:
+        raise ValueError("out of range")
+    return val
+
+def game_id(scope, home, away, start):
+    return hashlib.sha256("|".join((scope, home, away, start)).encode()).hexdigest()[:32]
+
+def sportscore_game(row, scope, now):
+    sport, _, competition = SCOPES[scope]
+    if row.get("competition_slug") != competition:
+        return None
+    start = dt(row["time"])
+    if not now-WINDOW <= start <= now+WINDOW:
+        return None
+    home, away = slug(row["home_slug"]), slug(row["away_slug"])
+    if home == away:
+        raise ValueError("same team")
+    status = row.get("status")
+    if status not in ("finished", "live", "upcoming"):
+        return None
+    if status == "upcoming" and start <= now:
+        return None
+    if status in ("finished", "live") and start > now:
+        return None
+    game = dict(id=game_id(scope,home,away,start.isoformat()), home=name(row["home"]),
+                away=name(row["away"]), home_key=home, away_key=away,
+                start=start.isoformat(), status=status)
+    if status in ("finished", "live"):
+        ceiling = 400 if sport == "basketball" else 30
+        game["score"] = [number(row["home_score"],ceiling), number(row["away_score"],ceiling)]
+    path = row.get("url", "").strip("/").split("/")
+    if len(path) in (3,4) and path[:2] == [sport,"match"]:
+        game["detail_slug"] = slug(path[2])
+        if len(path)==4:
+            game["detail_id"] = slug(path[3])
+    return game
+
+def box_score(detail, game, now):
+    """Slug can refer to a different game. Never join on slug alone."""
+    m = detail.get("match", {})
+    check = sportscore_game(m, "nba", now)
+    if not check or check["id"] != game["id"] or check["status"] != "finished" or check.get("score") != game.get("score"):
+        return None
+    raw = m.get("box_score")
+    if not isinstance(raw,dict):
+        return None
+    output = []
+    for i,side in enumerate(("home","away")):
+        entries = raw.get(side)
+        if not isinstance(entries,list) or not 5 <= len(entries) <= 25:
+            return None
+        rows = []
+        seen = set()
+        for p in entries:
+            mins = str(p.get("min",""))
+            if re.fullmatch(r"[0-9]{1,2}:[0-5][0-9]",mins):
+                minute = int(mins.split(":")[0])+int(mins.split(":")[1])/60
+            else:
+                minute = number(mins,80)
+            if not 0 < minute <= 80:
+                continue
+            player = name(p["name"])
+            if player.casefold() in seen:
+                return None
+            seen.add(player.casefold())
+            stats = {k:number(p[k],200) for k in PLAYER_METRICS if p.get(k) is not None}
+            if not all(k in stats for k in ("pts","reb","ast")):
+                return None
+            rows.append(dict(name=player,team=game[side],team_key=game[side+"_key"],minutes=round(minute,2),**stats))
+        # A partial box score must not be used for trends.
+        if len(rows)<5 or sum(r["pts"] for r in rows)!=game["score"][i]:
+            return None
+        output.extend(rows)
+    periods=[]
+    for p in m.get("periods") or []:
+        label=p.get("label")
+        if not isinstance(label,str) or not re.fullmatch(r"(Q[1-4]|OT[0-9]*)",label):
+            continue
+        periods.append(dict(label=label,home=number(p["home"]),away=number(p["away"])))
+    return dict(players=output,periods=periods)
+
+def safe_games(rows, scope, now):
+    games = {}
+    for row in rows:
+        try:
+            game = sportscore_game(row,scope,now)
+            if game:
+                old=games.get(game["id"])
+                if old and old.get("status")=="finished" and game.get("status")!="finished":
+                    continue
+                if old and old.get("status")==game.get("status")=="finished" and old.get("score")!=game.get("score"):
+                    # Conflicting copies are withheld rather than arbitrarily resolved.
+                    old["conflict"]=True
+                    continue
+                if old and old.get("conflict"):
+                    continue
+                games[game["id"]]=game
+        except (KeyError, ValueError, TypeError, AttributeError):
+            continue
+    return {key:g for key,g in games.items() if not g.get("conflict")}
+
+def batch(items, execute, workers=4):
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        results = [pool.submit(execute,item) for item in items]
+        for future in as_completed(results):
+            try:
+                yield future.result()
+            except Exception as exc:
+                LOG.warning("Supplemental provider partial: %s",type(exc).__name__)
+
+def collect_sportscore(scope, now, previous=None):
+    sport, competition, expected = SCOPES[scope]
+    listing = sc("matches",sport=sport,limit=50)
+    if not isinstance(listing.get("matches"),list):
+        raise ValueError("invalid list")
+    rows = list(listing["matches"])
+    teams=[]
+    try:
+        standings=sc("standings",sport=sport,slug=competition)
+        if standings.get("competition_slug")==expected:
+            teams=sorted({slug(row["team_slug"]) for table in standings.get("tables",[])
+                          for row in table.get("rows",[]) if row.get("team_slug")})
+    except Exception as exc:
+        LOG.warning("SportScore standings %s", type(exc).__name__)
+    teams=teams[:30 if scope=="nba" else 24]
+    def fetch_team(team):
+        response=sc("team",sport=sport,slug=team,limit=30)
+        if response.get("team",{}).get("slug")!=team or not isinstance(response.get("matches"),list):
+            raise ValueError("team mismatch")
+        return response["matches"]
+    completed=0
+    for matches in batch(teams,fetch_team):
+        rows.extend(matches)
+        completed+=1
+    games=safe_games(rows,scope,now)
+    if not games:
+        raise ValueError("no validated games; keep the previous snapshot")
+    # Keep internally validated box scores for the same final only, within the 15 day window.
+    old={g["id"]:g for g in (previous or {}).get("games",[])}
+    for game in games.values():
+        past=old.get(game["id"],{})
+        if game.get("score")==past.get("score") and game["status"]=="finished" and past.get("box"):
+            game["box"]=past["box"]
+    if scope=="nba":
+        candidates=sorted((g for g in games.values() if g["status"]=="finished" and not g.get("box")
+                           and g.get("detail_slug") and dt(g["start"])>=now-timedelta(days=7)),
+                          key=lambda g:g["start"],reverse=True)[:45]
+        def fetch_box(game):
+            params={"id":game["detail_id"]} if game.get("detail_id") else {"slug":game["detail_slug"]}
+            box=box_score(sc("match",sport="basketball",**params),game,now)
+            return game["id"],box
+        for key,box in batch(candidates,fetch_box):
+            if box:
+                games[key]["box"]=box
+    # This cache is for application display. Never persist raw transport fields or URLs.
+    for game in games.values():
+        game.pop("detail_slug",None)
+        game.pop("detail_id",None)
+    return dict(games=sorted(games.values(),key=lambda g:g["start"]), teams_read=completed,
+                teams_expected=len(teams), partial=not teams or completed!=len(teams))
+
+def season_year(now):
+    return now.year if now.month>=7 else now.year-1
+
+def collect_openliga(now):
+    year=season_year(now)
+    raw=get_json("https://api.openligadb.de/getmatchdata/bl1/"+str(year))
+    if not isinstance(raw,list) or not 1<=len(raw)<=400:
+        raise ValueError("invalid Bundesliga list")
+    games={}
+    for row in raw:
+        code=None
+        try:
+            if row.get("leagueShortcut")!="bl1" or row.get("leagueSeason")!=year:
+                continue
+            start=dt(row["matchDateTimeUTC"])
+            if not datetime(year,7,1,tzinfo=UTC)<=start<datetime(year+1,7,1,tzinfo=UTC):
+                continue
+            home,away=row["team1"],row["team2"]
+            h,a=str(number(home["teamId"],9999)),str(number(away["teamId"],9999))
+            if h==a:
+                continue
+            code=str(row["matchID"])
+            if not re.fullmatch(r"[0-9]{1,12}",code):
+                continue
+            status="finished" if row.get("matchIsFinished") is True else "upcoming" if start>now else "unknown"
+            game=dict(id=code,home=name(home["teamName"]),away=name(away["teamName"]),
+                      home_key=h,away_key=a,start=start.isoformat(),status=status)
+            if status=="finished":
+                if start>now:
+                    continue
+                final=[r for r in row.get("matchResults",[]) if r.get("resultTypeKind")=="After90Minutes" or r.get("resultTypeID")==2]
+                if len(final)!=1:
+                    continue
+                game["score"]=[number(final[0]["pointsTeam1"],30),number(final[0]["pointsTeam2"],30)]
+            if code in games and games[code]!=game:
+                raise ValueError("conflicting OpenLigaDB id")
+            games[code]=game
+        except (KeyError,TypeError,AttributeError):
+            continue
+        except ValueError:
+            # Reject malformed rows; conflicts are not silently overwritten.
+            if code is not None and code in games:
+                raise
+            continue
+    if not games:
+        raise ValueError("no valid Bundesliga matches")
+    return dict(games=sorted(games.values(),key=lambda g:g["start"]),season=year,partial=len(games)!=306)
+
+def provider_for(scope):
+    if scope in SCOPES:
+        return SPORTSCORE
+    if scope=="bundesliga":
+        return OPENLIGA
+    raise ValueError("unsupported scope")
+
+def init_cache(target):
+    if not str(target).startswith(("postgres://","postgresql://")):
+        Path(target).resolve().parent.mkdir(parents=True,exist_ok=True)
+    with db_session(target) as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS gd_supplemental_cache(
+          provider TEXT NOT NULL, scope TEXT NOT NULL, captured TEXT NOT NULL, expires TEXT NOT NULL,
+          payload TEXT NOT NULL, PRIMARY KEY(provider,scope))""")
+        db.execute("""CREATE TABLE IF NOT EXISTS gd_supplemental_attempts(
+          provider TEXT NOT NULL, scope TEXT NOT NULL, attempted TEXT NOT NULL, PRIMARY KEY(provider,scope))""")
+
+def read_cache(target,scope,now,allow_expired=False):
+    provider=provider_for(scope)
+    init_cache(target)
+    with db_session(target) as db:
+        row=db.execute("SELECT captured,expires,payload FROM gd_supplemental_cache WHERE provider=? AND scope=?",
+                       (provider,scope)).fetchone()
+    if not row or (not allow_expired and dt(row["expires"])<=now):
+        return None
+    return dict(captured=row["captured"],expires=row["expires"],**json.loads(row["payload"]))
+
+def refresh(target,scope,now=None):
+    now=now or datetime.now(UTC)
+    provider=provider_for(scope)
+    init_cache(target)
+    with db_session(target) as db:
+        # Reserve even failed attempts and coordinate across workers.
+        db.execute("DELETE FROM gd_supplemental_cache WHERE expires<=?", (now.isoformat(),))
+        reserved=db.execute("""INSERT INTO gd_supplemental_attempts VALUES (?,?,?)
+          ON CONFLICT(provider,scope) DO UPDATE SET attempted=excluded.attempted
+          WHERE gd_supplemental_attempts.attempted<=?""",
+          (provider,scope,now.isoformat(),(now-RETRY).isoformat())).rowcount
+    if not reserved:
+        return read_cache(target,scope,now)
+    try:
+        previous=read_cache(target,scope,now)
+        payload=collect_sportscore(scope,now,previous) if provider==SPORTSCORE else collect_openliga(now)
+        # Expiration represents a bounded cache, not permanent licensed history.
+        with db_session(target) as db:
+            db.execute("""INSERT INTO gd_supplemental_cache VALUES (?,?,?,?,?)
+               ON CONFLICT(provider,scope) DO UPDATE SET captured=excluded.captured,
+               expires=excluded.expires,payload=excluded.payload
+               WHERE gd_supplemental_cache.captured<excluded.captured""",
+               (provider,scope,now.isoformat(),(now+TTL).isoformat(),json.dumps(payload,ensure_ascii=False)))
+        return read_cache(target,scope,now)
+    except Exception as exc:
+        LOG.warning("Supplemental refresh %s retained previous: %s",scope,type(exc).__name__)
+        return read_cache(target,scope,now)
+
+def cache_target():
+    # PostgreSQL if already configured; local ephemeral cache otherwise. Never use the lab DB.
+    return os.environ.get("GOLDEN_SUPPLEMENTAL_DB") or os.environ.get("DATABASE_URL") or "/tmp/golden-supplemental-v1.db"
+
+def enabled():
+    return os.getenv("RENDER")=="true" and os.getenv("GOLDEN_SUPPLEMENTAL","1")=="1"
+
+def schedule(scope):
+    if not enabled():
+        return
+    now=datetime.now(UTC)
+    with guard:
+        if scope in running or (scope in last_schedule and now-last_schedule[scope]<timedelta(minutes=10)):
+            return
+        running.add(scope)
+        last_schedule[scope]=now
+    def job():
+        try:
+            refresh(cache_target(),scope)
+        except Exception as exc:
+            LOG.warning("Supplemental schedule %s %s",scope,type(exc).__name__)
+        finally:
+            with guard:
+                running.discard(scope)
+    Thread(target=job,daemon=True).start()
+
+def schedule_all():
+    for scope in TITLES:
+        schedule(scope)
+
+def get_snapshot(scope, now):
+    if not enabled():
+        return None
+    try:
+        return read_cache(cache_target(),scope,now)
+    except Exception as exc:
+        LOG.warning("Supplemental cache %s %s",scope,type(exc).__name__)
+        return None
+
+def trend_rows(games):
+    """L5 observed games only, never infer missing/DNP values or mix names across teams."""
+    players={}
+    for game in sorted(games,key=lambda g:g["start"],reverse=True):
+        for p in game.get("box",{}).get("players",[]):
+            key=(p["team_key"],p["name"].casefold())
+            item=players.setdefault(key,dict(name=p["name"],team=p["team"],games=[]))
+            if len(item["games"])<5:
+                item["games"].append({**p,"day":dt(game["start"]).astimezone(BOG).strftime("%d/%m")})
+    for item in players.values():
+        rows=item["games"]
+        item["count"]=len(rows)
+        for metric in ("pts","reb","ast","minutes"):
+            item[metric]=round(sum(p[metric] for p in rows)/len(rows),1)
+    return sorted(players.values(),key=lambda p:(-p["count"],-p["pts"],p["name"]))
+
+def display(scope,now,snapshot):
+    data=snapshot or {}
+    games=data.get("games",[])
+    upcoming=[g for g in games if g["status"]=="upcoming" and now<dt(g["start"])<=now+timedelta(days=7)]
+    finals=[g for g in games if g["status"]=="finished" and now-timedelta(days=3)<=dt(g["start"])<=now]
+    return dict(upcoming=upcoming,finals=list(reversed(finals)),players=trend_rows(games) if scope=="nba" else [],
+                game_count=len(games),final_count=sum(g["status"]=="finished" for g in games),
+                box_count=sum(bool(g.get("box")) for g in games),partial=data.get("partial",True),
+                captured=data.get("captured"),teams_read=data.get("teams_read"),teams_expected=data.get("teams_expected"))
+
+def supplement_matchday(scope,now,upcoming,finals,snapshot):
+    """Fallback per empty phase, not union: prevent cross-provider duplicate events.
+    Primary odds/score data remain untouched; a fallback never fabricates prices.
+    """
+    if not snapshot or scope not in SCOPES:
+        return upcoming,finals,False
+    view=display(scope,now,snapshot)
+    def card(g):
+        result={k:g[k] for k in ("home","away","start")}
+        result["when"]=dt(g["start"]).astimezone(BOG).strftime("%d/%m/%Y · %H:%M")
+        result["supplemental"]=True
+        if "score" in g:
+            result["score"]=g["score"]
+        return result
+    used=False
+    if not upcoming and view["upcoming"]:
+        upcoming=[card(g) for g in view["upcoming"]]
+        used=True
+    if not finals and view["finals"]:
+        finals=[card(g) for g in view["finals"]]
+        used=True
+    return upcoming,finals,used
+
+def page():
+    from flask import render_template, request
+    scope=request.args.get("liga","nba")
+    if scope not in TITLES:
+        return "Competición no disponible",404
+    now=datetime.now(UTC)
+    if request.method=="GET":
+        schedule(scope)
+    def stamp(value):
+        return dt(value).astimezone(BOG).strftime("%d/%m/%Y · %H:%M") if value else "Sin captura"
+    view=display(scope,now,get_snapshot(scope,now))
+    query=request.args.get("jugador","")[:100].strip()
+    view["player_total"]=len(view["players"])
+    if query:
+        view["players"]=[item for item in view["players"] if query.casefold() in (item["name"]+" "+item["team"]).casefold()]
+    return render_template("multi_source.html",scope=scope,titles=TITLES,credit=CREDITS[provider_for(scope)],
+                           stamp=stamp,query=query,**view)
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--database",required=True)
+    parser.add_argument("--scope",choices=list(TITLES)+["all"],default="all")
+    args=parser.parse_args()
+    for scope in TITLES if args.scope=="all" else [args.scope]:
+        data=refresh(args.database,scope)
+        info=display(scope,datetime.now(UTC),data)
+        print(scope, json.dumps({key:info[key] for key in ("game_count","final_count","box_count","captured","partial","teams_read","teams_expected")},ensure_ascii=False))

@@ -1,0 +1,120 @@
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+from flask import Flask
+from golden_data import multi_source as m
+from app.db import db_session
+
+NOW=datetime(2026,12,27,3,tzinfo=timezone.utc)
+
+def nba_row(**kw):
+    return dict(home="Club A",away="Club B",home_slug="club-a",away_slug="club-b",
+        competition_slug="national-basketball-association",status="finished",
+        time=(NOW-timedelta(hours=3)).isoformat(),home_score="10",away_score="15",
+        url="/basketball/match/club-a-vs-club-b/",home_logo="https://unauthorized.example/x.png",**kw)
+
+def box_detail():
+    row=nba_row()
+    row["box_score"]={side:[dict(name=side+str(i),min="12",pts=pts,reb=1,ast=2) for i in range(5)]
+                      for side,pts in (("home",2),("away",3))}
+    row["odds"]={"secret":123}
+    return {"match":row}
+
+class MultiSources(unittest.TestCase):
+    def setUp(self):
+        self.tmp=TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.target=str(Path(self.tmp.name)/'source.db')
+
+    def test_exact_game_identity_and_points_total(self):
+        game=m.sportscore_game(nba_row(),"nba",NOW)
+        d=box_detail()
+        self.assertEqual(len(m.box_score(d,game,NOW)["players"]),10)
+        d["match"]["time"]=(NOW-timedelta(days=2)).isoformat()
+        self.assertIsNone(m.box_score(d,game,NOW))
+        d=box_detail()
+        d["match"]["box_score"]["home"][0]["pts"]=100
+        self.assertIsNone(m.box_score(d,game,NOW))
+
+    def test_conflicting_results_not_counted(self):
+        a=nba_row(); b=nba_row(); b["home_score"]="12"
+        self.assertEqual(len(m.safe_games([a,a],"nba",NOW)),1)
+        self.assertEqual(m.safe_games([a,b,a],"nba",NOW),{})
+
+    def test_future_result_and_other_league_rejected(self):
+        a=nba_row();a["time"]=(NOW+timedelta(hours=3)).isoformat()
+        self.assertIsNone(m.sportscore_game(a,"nba",NOW))
+        a=nba_row();a["competition_slug"]="college"
+        self.assertIsNone(m.sportscore_game(a,"nba",NOW))
+
+    def test_partial_box_and_dnp_excluded(self):
+        game=m.sportscore_game(nba_row(),"nba",NOW);d=box_detail()
+        d["match"]["box_score"]["home"][0]["min"]="0"
+        self.assertIsNone(m.box_score(d,game,NOW))
+
+    def test_cache_expiry_reserve_and_scope_separation(self):
+        data={"games":[m.sportscore_game(nba_row(),"nba",NOW)],"partial":False}
+        with patch.object(m,"collect_sportscore",return_value=data) as sc:
+            one=m.refresh(self.target,"nba",NOW)
+            two=m.refresh(self.target,"nba",NOW+timedelta(minutes=1))
+            self.assertEqual(one,two)
+            self.assertEqual(sc.call_count,1)
+            self.assertIsNone(m.read_cache(self.target,"bundesliga",NOW))
+            self.assertIsNone(m.read_cache(self.target,"nba",NOW+m.TTL))
+        with db_session(self.target) as db:
+            raw=db.execute("SELECT payload FROM gd_supplemental_cache").fetchone()["payload"]
+        self.assertNotIn("home_logo",raw)
+        with patch.object(m,"collect_sportscore",side_effect=RuntimeError):
+            self.assertIsNotNone(m.refresh(self.target,"nba",NOW+timedelta(hours=7)))
+            self.assertIsNone(m.refresh(self.target,"nba",NOW+timedelta(hours=37)))
+
+    def test_openliga_final_result_only(self):
+        row=dict(matchID=1,leagueShortcut="bl1",leagueSeason=2026,
+            matchDateTimeUTC=(NOW-timedelta(days=1)).isoformat(),
+            team1=dict(teamId=1,teamName="A",teamIconUrl="https://x.example"),
+            team2=dict(teamId=2,teamName="B"),matchIsFinished=True,
+            matchResults=[dict(resultTypeID=1,pointsTeam1=1,pointsTeam2=0),
+                          dict(resultTypeID=2,pointsTeam1=2,pointsTeam2=1)])
+        with patch.object(m,"get_json",return_value=[row,row]):
+            d=m.collect_openliga(NOW)
+        self.assertEqual(len(d["games"]),1)
+        self.assertEqual(d["games"][0]["score"],[2,1])
+        self.assertNotIn("teamIconUrl",json.dumps(d))
+
+    def test_no_duplicate_primary_or_fabricated_odds(self):
+        final=m.sportscore_game(nba_row(),"nba",NOW)
+        future=nba_row();future["time"]=(NOW+timedelta(hours=4)).isoformat();future["status"]="upcoming"
+        future=m.sportscore_game(future,"nba",NOW)
+        primary=[{"home":"A","away":"B","market":{"real":True}}]
+        up,done,used=m.supplement_matchday("nba",NOW,primary,[],{"games":[final,future]})
+        self.assertEqual(up,primary)
+        self.assertTrue(used)
+        self.assertNotIn("market",done[0])
+        up,done,used=m.supplement_matchday("nba",NOW,[],[],{"games":[final,future]})
+        self.assertEqual(len(up),1)
+        self.assertEqual(len(done),1)
+
+    def test_trends_observed_not_missing_or_transfers(self):
+        g=m.sportscore_game(nba_row(),"nba",NOW)
+        g["box"]=m.box_score(box_detail(),g,NOW)
+        p=m.trend_rows([g])
+        self.assertEqual(len(p),10)
+        self.assertEqual(p[0]["count"],1)
+        self.assertEqual(p[0]["pts"],3)
+
+    def test_public_view_attribution_and_invalid_scope(self):
+        app=Flask(__name__,template_folder=str(Path(__file__).resolve().parents[1]/"public"))
+        app.add_url_rule("/datos/",view_func=m.page)
+        with patch.object(m,"schedule"), patch.object(m,"get_snapshot",return_value=None):
+            client=app.test_client()
+            for scope,credit in (("nba",b"Powered by SportScore"),("bundesliga",b"OpenLigaDB")):
+                response=client.get("/datos/?liga="+scope)
+                self.assertEqual(response.status_code,200)
+                self.assertIn(credit,response.data)
+            self.assertEqual(client.get("/datos/?liga=unknown").status_code,404)
+
+if __name__=="__main__":
+    unittest.main()

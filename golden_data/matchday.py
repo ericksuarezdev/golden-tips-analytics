@@ -226,8 +226,14 @@ def matchday():
                     log.warning("Golden day storage %s %s",kind,type(exc).__name__)
     now=datetime.now(UTC)
     upcoming,finals=cards(scores,odds,now)
+    supplemental_used = False
+    from golden_data.multi_source import schedule, get_snapshot, supplement_matchday
+    if request.method == "GET":
+        schedule(league)
+    upcoming, finals, supplemental_used = supplement_matchday(
+        league, now, upcoming, finals, get_snapshot(league,now))
     return render_template("matchday.html",league=league,leagues=LEAGUES,upcoming=upcoming,
-                           finals=finals,stamp=stamp,
+                           finals=finals,stamp=stamp,supplemental_used=supplemental_used,
                            odds_status=freshness(odds[0],now,12),scores_status=freshness(scores[0],now,24),odds_time=odds[0],scores_time=scores[0])
 
 
@@ -255,3 +261,4 @@ def sync_current():
             capture(target, secret, nba_games, datetime.now(UTC))
         except Exception as exc:
             log.warning("Golden daily props %s", type(exc).__name__)
+
