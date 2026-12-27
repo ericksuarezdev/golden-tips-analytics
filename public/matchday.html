@@ -119,6 +119,21 @@ h3{font:750 17px/1.3 Manrope,system-ui,sans-serif;letter-spacing:-.025em;margin:
 .jumpLinks{display:flex;gap:5px;margin-top:12px;flex-wrap:wrap}
 .jumpLinks button{flex:auto;padding:6px 8px;min-height:44px;cursor:pointer;font-size:12px;font-weight:650;border-radius:9px;background:#233749;color:#ffda88;border:1px solid #405267}
 .gameCard [tabindex]{scroll-margin-top:16px}
+.trends{padding:14px 11px;background:#101921;border:1px solid #344455;border-radius:14px;margin:16px 0}
+.trends h3{margin:0}
+.trends .jumpLinks button[aria-pressed=true]{background:#ffda88;color:#121920}
+.trends label{display:flex;align-items:center;gap:7px;min-height:44px;cursor:pointer;font-size:13px}
+.trends input[type=checkbox]{accent-color:#ffda88;width:18px;height:18px;margin:0}
+.trends .formGrid>div{background:#1b2938}
+.vsRow,.vsBars{display:grid;align-items:center;text-align:center;gap:6px;font:600 12px/1.4 Inter,system-ui,sans-serif}
+.vsRow{grid-template-columns:1fr 2fr 1fr;margin:14px 0 5px;font-variant-numeric:tabular-nums}
+.vsRow b:first-child{color:#ffda88;text-align:left}
+.vsRow b:last-child{color:#82e5c9;text-align:right}
+.vsBars{grid-template-columns:1fr 1fr;margin-bottom:12px}
+.vsBars div{background:#2c3b4b;border-radius:4px;overflow:hidden}
+.vsBars i{display:block;height:5px;background:#82e5c9}
+.vsBars div:first-child i{margin-left:auto;background:#ffda88}
+.trends small.draw{color:#ffda88}
 </style><script defer src="/archivo/matchday.js"></script><link rel="stylesheet" href="/archivo/nba-profile.css"><script defer src="/archivo/nba-profile.js"></script></head><body>
 <header><a href="/{% if league=='nba' %}?sport=nba{% endif %}">← Golden Tips</a><a href="/copas/">Copas ↗</a><b>JORNADA</b></header>
 <div class="eyebrow">JORNADA · HORA DE COLOMBIA</div>

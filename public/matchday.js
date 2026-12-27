@@ -97,13 +97,84 @@
         const h=key(m.home),a=key(m.away),id=[m.day,h,a].join("|");
         if(h===a||seen.has(id)||!h||!a||(league==="nba"&&m.hg===m.ag))continue;
         seen.add(id);
-        games.push({...m,h,a});
+        games.push({...m,h,a,year:years[i]});
       }
     });
     if(years.length&&!loaded.length)throw Error("archivo");
     return {squads,games:games.sort((a,b)=>b.day.localeCompare(a.day)),credits,loaded,partial:loaded.length<years.length};
   }
   const date=d=>d.split("-").reverse().join("/");
+  function trends(box,games,teams,nba,day,loaded){
+    const panel=node(box,"section","","trends");
+    node(panel,"h3","Comparar equipos");
+    const ids=teams.map(key);
+    const options=node(panel,"div","","jumpLinks");
+    const windows=[["5","Últimos 5"],["10","10"],["20","20"],["season","Temporada"],["h2h","H2H"]];
+    let range="5",venue=false;
+    const buttons=windows.map(([id,label])=>{
+      const b=node(options,"button",label);
+      b.type="button";
+      b.setAttribute("aria-label",/^\d+$/.test(id)?"Últimos "+id+" partidos":label);
+      b.onclick=()=>{range=id;draw()};
+      return b;
+    });
+    const home=node(panel,"label");
+    const check=node(home,"input");
+    check.type="checkbox";
+    node(home,"span","Solo local vs. visitante");
+    check.onchange=()=>{venue=check.checked;draw()};
+    const out=node(panel,"div");
+    out.setAttribute("aria-live","polite");
+    const fmt=n=>n.toLocaleString("es-CO",{maximumFractionDigits:1});
+    function draw(){
+      buttons.forEach((b,i)=>b.setAttribute("aria-pressed",String(windows[i][0]===range)));
+      out.replaceChildren();
+      const lists=ids.map((t,i)=>games.filter(m=>
+        (venue?(i?m.a:m.h)===t:m.h===t||m.a===t)&&
+        (range!=="season"||m.year===loaded[0])&&
+        (range!=="h2h"||[m.h,m.a].includes(ids[1-i]))
+      ).slice(0,range==="season"?games.length:range==="h2h"?10:Number(range)));
+      node(out,"small",range==="season"?"Última temporada cargada · "+(loaded[0]||"Sin registros"):
+        range==="h2h"?"Hasta 10 cruces directos":"Hasta "+range+" partidos por equipo");
+      const head=node(out,"div","","formGrid");
+      lists.forEach((list,i)=>{
+        const col=node(head,"div",teams[i]);
+        node(col,"small",list.length?list.length+" PJ · "+date(list[0].day):"Sin partidos");
+      });
+      if(lists.some(l=>!l.length)){
+        node(out,"p","Faltan resultados para comparar. Prueba otro filtro.");
+        return;
+      }
+      const stats=lists.map((list,i)=>{
+        let scored=0,allowed=0,wins=0,both=0,over=0;
+        for(const m of list){
+          const [x,y]=m.h===ids[i]?[m.hg,m.ag]:[m.ag,m.hg];
+          scored+=x;allowed+=y;wins+=Number(x>y);
+          both+=Number(x>0&&y>0);over+=Number(x+y>=3);
+        }
+        const n=list.length;
+        return [100*wins/n,scored/n,allowed/n,(scored+allowed)/n,100*both/n,100*over/n];
+      });
+      const unit=nba?"Puntos":"Goles";
+      const titles=["Victorias",unit+" a favor",unit+" en contra","Total por partido"];
+      if(!nba)titles.push("Ambos marcaron","Más de 2,5 goles");
+      titles.forEach((title,j)=>{
+        const row=node(out,"div","","vsRow");
+        const values=stats.map(s=>s[j]);
+        const percent=j===0||j>=4;
+        const max=percent?100:Math.max(...values,1);
+        const label=v=>fmt(v)+(percent?" %":"");
+        node(row,"b",label(values[0]));node(row,"span",title);node(row,"b",label(values[1]));
+        const bars=node(out,"div","","vsBars");
+        values.forEach(v=>node(node(bars,"div"),"i").style.width=100*v/max+"%");
+      });
+      node(out,"small","PJ = partidos. Fecha del último resultado. Medias por partido y frecuencias históricas. El total suma a ambos equipos.");
+      if(lists.some(l=>l.length<5||Date.parse(day)-Date.parse(l[0].day)>45*86400000))
+        node(out,"small","Precaución · Muestra inferior a 5 partidos o sin resultados en los últimos 45 días.","draw");
+    }
+    draw();
+    return panel;
+  }
   function display(box,data,teams,nba,odds,day){
     const {games,loaded,partial,credits}=data;
     const [a,b]=teams.map(key);
@@ -148,6 +219,7 @@
       node(note,"p",Math.abs(x-y)>=2?"Compara la forma de "+teams[x>y?0:1]+". Ganó "+Math.max(x,y)+" de sus últimos 5 partidos registrados frente a "+Math.min(x,y)+" de su rival.":"La diferencia de victorias en los últimos cinco es mínima. Revisa también quién juega en casa.");
     }
     node(note,"small","Orientación estadística. El mercado y el historial no garantizan el resultado.");
+    const compare=trends(box,games,teams,nba,day,loaded);
     const leaders=nba && window.goldenLeaders?.(box,data.squads,teams,key);
     const formTitle=node(box,"h3","Últimos partidos registrados");
     node(box,"small","V victoria · E empate · D derrota. Primero aparece el marcador del equipo de la columna.");
@@ -165,7 +237,7 @@
     });
     const links=document.createElement("div");
     links.className="jumpLinks";
-    for(const [label,target] of [["Recomendaciones",note],...(leaders?[["Jugadores",leaders]]:[]),["Forma",formTitle],["Cuotas",box.nextElementSibling]]){
+    for(const [label,target] of [["Comparar",compare],["Recomendaciones",note],...(leaders?[["Jugadores",leaders]]:[]),["Forma",formTitle],["Cuotas",box.nextElementSibling]]){
       const jump=node(links,"button",label);
       jump.onclick=()=>{
         target.tabIndex=-1;
