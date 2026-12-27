@@ -55,10 +55,57 @@ def test_matchday(browser, width):
         no_overflow(page)
     page.close()
 
+def test_tracker(browser, width):
+    from datetime import datetime, timedelta, timezone
+    from pathlib import Path
+    from flask import Flask, render_template
+    app=Flask(__name__,template_folder=str(Path(__file__).resolve().parents[2]/"public"))
+    page=browser.new_page(viewport={"width":width,"height":844})
+    errors=[]
+    page.on("pageerror",lambda e:errors.append(str(e)))
+    now=datetime.now(timezone.utc)
+    kickoff=now+timedelta(hours=1)
+    game=dict(home="Equipo local",away="Equipo rival",start=kickoff.isoformat(),
+              when="27/12/2026 · 13:00",tracker_id="test-event")
+    def serve(route):
+        done="score" in game
+        with app.test_request_context("/jornada/"):
+            html=render_template("matchday.html",league="epl",leagues={"epl":("Premier League","test")},
+                upcoming=[] if done else [game],finals=[game] if done else [],
+                stamp=str,odds_status="test",scores_status="test",scores_time=None,odds_time=None)
+        route.fulfill(status=200,content_type="text/html; charset=utf-8",body=html)
+    page.route(BASE+"/jornada/**",serve)
+    page.goto(BASE+"/jornada/?liga=epl")
+    page.locator(".gameCard summary").click()
+    page.locator("[data-choice='1']").click()
+    expect(page.locator("#tracker")).to_contain_text("Pendientes · 1")
+    page.locator(".undoPick").click()
+    expect(page.locator("#tracker")).to_contain_text("Pendientes · 0")
+    page.locator("[data-choice='1']").click()
+    page.reload()
+    page.locator("[data-mode='mine']").click()
+    expect(page.locator("[data-mine]")).to_be_visible()
+    page.clock.set_fixed_time(kickoff+timedelta(hours=3))
+    page.locator(".gameCard summary").click()
+    expect(page.locator("[data-choice='0']")).to_be_disabled()
+    game["score"]=[2,2]
+    page.reload()
+    expect(page.locator(".trackResult")).to_contain_text("Acierto · Elegiste Empate")
+    no_overflow(page)
+    game["score"]=[2,1]
+    page.reload()
+    expect(page.locator("#tracker")).to_contain_text("Fallos · 1")
+    game["tracker_id"]="other"
+    page.reload()
+    expect(page.locator(".trackResult")).to_have_count(0)
+    assert not errors,errors
+    page.close()
+
 with sync_playwright() as p:
     browser=p.chromium.launch()
     for width in (320,390,768,1366):
         test_archive(browser,width)
         test_matchday(browser,width)
+        test_tracker(browser,width)
         print(f"{width}px: fútbol/NBA, navegación y ancho correctos")
     browser.close()

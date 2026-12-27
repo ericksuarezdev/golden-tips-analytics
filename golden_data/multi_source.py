@@ -461,6 +461,9 @@ def supplement_matchday(scope,now,upcoming,finals,snapshot):
         result={k:g[k] for k in ("home","away","start")}
         result["when"]=dt(g["start"]).astimezone(BOG).strftime("%d/%m/%Y · %H:%M")
         result["supplemental"]=True
+        if g.get("id"):
+            import hashlib
+            result["tracker_id"]=hashlib.sha256(("supplement:"+str(g["id"])).encode()).hexdigest()[:32]
         if "score" in g:
             result["score"]=g["score"]
         return result

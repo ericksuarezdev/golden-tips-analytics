@@ -1,4 +1,76 @@
 "use strict";
+// Personal picks remain in this browser. Only dated, pregame selections count.
+const goldenTracker = (() => {
+  const entries = new Map();
+  const fallback = new Map();
+  function key(game) {
+    const teams=[...game.querySelectorAll(".fixture span")].map(x=>x.textContent.trim());
+    const d=game.dataset;
+    if (!d.track || teams.length!==2) return null;
+    return "golden:pick:v1:"+JSON.stringify([d.sportLeague,d.track,...teams]);
+  }
+  function read(k) {
+    if(fallback.has(k)) return fallback.get(k);
+    try {return JSON.parse(localStorage.getItem(k))} catch {return null}
+  }
+  function save(game,choice) {
+    const k=key(game);
+    if(!k)return false;
+    const pick=choice===null?null:{choice,at:Date.now()};
+    fallback.set(k,pick);
+    let stored=true;
+    try {
+      if(pick) localStorage.setItem(k,JSON.stringify(pick));
+      else localStorage.removeItem(k);
+      fallback.delete(k);
+    } catch {stored=false}
+    refresh();
+    return stored;
+  }
+  function refresh() {
+    const panel=document.querySelector("#tracker");
+    if(!panel)return;
+    const tally=[0,0,0];
+    entries.clear();
+    document.querySelectorAll("[data-track]").forEach(game=>{
+      game.removeAttribute("data-mine");
+      game.querySelector(".trackResult")?.remove();
+      const k=key(game);
+      if(!k || entries.has(k))return;
+      const p=read(k), d=game.dataset, start=Date.parse(d.kickoff);
+      const nba=d.sportLeague==="nba";
+      if(!p || !Number.isFinite(p.at) || p.at<=0 || p.at>Date.now() || !(p.at<start)
+          || !(nba?["0","1"]:["0","1","2"]).includes(p.choice))return;
+      entries.set(k,p);
+      game.dataset.mine="1";
+      if(!d.final){tally[0]++;return}
+      const [a,b]=d.final.split(",").map(Number);
+      if(![a,b].every(n=>Number.isInteger(n)&&n>=0) || (a===b && nba) || start>Date.now()){
+        tally[0]++;return;
+      }
+      const winner=a>b?0:a===b?1:nba?1:2;
+      const hit=winner===Number(p.choice);
+      tally[hit?1:2]++;
+      const teams=[...game.querySelectorAll(".fixture span")].map(x=>x.textContent.trim());
+      const labels=nba?teams:[teams[0],"Empate",teams[1]];
+      const result=document.createElement("p");
+      result.className="trackResult "+(hit?"hit":"miss");
+      result.textContent=(hit?"Acierto":"Fallo")+" · Elegiste "+labels[Number(p.choice)];
+      game.append(result);
+    });
+    const counts=panel.querySelector("[data-counts]");
+    counts.replaceChildren();
+    ["Pendientes","Aciertos","Fallos"].forEach((label,i)=>{
+      const span=document.createElement("strong");
+      span.textContent=label+" · "+tally[i];counts.append(span);
+    });
+    panel.hidden=false;
+    document.dispatchEvent(new Event("golden:picks"));
+  }
+  refresh();
+  return {save, get:game=>entries.get(key(game))?.choice};
+})();
+
 (() => {
   const filters = document.querySelector("#filters");
   if (!filters) return;
@@ -18,7 +90,7 @@
     let count = 0;
     games.forEach((game,i) => {
       const visible = (!date.value || date.value === game.dataset.day) && names[i].includes(term)
-        && (mode === "all" || game.closest("[data-phase]").dataset.phase === mode
+        && (mode === "all" || (mode==="mine" && game.dataset.mine==="1") || game.closest("[data-phase]").dataset.phase === mode
             || (mode === "prices" && game.querySelector(".price")));
       game.hidden = !visible;
       if (visible) count++;
@@ -29,7 +101,7 @@
       section.querySelector("output").textContent = total;
     });
     buttons.forEach(b => b.setAttribute("aria-pressed",String(mode === b.dataset.mode)));
-    document.querySelector("#counter").textContent = count ? count+" de "+games.length+" partidos" : "Sin coincidencias. Prueba otra fecha o limpia los filtros.";
+    document.querySelector("#counter").textContent = count ? count+" de "+games.length+" partidos"  : mode==="mine" ? "No hay elecciones para estos filtros. Abre un próximo partido para elegir." : "Sin coincidencias. Prueba otra fecha o limpia los filtros.";
     document.querySelector(".columns").classList.toggle("single",sections.some(s=>s.hidden));
   }
   buttons.forEach(b => b.onclick = () => {mode = b.dataset.mode; render()});
@@ -37,6 +109,7 @@
   filters.querySelector("#clear").onclick = () => {
     mode = "all"; query.value = date.value = ""; render(); query.focus();
   };
+  document.addEventListener("golden:picks", render);
   render();
   filters.hidden = false;
 })();
@@ -260,16 +333,44 @@
     const odds=choices.filter(btn=>btn.querySelector("[data-p]")).map(btn=>({name:btn.firstChild.textContent,p:Number(btn.querySelector("[data-p]").dataset.p)}));
     const storageKey="golden:vote:"+JSON.stringify([league,day,...teams]);
     const status=card.querySelector(".vote");
+    const game=card.closest("[data-day]");
+    const undo=card.querySelector(".undoPick");
+    const open=()=>Date.now()<Date.parse(game.dataset.kickoff);
+    function lock(){
+      if(open())return false;
+      choices.forEach(btn=>btn.disabled=true);
+      undo.hidden=true;
+      status.textContent="Elección cerrada · Actualiza la jornada para consultar el resultado.";
+      return true;
+    }
     function select(value,save){
       const selected=choices.find(btn=>btn.dataset.choice===value);
-      if(!selected)return;
+      if(!selected || lock())return;
       choices.forEach(btn=>btn.setAttribute("aria-pressed",String(btn===selected)));
-      let saved=true;
-      if(save)try{localStorage.setItem(storageKey,value)}catch{saved=false}
+      const saved=!save || goldenTracker.save(game,value);
+      undo.hidden=false;
       status.textContent="Tu elección · "+selected.firstChild.textContent+(saved?" · Guardada en este navegador":" · Solo en esta página");
     }
-    try{select(localStorage.getItem(storageKey),false)}catch{}
+    const current=goldenTracker.get(game);
+    if(current!=null)select(current,false);
+    else try{
+      const old=localStorage.getItem(storageKey);
+      if(choices.some(b=>b.dataset.choice===old)){
+        select(old,false);
+        status.textContent="Elección anterior sin fecha. Confírmala de nuevo antes del inicio para incluirla.";
+      }
+    }catch{}
+    undo.onclick=()=>{
+      if(lock())return;
+      try{localStorage.removeItem(storageKey)}catch{}
+      const removed=goldenTracker.save(game,null);
+      choices.forEach(btn=>btn.setAttribute("aria-pressed","false"));
+      undo.hidden=true;
+      status.textContent=removed?"Elección eliminada.":"No se pudo confirmar el borrado en este navegador.";
+    };
     choices.forEach(btn=>btn.onclick=()=>select(btn.dataset.choice,true));
+    card.addEventListener("toggle",lock);
+    lock();
     const box=card.querySelector(".history");
     async function load(){
       box.textContent="Cargando enfrentamientos…";
