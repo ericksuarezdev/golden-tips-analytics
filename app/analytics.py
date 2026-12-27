@@ -4,12 +4,14 @@ import os
 import re
 from datetime import datetime, timezone
 from collections import defaultdict
-from flask import Blueprint, current_app, request, jsonify, Response
+from flask import Blueprint, current_app, request, jsonify, Response, g
 from app.db import db_session
 from app.team_logos import enrich
 from app.professional import state_of,parse_time,safe_score,result_observed_at
 from app.engine.advanced import number, poisson_match, elo_match, normal_margin, calibration
 from app.engine.markets import analyze_price, remove_overround
+from app.engine.signal_lab import evaluate_signal_history
+from personal_access import personal_mode_enabled
 
 analytics = Blueprint("analytics", __name__)
 SPORTS = {"football","nba","tennis","nfl","nhl","mlb"}
@@ -187,6 +189,14 @@ def resolve_prediction(pid):
 @analytics.post("/calibration")
 def calibration_compute():
     return jsonify(calibration(payload().get("predictions")))
+
+@analytics.post("/signals/evaluate-history")
+def signal_history():
+    if not personal_mode_enabled() or getattr(g, "role", None) != "admin":
+        return error("Disponible solo para el propietario en Golden Personal.", 403)
+    data = payload()
+    return jsonify(evaluate_signal_history(data.get("records"), sport=data.get("sport"),
+        market=data.get("market"), model_version=data.get("model_version"), as_of=timestamp()))
 
 @analytics.get("/connections")
 def connections():
