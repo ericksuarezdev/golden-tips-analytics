@@ -154,6 +154,12 @@ def refresh(target, secret, league, kind, now):
             db.execute("""INSERT INTO model_cache(name,updated,data) VALUES(?,?,?)
             ON CONFLICT(name) DO UPDATE SET updated=excluded.updated,data=excluded.data
             WHERE model_cache.updated < excluded.updated""", (name,now.isoformat(),json.dumps(games)))
+        # The public cache remains available even if the optional historical write fails.
+        try:
+            from golden_data.market_journal import save_capture
+            save_capture(target, league, kind, now, games)
+        except Exception as exc:
+            log.warning("Golden historical capture %s %s %s", league, kind, type(exc).__name__)
         return now,games
     except Exception as exc:
         # HTTP exceptions may contain query credentials.
@@ -223,3 +229,19 @@ def matchday():
     return render_template("matchday.html",league=league,leagues=LEAGUES,upcoming=upcoming,
                            finals=finals,stamp=stamp,
                            odds_status=freshness(odds[0],now,12),scores_status=freshness(scores[0],now,24),odds_time=odds[0],scores_time=scores[0])
+
+
+def sync_current():
+    """Once per archive refresh cycle, share the existing day quota and caches."""
+    target = os.getenv("GOLDEN_DAY_DATABASE_URL") or os.getenv("DATABASE_URL", "")
+    secret = os.getenv("THE_ODDS_API_KEY", "")
+    if (os.getenv("RENDER") != "true" or os.getenv("GOLDEN_DAY", "1") != "1"
+            or os.getenv("GOLDEN_DAY_AUTO", "1") != "1" or not secret or not is_postgres(target)):
+        return
+    for league in LEAGUES:
+        with locks[league]:
+            for kind in ("scores", "odds"):
+                try:
+                    refresh(target, secret, league, kind, datetime.now(UTC))
+                except Exception as exc:
+                    log.warning("Golden daily capture %s %s %s", league, kind, type(exc).__name__)
