@@ -40,6 +40,22 @@ class MultiSources(unittest.TestCase):
         d["match"]["box_score"]["home"][0]["pts"]=100
         self.assertIsNone(m.box_score(d,game,NOW))
 
+    def test_football_detail_metrics_and_identity(self):
+        row=nba_row(); row.update(competition_slug="english-premier-league",home_score="2",away_score="0",url="/football/match/club-a-vs-club-b/abc/")
+        game=m.sportscore_game(row,"epl",NOW)
+        row.update(stats=[dict(label="Corners",home=0,away=4),dict(label="Shots on Target",home=3,away=5),
+                          dict(label="Ball Possession",home=40,away=60),dict(label="Shots off Target",home=1,away=2),
+                          dict(label="Shots off Target",home=2,away=2)],
+                   incidents=[dict(type="Goal",side="home",time=15,player="Player A",home_score=1,away_score=0)],
+                   odds={"secret":123})
+        d=m.football_detail(row,game,"epl",NOW)
+        self.assertEqual(d["metrics"]["Córners"],[0,4])
+        self.assertNotIn("Remates fuera",d["metrics"])
+        self.assertNotIn("Remates totales",d["metrics"])
+        self.assertEqual(d["events"][0]["player"],"Player A")
+        self.assertNotIn("odds",json.dumps(d))
+        self.assertIsNone(m.football_detail(dict(row,home_score="3"),game,"epl",NOW))
+
     def test_conflicting_results_not_counted(self):
         a=nba_row(); b=nba_row(); b["home_score"]="12"
         self.assertEqual(len(m.safe_games([a,a],"nba",NOW)),1)

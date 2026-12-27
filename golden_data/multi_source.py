@@ -133,7 +133,7 @@ def sportscore_game(row, scope, now):
 
 def box_score(detail, game, now):
     """Slug can refer to a different game. Never join on slug alone."""
-    m = detail.get("match", {})
+    m = detail.get("match", detail)
     check = sportscore_game(m, "nba", now)
     if not check or check["id"] != game["id"] or check["status"] != "finished" or check.get("score") != game.get("score"):
         return None
@@ -174,6 +174,78 @@ def box_score(detail, game, now):
             continue
         periods.append(dict(label=label,home=number(p["home"]),away=number(p["away"])))
     return dict(players=output,periods=periods)
+
+FOOTBALL_METRICS = {
+    "Ball Possession": ("Posesión (%)", 100), "Shots on Target": ("Remates a puerta", 100),
+    "Shots off Target": ("Remates fuera", 100), "Total Shots": ("Remates totales", 100),
+    "Blocked Shots": ("Remates bloqueados", 100), "Corners": ("Córners", 100),
+    "Yellow Cards": ("Amarillas", 30), "Red Cards": ("Rojas", 30),
+    "Fouls": ("Faltas", 100), "Offsides": ("Fueras de juego", 100),
+    "Saves": ("Paradas", 100), "Attacks": ("Ataques", 1000),
+    "Dangerous Attacks": ("Ataques peligrosos", 1000),
+}
+INCIDENTS = {"Goal":"Gol", "Own goal":"Autogol", "Penalty goal":"Gol de penalti",
+             "Yellow card":"Amarilla", "Red card":"Roja", "Substitution":"Cambio"}
+
+def football_detail(detail, game, scope, now):
+    """Select only verified fields, never turn missing metrics into zero."""
+    m = detail.get("match", detail)
+    check = sportscore_game(m, scope, now)
+    if not check or check["id"] != game["id"] or check["status"] != "finished" or check.get("score") != game.get("score"):
+        return None
+    metrics, rejected = {}, set()
+    for row in m.get("stats") or []:
+        try:
+            label,maximum=FOOTBALL_METRICS[row["label"]]
+            pair=[number(row["home"],maximum),number(row["away"],maximum)]
+            if label=="Posesión (%)" and not 98<=sum(pair)<=102:
+                raise ValueError("possession mismatch")
+            if label in metrics and metrics[label]!=pair:
+                rejected.add(label)
+            metrics[label]=pair
+        except (KeyError,ValueError,TypeError):
+            continue
+    for label in rejected:
+        metrics.pop(label,None)
+    events=[]
+    for row in m.get("incidents") or []:
+        try:
+            kind=INCIDENTS[row["type"]]
+            side=row["side"]
+            if side not in ("home","away"):
+                continue
+            item=dict(kind=kind,side=side,minute=number(row["time"],150))
+            if kind=="Cambio":
+                item.update(player=name(row["player_in"]),out=name(row["player_out"]))
+            else:
+                item["player"]=name(row["player"])
+            if kind.startswith("Gol") or kind=="Autogol":
+                pair=[number(row["home_score"],30),number(row["away_score"],30)]
+                if any(a>b for a,b in zip(pair,game["score"])):
+                    continue
+                item["score"]=pair
+            if item not in events:
+                events.append(item)
+        except (KeyError,ValueError,TypeError):
+            continue
+    lineups={}
+    raw=m.get("lineups") or {}
+    if raw.get("confirmed") is True:
+        for side in ("home","away"):
+            for role in ("xi","subs"):
+                entries=raw.get(side+"_"+role)
+                if not isinstance(entries,list) or not 0<=len(entries)<=25:
+                    continue
+                if role=="xi" and len(entries)!=11:
+                    continue
+                try:
+                    players=[dict(name=name(p["name"]),number=number(p["number"],99),
+                                  position=p["position"] if p.get("position") in ("G","D","M","F") else "") for p in entries]
+                    if len({p["name"].casefold() for p in players})==len(players):
+                        lineups[side+"_"+role]=players
+                except (KeyError,ValueError,TypeError):
+                    continue
+    return dict(metrics=metrics,events=events,lineups=lineups) if metrics or events or lineups else None
 
 def safe_games(rows, scope, now):
     games = {}
@@ -235,8 +307,10 @@ def collect_sportscore(scope, now, previous=None):
     old={g["id"]:g for g in (previous or {}).get("games",[])}
     for game in games.values():
         past=old.get(game["id"],{})
-        if game.get("score")==past.get("score") and game["status"]=="finished" and past.get("box"):
-            game["box"]=past["box"]
+        if game.get("score")==past.get("score") and game["status"]=="finished":
+            field="box" if scope=="nba" else "football"
+            if past.get(field):
+                game[field]=past[field]
     if scope=="nba":
         candidates=sorted((g for g in games.values() if g["status"]=="finished" and not g.get("box")
                            and g.get("detail_slug") and dt(g["start"])>=now-NBA_LOOKBACK),
@@ -248,6 +322,15 @@ def collect_sportscore(scope, now, previous=None):
         for key,box in batch(candidates,fetch_box):
             if box:
                 games[key]["box"]=box
+    else:
+        candidates=sorted((g for g in games.values() if g["status"]=="finished" and not g.get("football")
+                           and g.get("detail_slug")),key=lambda g:g["start"],reverse=True)[:20]
+        def fetch_football(game):
+            params={"id":game["detail_id"]} if game.get("detail_id") else {"slug":game["detail_slug"]}
+            return game["id"],football_detail(sc("match",sport="football",**params),game,scope,now)
+        for key,detail in batch(candidates,fetch_football):
+            if detail:
+                games[key]["football"]=detail
     # This cache is for application display. Never persist raw transport fields or URLs.
     for game in games.values():
         game.pop("detail_slug",None)
@@ -478,6 +561,7 @@ def supplement_matchday(scope,now,upcoming,finals,snapshot):
 
 def page():
     from flask import render_template, request
+    from personal_access import personal_mode_enabled
     scope=request.args.get("liga","nba")
     if scope not in TITLES:
         return "Competición no disponible",404
@@ -495,7 +579,7 @@ def page():
     if query:
         view["players"]=[item for item in view["players"] if query.casefold() in (item["name"]+" "+item["team"]).casefold()]
     return render_template("multi_source.html",scope=scope,titles=TITLES,credit=CREDITS[provider_for(scope)],
-                           stamp=stamp,query=query,**view)
+                           stamp=stamp,query=query,private=personal_mode_enabled(),**view)
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()

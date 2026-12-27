@@ -1,0 +1,76 @@
+import csv, gzip, io, json, os, tempfile, unittest, zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+from golden_data import open_history as h
+from app.db import db_session
+
+NOW=datetime(2026,12,27,21,tzinfo=timezone.utc)
+
+def csv_bytes(fields,rows):
+    buf=io.StringIO()
+    w=csv.DictWriter(buf,fieldnames=fields)
+    w.writeheader(); w.writerows(rows)
+    return buf.getvalue().encode()
+
+def fixture():
+    fields="game_id season game_type gameday away_team home_team away_score home_score".split()
+    r=dict(zip(fields,["2026_01_A_B",2026,"REG","2026-09-08","A","B",21,24]))
+    return csv_bytes(fields,[r,dict(r,game_id="future",gameday="2026-12-28"),dict(r,game_id="old",gameday="2020-01-01")])
+
+def player_fixture():
+    fields=["player_id","player_display_name","position","season","game_id","team","opponent_team",*h.COUNTS]
+    return gzip.compress(csv_bytes(fields,[dict(player_id="00-1",player_display_name="Player A",
+        position="QB",season=2026,game_id="2026_01_A_B",team="A",opponent_team="B",attempts=0,passing_yards=-2)]))
+
+class OpenHistoryTests(unittest.TestCase):
+    def verify(self,target):
+        raw=fixture(); games=h.nfl_games(raw,NOW.date())
+        self.assertEqual(len(games),1)
+        h.save(target,"nflverse","games",2026,h.NFL_GAMES,raw,games.values(),NOW)
+        payload=player_fixture()
+        players=h.nfl_players(payload,games,2026)
+        self.assertEqual(len(players),1)
+        metrics=json.loads(next(iter(players.values()))[-1])
+        self.assertEqual(metrics,{"attempts":0,"passing_yards":-2})
+        for _ in range(2):
+            h.save(target,"nflverse","players",2026,h.NFL+"stats_player/stats_player_week_2026.csv.gz",payload,players.values(),NOW)
+        games,players,batches=h.coverage(target,NOW.date())
+        self.assertEqual(games[0]["games"],1)
+        self.assertEqual(players[2026]["player_games"],1)
+        self.assertEqual(len(batches),2)
+
+    def test_sqlite_idempotent(self):
+        with tempfile.TemporaryDirectory() as d:
+            target=str(Path(d)/"history.db")
+            h.init_local(target); self.verify(target)
+
+    def test_mlb_columns(self):
+        row=[""]*161
+        for i,v in {0:"20260401",1:"0",3:"NYA",6:"BOS",9:"2",10:"3",21:"30",22:"4",49:"31",50:"7"}.items():
+            row[i]=v
+        buf=io.StringIO(); csv.writer(buf).writerow(row)
+        blob=io.BytesIO()
+        with zipfile.ZipFile(blob,"w") as z:
+            z.writestr("GL2026.TXT",buf.getvalue())
+        out=next(iter(h.mlb_games(blob.getvalue(),NOW.date(),2026).values()))
+        self.assertEqual(out[8:10],(3,2))
+        self.assertEqual(json.loads(out[-1]),{"away":{"at_bats":30,"hits":4},"home":{"at_bats":31,"hits":7}})
+
+    @unittest.skipUnless(os.getenv("GTA_TEST_POSTGRES_URL"),"PostgreSQL CI only")
+    def test_postgres_idempotent(self):
+        import uuid, psycopg
+        from psycopg import sql
+        from urllib.parse import urlsplit,urlunsplit,parse_qsl,urlencode
+        base=os.environ["GTA_TEST_POSTGRES_URL"]
+        schema="open_history_"+uuid.uuid4().hex
+        with psycopg.connect(base,autocommit=True) as root:
+            root.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+            try:
+                u=urlsplit(base); params=dict(parse_qsl(u.query));params["options"]="-csearch_path="+schema
+                target=urlunsplit((u.scheme,u.netloc,u.path,urlencode(params),u.fragment))
+                with db_session(target) as db:
+                    for stmt in (Path(__file__).parents[1]/"scripts/provision_open_history.sql").read_text().split(";"):
+                        if stmt.strip(): db.execute(stmt)
+                self.verify(target)
+            finally:
+                root.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
