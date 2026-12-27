@@ -102,11 +102,16 @@ def score_batch(target, sport, now, secret):
 
 
 def claim_day(entity, prop):
+    # Wimbledon records P580/P582 as qualifiers on the P585 year.
+    claims = entity.get("claims", {})
+    snaks = [statement.get("mainsnak", {}) for statement in claims.get(prop, [])
+             if statement.get("rank") != "deprecated"]
+    for statement in claims.get("P585", []):
+        if statement.get("rank") != "deprecated":
+            snaks.extend(statement.get("qualifiers", {}).get(prop, []))
     values = set()
-    for statement in entity.get("claims",{}).get(prop,[]):
-        if statement.get("rank")=="deprecated":
-            continue
-        value = statement.get("mainsnak",{}).get("datavalue",{}).get("value",{})
+    for snak in snaks:
+        value = snak.get("datavalue", {}).get("value", {})
         if value.get("precision")==11 and value.get("time","").startswith("+"):
             values.add(date.fromisoformat(value["time"][1:11]))
     return next(iter(values)) if len(values)==1 else None
@@ -143,6 +148,14 @@ def sync():
             any(os.getenv(k,"1")!="1" for k in ("GOLDEN_DAY","GOLDEN_DAY_AUTO","GOLDEN_EXTENDED"))):
         return
     now = datetime.now(timezone.utc)
+    try:
+        sync_scores(target, now)
+    except Exception as exc:
+        LOG.warning("Score rotation %s", type(exc).__name__)
+    sync_editions(target, now)
+
+
+def sync_scores(target, now):
     secret = os.getenv("THE_ODDS_API_KEY")
     try:
         quota(target,[("extended-run-"+now.date().isoformat(),1)],1)
@@ -168,8 +181,11 @@ def sync():
         except Exception as exc:
             LOG.warning("Extended %s %s",sport,type(exc).__name__)
             record(target,sport,now,"error")
+
+
+def sync_editions(target, now):
     try:
-        quota(target,[("wd-editions-"+now.date().isoformat(),1)],1)
+        quota(target,[("wd-editions-v2-"+now.date().isoformat(),1)],1)
     except ValueError:
         return
     try:
