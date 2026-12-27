@@ -238,10 +238,20 @@ def sync_current():
     if (os.getenv("RENDER") != "true" or os.getenv("GOLDEN_DAY", "1") != "1"
             or os.getenv("GOLDEN_DAY_AUTO", "1") != "1" or not secret or not is_postgres(target)):
         return
+    nba_games = {}
     for league in LEAGUES:
         with locks[league]:
             for kind in ("scores", "odds"):
                 try:
-                    refresh(target, secret, league, kind, datetime.now(UTC))
+                    batch = refresh(target, secret, league, kind, datetime.now(UTC))
+                    if league == "nba" and kind == "odds" and isinstance(batch, tuple) and isinstance(batch[1], dict):
+                        nba_games = batch[1]
                 except Exception as exc:
                     log.warning("Golden daily capture %s %s %s", league, kind, type(exc).__name__)
+
+    if nba_games and os.getenv("GOLDEN_DAY_PROPS", "1") == "1":
+        try:
+            from golden_data.props_daily import capture
+            capture(target, secret, nba_games, datetime.now(UTC))
+        except Exception as exc:
+            log.warning("Golden daily props %s", type(exc).__name__)
