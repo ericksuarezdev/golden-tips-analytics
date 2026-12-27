@@ -21,20 +21,25 @@ _lock = Lock()
 _cache = TemporaryDirectory(prefix="golden-public-")
 
 
+def snapshot_target():
+    """Initialize the temporary archive once, independently of HTTP."""
+    with _lock:
+        if not archive.config.get("SNAPSHOT_DB"):
+            with TemporaryDirectory(dir=_cache.name) as temp:
+                path = Path(temp) / "snapshot.db"
+                seed(str(path))
+                target = Path(_cache.name) / "archive.db"
+                path.replace(target)
+                archive.config["SNAPSHOT_DB"] = str(target)
+        return archive.config["SNAPSHOT_DB"]
+
+
 @archive.before_request
 def prepare():
     if request.method not in ("GET", "HEAD"):
         abort(405)
     if request.endpoint in ("season", "seasons"):
-        with _lock:
-            if not archive.config.get("SNAPSHOT_DB"):
-                with TemporaryDirectory(dir=_cache.name) as temp:
-                    path = Path(temp) / "snapshot.db"
-                    seed(str(path))
-                    target = Path(_cache.name) / "archive.db"
-                    path.replace(target)
-                    archive.config["SNAPSHOT_DB"] = str(target)
-        schedule(archive.config["SNAPSHOT_DB"])
+        schedule(snapshot_target())
 
 
 @archive.after_request

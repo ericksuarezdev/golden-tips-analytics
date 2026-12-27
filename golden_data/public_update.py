@@ -6,7 +6,7 @@ import json
 import tempfile
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from threading import Lock, Thread
+from threading import Event, Lock, Thread
 import requests
 from app.db import db_session
 from golden_data.import_json import import_file
@@ -102,7 +102,8 @@ def run(target):
         sync_partial()
 
     for name, task in (("supplements", supplements), ("jornada", jornada),
-                       ("extended", extra), ("cups", cups), ("openfootball", lambda: refresh(target))):
+                       ("extended", extra), ("cups", cups),
+                       ("openfootball", lambda: refresh(target() if callable(target) else target))):
         try:
             task()
         except Exception as exc:
@@ -136,3 +137,35 @@ def schedule(target):
             log.warning("Archive worker unavailable: %s", type(exc).__name__)
             return
         last = cycle
+
+
+def start_worker_scheduler():
+    """Start one lightweight scheduler after Gunicorn initializes its worker.
+
+    The wake-up request is read-only; no private credentials, data, or trigger
+    endpoint are exposed. Shared provider quotas continue to bound cold starts.
+    The archive is seeded lazily, after the independent persistence stages.
+    """
+    if os.getenv("RENDER") != "true" or os.getenv("GOLDEN_ARCHIVE_REFRESH", "1") != "1":
+        return False
+    def poll():
+        # Import and seed outside the worker startup path; an initialization
+        # failure must not prevent the HTTP service from booting.
+        def snapshot_target():
+            from public_archive import snapshot_target as initialize
+            return initialize()
+
+        stop = Event()
+        while not stop.is_set():
+            try:
+                schedule(snapshot_target)
+            except Exception as exc:
+                log.warning("Archive scheduler %s", type(exc).__name__)
+            stop.wait(60)
+
+    try:
+        Thread(target=poll, name="golden-daily-scheduler", daemon=True).start()
+    except Exception as exc:
+        log.warning("Archive scheduler unavailable: %s", type(exc).__name__)
+        return False
+    return True
