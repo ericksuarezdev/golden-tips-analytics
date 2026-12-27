@@ -146,6 +146,8 @@ def seed(target):
     seed_profiles(target)
     seed_playoffs(target)
     seed_nba(target)
+    from golden_data.seed_cups import seed_additional_cups
+    seed_additional_cups(target)
 
 
 if __name__ == "__main__":
