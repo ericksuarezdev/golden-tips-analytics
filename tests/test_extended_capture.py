@@ -68,3 +68,27 @@ class CaptureTests(unittest.TestCase):
         with patch.dict(os.environ,RENDER="true",GOLDEN_EXTENDED="0"):
             ext.sync()
         get.assert_not_called()
+
+    def test_wimbledon_qualifiers(self):
+        def day(d):
+            return {"datavalue":{"value":{"precision":11,"time":"+"+d+"T00:00:00Z"}}}
+        dates={"P580":[day("2026-06-29")],"P582":[day("2026-07-12")]}
+        entity={"id":"Q135443554","claims":{"P585":[{"qualifiers":dates}]}}
+        ext.editions(self.target,"tennis",NOW,{"Q135443554":entity})
+        with db_session(self.target) as db:
+            self.assertEqual(db.execute("SELECT starts FROM golden_competition_editions").fetchone()["starts"],"2026-06-29")
+        dates["P580"].append(day("2026-06-30"))
+        self.assertIsNone(ext.claim_day(entity,"P580"))
+
+    @patch("golden_data.extended_capture.requests.get")
+    def test_separate_reservations(self, get):
+        from app.v4data import quota
+        quota(self.target,[("extended-run-"+NOW.date().isoformat(),1)],1)
+        get.return_value.status_code=200
+        get.return_value.json.return_value={"entities":{}}
+        with patch.dict(os.environ,THE_ODDS_API_KEY="unused"):
+            ext.sync_scores(self.target,NOW)
+            ext.sync_editions(self.target,NOW)
+            ext.sync_editions(self.target,NOW)
+        get.assert_called_once()
+        self.assertEqual(get.call_args.args[0],"https://www.wikidata.org/w/api.php")
