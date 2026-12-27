@@ -93,12 +93,16 @@ def run(target):
         from golden_data.multi_source import schedule_all
         schedule_all()
 
+    def extra():
+        from golden_data.extended_capture import sync
+        sync()
+
     def cups():
         from golden_data.cups import sync_partial
         sync_partial()
 
     for name, task in (("supplements", supplements), ("jornada", jornada),
-                       ("cups", cups), ("openfootball", lambda: refresh(target))):
+                       ("extended", extra), ("cups", cups), ("openfootball", lambda: refresh(target))):
         try:
             task()
         except Exception as exc:

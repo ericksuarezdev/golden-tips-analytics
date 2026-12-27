@@ -1,0 +1,70 @@
+import os
+import tempfile
+import unittest
+from unittest.mock import patch
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from app.db import db_session
+from golden_data import extended_capture as ext
+
+NOW = datetime(2026,12,27,12,tzinfo=timezone.utc)
+
+def event():
+    return dict(id="A",sport_key="americanfootball_nfl",completed=True,
+                home_team="Home",away_team="Away",commence_time=(NOW-timedelta(days=1)).isoformat(),
+                scores=[dict(name="Away",score="7"),dict(name="Home",score="21")])
+
+
+class CaptureTests(unittest.TestCase):
+    def setUp(self):
+        tmp=self.enterContext(tempfile.TemporaryDirectory())
+        self.target=str(Path(tmp)/"test.db")
+        schema=(Path(__file__).resolve().parents[1]/"scripts/provision_extended_capture.sql").read_text()
+        with db_session(self.target) as db:
+            db.executescript(schema.replace("public.",""))
+            db.execute("CREATE TABLE quota_usage(period TEXT PRIMARY KEY,used INTEGER)")
+
+    def test_three_day_window_conflicts_missing_and_future(self):
+        game=event()
+        self.assertEqual(ext.finals([game,game],"nfl",NOW)["A"]["score"],[21,7])
+        self.assertFalse(ext.finals([game],"mlb",NOW))
+        self.assertFalse(ext.finals([game,dict(game,home_team="Away",away_team="Home")],"nfl",NOW))
+        for change in (dict(completed=False),dict(scores=[]),
+                       dict(commence_time=(NOW-timedelta(days=4)).isoformat()),
+                       dict(commence_time=(NOW+timedelta(hours=1)).isoformat())):
+            self.assertFalse(ext.finals([dict(game,**change)],"nfl",NOW))
+
+    @patch("golden_data.extended_capture.requests.get")
+    def test_budget_and_storage(self,get):
+        get.return_value.status_code=200
+        get.return_value.json.return_value=[event()]
+        for i in range(2):
+            ext.score_batch(self.target,"nfl",NOW+timedelta(seconds=i),"unused")
+        self.assertEqual(get.call_count,1)
+        with db_session(self.target) as db:
+            self.assertEqual(db.execute("SELECT count(*) n FROM golden_day_observations").fetchone()["n"],1)
+            self.assertEqual(db.execute("SELECT used FROM quota_usage WHERE period='odds-2026-12'").fetchone()["used"],2)
+
+    def test_rotation(self):
+        days=[ext.order(NOW.date()+timedelta(days=i),ext.LEAGUES) for i in range(3)]
+        for sport in ext.LEAGUES:
+            self.assertEqual(sum(sport in day for day in days),2)
+        self.assertEqual(ext.order(NOW.date(),["mlb"]),["mlb"])
+
+    def test_editions_dates_and_deduplication(self):
+        def claim(day):
+            return [dict(mainsnak=dict(datavalue=dict(value=dict(precision=11,time="+"+day+"T00:00:00Z"))))]
+        key="Q135443554"
+        row=dict(id=key,claims={"P580":claim("2026-06-29"),"P582":claim("2026-07-12")})
+        for i in range(2):
+            ext.editions(self.target,"tennis",NOW+timedelta(seconds=i),{key:row})
+        with db_session(self.target) as db:
+            self.assertEqual(db.execute("SELECT count(*) n FROM golden_competition_editions").fetchone()["n"],1)
+        row["claims"]["P580"]+=claim("2026-06-30")
+        self.assertIsNone(ext.claim_day(row,"P580"))
+
+    @patch("golden_data.extended_capture.requests.get")
+    def test_disabled(self,get):
+        with patch.dict(os.environ,RENDER="true",GOLDEN_EXTENDED="0"):
+            ext.sync()
+        get.assert_not_called()
