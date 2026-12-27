@@ -1,0 +1,193 @@
+"""Private daily extension. No public feeds or event-level exports."""
+import logging
+import os
+from datetime import date, datetime, timezone, timedelta
+
+import requests
+
+from app.db import db_session, is_postgres
+from app.v4data import quota
+from golden_data.market_journal import save_capture
+from golden_data.matchday import instant
+
+LOG = logging.getLogger(__name__)
+LEAGUES = {"nfl":"americanfootball_nfl","nhl":"icehockey_nhl","mlb":"baseball_mlb"}
+SERIES = {
+    "tennis": ("Wimbledon", "Q107283026 Q113129382 Q121046430 Q127119087 Q135443554"),
+    "table_tennis": ("World Table Tennis Championships", "Q66361273 Q110101625 Q114352422 Q118499999 Q136681819"),
+}
+HEADERS = {"User-Agent":"GoldenTipsAnalytics/1.0 (https://github.com/ericksuarezdev/golden-tips-analytics/issues)"}
+
+
+def record(target, sport, now, state, eligible=0, inserted=0):
+    source = "wikidata" if sport in SERIES else "the-odds-api"
+    with db_session(target) as db:
+        db.execute("""INSERT INTO golden_capture_runs
+            (sport,source,observed_at,state,eligible,inserted)
+            VALUES (?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
+            (sport,source,now.isoformat(),state,eligible,inserted))
+
+
+def finals(data, sport, now):
+    if not isinstance(data,list) or len(data)>500:
+        raise ValueError("invalid response")
+    games = {}
+    conflicts = set()
+    for row in data:
+        try:
+            if row["sport_key"] != LEAGUES[sport] or row["completed"] is not True:
+                continue
+            key = row["id"]
+            start = instant(row["commence_time"])
+            if not isinstance(key,str) or not 1<=len(key)<=128 or not now-timedelta(days=3)<=start<now:
+                continue
+            home, away = row["home_team"], row["away_team"]
+            if home==away or not all(isinstance(n,str) and 0<len(n.strip())<=100 for n in (home,away)):
+                continue
+            scores = row["scores"]
+            if len(scores)!=2 or not all(str(s["score"]).isascii() and str(s["score"]).isdigit() for s in scores):
+                continue
+            by_name = {s["name"]:int(s["score"]) for s in scores}
+            pair = [by_name[home],by_name[away]]
+            if max(pair)>=500:
+                continue
+            game = dict(start=start.isoformat(),home=home,away=away,score=pair)
+            if key in games and games[key]!=game:
+                conflicts.add(key)
+            games[key] = game
+        except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+            continue
+    return {k:v for k,v in games.items() if k not in conflicts}
+
+
+def order(day, active):
+    pool = [sport for sport in LEAGUES if sport in active]
+    if not pool:
+        return []
+    offset = day.toordinal()%len(pool)
+    return (pool[offset:]+pool[:offset])[:2]
+
+
+def active_leagues(secret):
+    response = requests.get("https://api.the-odds-api.com/v4/sports/",
+        params={"apiKey":secret}, timeout=(4,8), allow_redirects=False)
+    if response.status_code!=200:
+        raise ValueError("catalog unavailable")
+    keys={r["key"] for r in response.json() if r.get("active") is True}
+    if not keys:
+        raise ValueError("empty catalog")
+    return [sport for sport,key in LEAGUES.items() if key in keys]
+
+
+def score_batch(target, sport, now, secret):
+    day = now.date().isoformat()
+    try:
+        quota(target, [("extended-"+sport+"-"+day,2),("extended-"+day,4),
+                       ("extended-"+day[:7],108),("odds-"+day,15),("odds-"+day[:7],450)],2)
+    except ValueError:
+        record(target,sport,now,"quota")
+        return
+    response = requests.get("https://api.the-odds-api.com/v4/sports/"+LEAGUES[sport]+"/scores/",
+                            params={"apiKey":secret,"daysFrom":3}, timeout=(4,10), allow_redirects=False)
+    if response.status_code!=200:
+        record(target,sport,now,"http_"+str(response.status_code))
+        return
+    data = response.json()
+    games = finals(data,sport,now)
+    if not games and any(isinstance(r,dict) and r.get("completed") is True for r in data):
+        record(target,sport,now,"invalid_finals")
+        return
+    n = save_capture(target,sport,"scores",now,games) if games else 0
+    record(target,sport,now,"ok" if games else "no_finals",len(games),n)
+
+
+def claim_day(entity, prop):
+    values = set()
+    for statement in entity.get("claims",{}).get(prop,[]):
+        if statement.get("rank")=="deprecated":
+            continue
+        value = statement.get("mainsnak",{}).get("datavalue",{}).get("value",{})
+        if value.get("precision")==11 and value.get("time","").startswith("+"):
+            values.add(date.fromisoformat(value["time"][1:11]))
+    return next(iter(values)) if len(values)==1 else None
+
+
+def editions(target, sport, now, entities):
+    series, ids = SERIES[sport]
+    today = now.date()
+    try:
+        cutoff=today.replace(year=today.year-5)
+    except ValueError:
+        cutoff=today.replace(year=today.year-5,day=28)
+    eligible = inserted = 0
+    with db_session(target) as db:
+        for key in ids.split():
+            entity=entities.get(key,{})
+            if entity.get("id")!=key:
+                continue
+            start,end=claim_day(entity,"P580"),claim_day(entity,"P582")
+            if not start or not end or not cutoff<=start<=end<=today or (end-start).days>31:
+                continue
+            eligible+=1
+            inserted+=db.execute("""INSERT INTO golden_competition_editions
+                (source,entity,sport,series,starts,ends,license,observed_at)
+                VALUES (?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
+                ("wikidata",key,sport,series,start.isoformat(),end.isoformat(),"CC0-1.0",now.isoformat())).rowcount
+    record(target,sport,now,"ok" if eligible==len(ids.split()) else "partial" if eligible else "no_dates",
+           eligible,inserted)
+
+
+def sync():
+    target = os.getenv("GOLDEN_DAY_DATABASE_URL") or os.getenv("DATABASE_URL","")
+    if (os.getenv("RENDER")!="true" or not is_postgres(target) or
+            any(os.getenv(k,"1")!="1" for k in ("GOLDEN_DAY","GOLDEN_DAY_AUTO","GOLDEN_EXTENDED"))):
+        return
+    now = datetime.now(timezone.utc)
+    secret = os.getenv("THE_ODDS_API_KEY")
+    try:
+        quota(target,[("extended-run-"+now.date().isoformat(),1)],1)
+    except ValueError:
+        return
+    try:
+        active = active_leagues(secret) if secret else []
+    except Exception as exc:
+        LOG.warning("League catalog %s",type(exc).__name__)
+        active = None
+    for sport in LEAGUES:
+        try:
+            if not secret:
+                record(target,sport,now,"no_key")
+            elif active is None:
+                record(target,sport,now,"catalog_error")
+            elif sport not in active:
+                record(target,sport,now,"offseason")
+            elif sport not in order(now.date(),active):
+                record(target,sport,now,"rotation")
+            else:
+                score_batch(target,sport,now,secret)
+        except Exception as exc:
+            LOG.warning("Extended %s %s",sport,type(exc).__name__)
+            record(target,sport,now,"error")
+    try:
+        quota(target,[("wd-editions-"+now.date().isoformat(),1)],1)
+    except ValueError:
+        return
+    try:
+        ids = "|".join(q for _,group in SERIES.values() for q in group.split())
+        res=requests.get("https://www.wikidata.org/w/api.php",headers=HEADERS,timeout=(4,15),
+            params={"action":"wbgetentities","ids":ids,"format":"json","props":"claims"},
+            allow_redirects=False)
+        if res.status_code!=200:
+            raise ValueError("Wikidata unavailable")
+        entities=res.json()["entities"]
+    except Exception as exc:
+        LOG.warning("Edition feed %s",type(exc).__name__)
+        for sport in SERIES:
+            record(target,sport,now,"error")
+        return
+    for sport in SERIES:
+        try:
+            editions(target,sport,now,entities)
+        except Exception as exc:
+            LOG.warning("Edition %s %s",sport,type(exc).__name__)
+            record(target,sport,now,"error")
