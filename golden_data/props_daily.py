@@ -9,7 +9,7 @@ import re
 from datetime import timedelta, timezone
 from collections import defaultdict
 from statistics import mean
-from app.db import db_session
+from app.db import db_session, is_postgres
 
 ROTATION = (
     ("player_points", "player_rebounds"),
@@ -102,7 +102,8 @@ def store(target,event_id,game,now,rows):
     if not rows:
         return 0
     with db_session(target) as db:
-        db.execute("""CREATE TABLE IF NOT EXISTS golden_player_prop_observations (
+        if not is_postgres(target):
+            db.execute("""CREATE TABLE IF NOT EXISTS golden_player_prop_observations (
             source TEXT NOT NULL,event_id TEXT NOT NULL,observed_at TEXT NOT NULL,
             start_time TEXT NOT NULL,home_team TEXT NOT NULL,away_team TEXT NOT NULL,
             metric TEXT NOT NULL,player TEXT NOT NULL,line REAL NOT NULL,payload TEXT NOT NULL,
@@ -124,6 +125,16 @@ def capture(target,secret,games,now):
     if not chosen:
         return 0
     _,event_id,game=chosen
+    if is_postgres(target):
+        # Do not spend credits on props that cannot be persisted.
+        with db_session(target) as db:
+            ready = db.execute("""
+                SELECT coalesce(has_table_privilege(
+                    to_regclass('golden_player_prop_observations'), 'INSERT'
+                ), false) AS writable
+            """).fetchone()
+        if not ready["writable"]:
+            raise RuntimeError("Player prop storage unavailable")
     day=now.astimezone(timezone.utc).date().isoformat()
     markets=market_keys(now)
     try:
