@@ -11,15 +11,53 @@ h1{font:750 clamp(27px,5vw,44px)/1.2 Manrope,system-ui;margin:18px 0 4px;letter-
 .split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.game{margin-bottom:9px}.fixture{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center;font-weight:650;overflow-wrap:anywhere;text-align:center}.fixture b{padding:4px 9px;background:#0d141c;border-radius:7px;color:#f5cc68;font-family:"Geist Mono",monospace;white-space:nowrap}.fixture span:first-child{text-align:right}.fixture span:last-child{text-align:left}
 details{margin:9px 0;padding:10px 14px}summary{cursor:pointer;color:#f5cc68;font-weight:650;min-height:34px;display:list-item;padding:6px 0}details[open] summary{padding-bottom:11px;border-bottom:1px solid #324253}.box{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}th{text-align:left;color:#9fb0c2}td,th{padding:8px 6px;border-bottom:1px solid #283541}td{color:#eef4f9}.nums{display:flex;flex-wrap:wrap;gap:8px}.nums b{color:#85dfba}.player b{color:#f2f6f9}.search{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.search input,.search select,.search button{border:1px solid #36485a;background:#0e1720;color:#f1f5f9;min-height:44px;border-radius:9px;padding:9px 12px;font:inherit}.search input{flex:1;min-width:140px}.search button{background:#f5cc68;color:#10151a;font-weight:700;cursor:pointer}footer{border-top:1px solid #2c3a48;margin-top:28px;padding-top:12px}a:focus-visible,summary:focus-visible{outline:2px solid #f5cc68}
 @media(max-width:650px){body{padding:14px}.split{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}nav a{flex:1;justify-content:center;padding:9px 8px}.fixture{font-size:13px}.metric{padding:12px}.metric b{font-size:24px}}
-.player summary{overflow-wrap:anywhere}.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin:12px 0}.shots div{background:#0c141c;border-radius:10px;padding:10px}.shots strong{display:block;font-size:20px;color:#ffda83}.shots small{display:block}.player .nums{flex-wrap:wrap}.player .box{margin-top:12px}#jugadores{scroll-margin-top:12px}</style></head><body>
+.player summary{overflow-wrap:anywhere}.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin:12px 0}.shots div{background:#0c141c;border-radius:10px;padding:10px}.shots strong{display:block;font-size:20px;color:#ffda83}.shots small{display:block}.player .nums{flex-wrap:wrap}.player .box{margin-top:12px}#jugadores{scroll-margin-top:12px}
+#comparar{margin:18px 0;scroll-margin-top:10px;background:#111c26;padding:clamp(12px,2vw,24px);border:1px solid #304353;border-radius:16px}
+#comparar h2{margin:0}.versus,.duo,.duel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.versus label{display:grid;gap:4px;min-width:0;font-weight:650}
+.versus select,.versus button{min-height:44px;border:1px solid #425368;background:#0c131d;color:#eef3f9;border-radius:10px;font:inherit;padding:9px;width:100%;min-width:0}
+.versus button{background:#f5cc68;color:#10151a;font-weight:bold;cursor:pointer}
+.duo{margin:22px 0 12px;overflow-wrap:anywhere}.duo b{display:block;font-size:17px}
+.duo>div:first-child b{color:#ffda83}.duo>div:last-child b{color:#83e5db}.duo>div:last-child{text-align:right}
+.duel{grid-template-columns:minmax(0,1fr) 94px minmax(0,1fr);gap:6px;align-items:center;border-top:1px solid #263847;padding:10px 0;text-align:center;font-variant-numeric:tabular-nums}
+.duel strong{font-size:16px;text-align:left}.duel strong:last-child{text-align:right}
+.duel i{height:5px;border-radius:4px;background:#ffda83;display:block;margin:5px 0 0 auto}.duel strong:last-child i{background:#83e5db;margin-left:0}
+.jump{display:inline-flex;align-items:center;min-height:44px;margin-right:16px}
+@media(max-width:600px){.versus{grid-template-columns:minmax(0,1fr)}.duo b{font-size:15px}.versus select{font-size:16px}}
+</style></head><body>
 <header><a href="/?sport={{ 'nba' if scope=='nba' else 'football' }}">← Golden Tips</a><a href="/jornada/?liga={{ scope if not german else 'epl' }}">Jornada y cuotas{% if german %} · Premier League{% endif %}</a><b>Golden Data</b></header>
 <h1>{{ titles[scope] }}</h1>
 <p>Datos complementarios · Captura {{ stamp(captured) }} (hora de Colombia)</p>
 <nav aria-label="Competición">{% for key,label in titles.items() %}<a href="/datos/?liga={{ key }}" {% if key==scope %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+{% if scope=='nba' %}<a class="jump" href="#comparar">Comparar jugadores ↓</a><a class="jump" href="#jugadores">Buscar jugador ↓</a>{% endif %}
 {% if captured %}
 <div class="metrics"><div class="metric"><span>Partidos en esta fuente</span><b>{{ game_count }}</b></div><div class="metric"><span>Finalizados</span><b>{{ final_count }}</b></div>{% if scope=='nba' %}<div class="metric"><span>Box scores validados</span><b>{{ box_count }}</b></div><div class="metric"><span>Jugadores con observaciones</span><b>{{ player_total }}</b></div>{% endif %}</div>
 {% if partial %}<p class="notice"><b>Captura parcial.</b> No todos los equipos o partidos están disponibles; no se completan con datos ficticios.</p>{% endif %}
 {% else %}<div class="notice"><b>Esperando datos.</b> La primera captura se realiza en segundo plano. Recarga en unos minutos; no se muestran estadísticas simuladas.</div>{% endif %}
+{% if scope=='nba' %}
+<section id="comparar">
+<h2>Golden Compare · NBA</h2>
+<p>Compara los promedios de dos jugadores en sus últimos partidos observados.</p>
+{% if roster|length >= 2 %}
+<form action="/datos/#comparar" method="get" class="versus">
+<input type="hidden" name="liga" value="nba">
+{% for key,label,selected in [('a','Jugador A',left),('b','Jugador B',right)] %}
+<label>{{ label }}<select name="{{ key }}" required><option value="">Seleccionar jugador</option>
+{% for code,title in roster %}<option value="{{ code }}"{% if selected==code %} selected{% endif %}>{{ title }}</option>{% endfor %}</select></label>
+{% endfor %}
+<label>Máximo de partidos<select name="ventana">{% for n in (5,10,20) %}<option value="{{ n }}"{% if n==window %} selected{% endif %}>Últimos {{ n }}</option>{% endfor %}</select></label>
+<button type="submit">Comparar jugadores</button></form>
+{% if warning %}<p role="alert">{{ warning }}</p>{% endif %}
+{% if pair %}
+<div class="duo">{% for p in pair %}<div><b>{{ p.name }}</b>{{ p.team }}<br><small>{{ p.count }} de {{ window }} partidos · {{ p.games[-1].day }} a {{ p.games[0].day }}</small></div>{% endfor %}</div>
+{% for label,x,y,sx,sy in stats %}<div class="duel"><strong>{{ x }}<i style="width:{{ sx }}%"></i></strong><span>{{ label }}</span><strong>{{ y }}<i style="width:{{ sy }}%"></i></strong></div>{% endfor %}
+{% for s in pair[0].shooting %}{% set t=pair[1].shooting[loop.index0] %}
+<div class="duel"><strong>{{ (s.pct|string ~ '%') if s.pct is not none else '—' }}<br><small>{{ s.hits ~ '/' ~ s.attempts if s.n else 'Sin datos' }}</small></strong><span>{{ s.label }}</span><strong>{{ (t.pct|string ~ '%') if t.pct is not none else '—' }}<br><small>{{ t.hits ~ '/' ~ t.attempts if t.n else 'Sin datos' }}</small></strong></div>{% endfor %}
+<p>PRA suma puntos, rebotes y asistencias. Cada barra se compara con el valor mayor de su fila. Los tiros muestran aciertos e intentos.</p>
+{% if pair[0].count<window or pair[1].count<window %}<p class="notice">Muestra parcial. Los jugadores pueden tener distintas fechas y rivales. Los partidos sin datos quedan fuera del promedio.</p>{% endif %}
+{% endif %}
+{% else %}<p>Se necesitan dos jugadores con registros válidos para comparar.</p>{% endif %}
+</section>{% endif %}
 <div class="split">
 <section><h2>Próximos 7 días</h2>{% for g in upcoming %}<article class="game"><time>{{ stamp(g.start) }}</time><div class="fixture"><span>{{ g.home }}</span><b>VS</b><span>{{ g.away }}</span></div></article>{% else %}<p>No hay próximos partidos confirmados en esta captura.</p>{% endfor %}</section>
 <section><h2>Resultados · últimos 3 días</h2>{% for g in finals %}<article class="game"><time>{{ stamp(g.start) }}</time><div class="fixture"><span>{{ g.home }}</span><b>{{ g.score[0] }} – {{ g.score[1] }}</b><span>{{ g.away }}</span></div>
