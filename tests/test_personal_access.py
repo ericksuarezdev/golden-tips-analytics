@@ -2,10 +2,13 @@
 import base64
 import os
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 from wsgiref.util import setup_testing_defaults
 
-from personal_access import protect_personal, personal_mode_enabled
+from personal_access import (protect_personal, personal_mode_enabled,
+                             MAX_FAILURES_PER_PEER, MAX_FAILURES_GLOBAL,
+                             FAILURE_WINDOW_SECONDS)
 
 
 # Synthetic fixture only; never use this in production.
@@ -19,6 +22,7 @@ def authorization(username="admin", password=PASSWORD):
 class PersonalAccessTests(unittest.TestCase):
     def setUp(self):
         self.calls = []
+        self.now = 1000.0
 
         def downstream(environ, start_response):
             self.calls.append(environ["PATH_INFO"])
@@ -29,12 +33,15 @@ class PersonalAccessTests(unittest.TestCase):
 
         self.downstream = downstream
         with patch.dict(os.environ, {"GOLDEN_PERSONAL_MODE": "1", "APP_PASSWORD": PASSWORD}):
-            self.app = protect_personal(self.downstream)
+            self.app = protect_personal(self.downstream, clock=lambda: self.now)
 
-    def request(self, path="/", method="GET", auth=None, app=None):
+    def request(self, path="/", method="GET", auth=None, app=None,
+                peer="192.0.2.1", forwarded=None):
         env = {}
         setup_testing_defaults(env)
-        env.update(PATH_INFO=path, REQUEST_METHOD=method)
+        env.update(PATH_INFO=path, REQUEST_METHOD=method, REMOTE_ADDR=peer)
+        if forwarded is not None:
+            env['HTTP_X_FORWARDED_FOR'] = forwarded
         if auth is not None:
             env["HTTP_AUTHORIZATION"] = auth
         response = {}
@@ -114,6 +121,68 @@ class PersonalAccessTests(unittest.TestCase):
         status, headers, _ = self.request(auth=authorization(), app=double)
         self.assertEqual(status, "200 OK")
         self.assertEqual(headers["Vary"], "Accept-Encoding, Authorization")
+
+
+    def test_peer_limit_blocks_verification_until_window_expires(self):
+        wrong = authorization(password="incorrect")
+        for _ in range(MAX_FAILURES_PER_PEER):
+            self.assertEqual(self.request(auth=wrong)[0], "401 Unauthorized")
+        with patch("personal_access._matches") as verifier:
+            status, headers, body = self.request(auth=authorization())
+            self.assertEqual(status, "429 Too Many Requests")
+            self.assertEqual(headers["Retry-After"], str(FAILURE_WINDOW_SECONDS))
+            self.assertEqual(headers["Cache-Control"], "private, no-store")
+            self.assertEqual(headers["Vary"], "Authorization")
+            self.assertNotIn("WWW-Authenticate", headers)
+            self.assertNotIn(b"content", body)
+            verifier.assert_not_called()
+        self.assertEqual(self.calls, [])
+        self.now += FAILURE_WINDOW_SECONDS
+        self.assertEqual(self.request(auth=authorization())[0], "200 OK")
+
+    def test_peer_isolation_and_untrusted_forwarded_for(self):
+        wrong = authorization(password="incorrect")
+        for attempt in range(MAX_FAILURES_PER_PEER):
+            self.assertEqual(self.request(auth=wrong, forwarded=f"198.51.100.{attempt}")[0],
+                             "401 Unauthorized")
+        self.assertEqual(self.request(auth=wrong, forwarded="203.0.113.99")[0],
+                         "429 Too Many Requests")
+        self.assertEqual(self.request(auth=authorization(), peer="192.0.2.2")[0],
+                         "200 OK")
+
+    def test_global_limit_blocks_rotating_source_addresses(self):
+        for attempt in range(MAX_FAILURES_GLOBAL):
+            self.assertEqual(self.request(auth=authorization(password="wrong"),
+                                          peer=f"192.0.2.{attempt+1}")[0],
+                             "401 Unauthorized")
+        self.assertEqual(self.request(auth=authorization(), peer="198.51.100.1")[0],
+                         "429 Too Many Requests")
+        # Render health checks must remain available even under attack.
+        self.assertEqual(self.request("/api/health")[0], "200 OK")
+        self.now += FAILURE_WINDOW_SECONDS
+        self.assertEqual(self.request(auth=authorization(), peer="198.51.100.1")[0],
+                         "200 OK")
+
+    def test_anonymous_challenges_do_not_consume_attempt_budget(self):
+        for _ in range(MAX_FAILURES_GLOBAL + 5):
+            self.assertEqual(self.request()[0], "401 Unauthorized")
+        self.assertEqual(self.request(auth=authorization())[0], "200 OK")
+
+    def test_concurrent_failures_are_bounded(self):
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            results = list(pool.map(lambda _: self.request(auth=authorization(password="wrong"))[0],
+                                    range(MAX_FAILURES_PER_PEER * 3)))
+        self.assertEqual(results.count("401 Unauthorized"), MAX_FAILURES_PER_PEER)
+        self.assertEqual(results.count("429 Too Many Requests"), MAX_FAILURES_PER_PEER * 2)
+        self.assertEqual(self.calls, [])
+
+    def test_head_rate_limited_response_is_empty(self):
+        for _ in range(MAX_FAILURES_PER_PEER):
+            self.request(auth=authorization(password="wrong"))
+        status, headers, body = self.request(method="HEAD", auth=authorization())
+        self.assertEqual(status, "429 Too Many Requests")
+        self.assertEqual(body, b"")
+        self.assertIn("Retry-After", headers)
 
 
 if __name__ == "__main__":
