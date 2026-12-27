@@ -6,7 +6,7 @@ do not expose a raw API, feed, CSV or download. No API keys or raw response bodi
 import json
 import math
 from datetime import timezone
-from app.db import db_session
+from app.db import db_session, is_postgres
 
 SOURCE = "the-odds-api"
 SCHEMA = """
@@ -56,8 +56,9 @@ def save_capture(target, league, kind, observed, games):
     stamp = observed.astimezone(timezone.utc).isoformat()
     count = 0
     with db_session(target) as db:
-        db.execute(SCHEMA)
-        db.execute("CREATE INDEX IF NOT EXISTS golden_day_lookup ON golden_day_observations(league, kind, external_id, observed_at)")
+        if not is_postgres(target):
+            db.execute(SCHEMA)
+            db.execute("CREATE INDEX IF NOT EXISTS golden_day_lookup ON golden_day_observations(league, kind, external_id, observed_at)")
         for external_id, game in games.items():
             if not isinstance(external_id, str) or not 0 < len(external_id) <= 128:
                 continue

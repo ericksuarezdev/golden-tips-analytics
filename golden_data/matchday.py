@@ -244,6 +244,11 @@ def sync_current():
     if (os.getenv("RENDER") != "true" or os.getenv("GOLDEN_DAY", "1") != "1"
             or os.getenv("GOLDEN_DAY_AUTO", "1") != "1" or not secret or not is_postgres(target)):
         return
+    try:
+        from golden_data.replay_jornada import replay
+        replay(target, datetime.now(UTC))
+    except Exception as exc:
+        log.warning("Golden replay unavailable %s", type(exc).__name__)
     nba_games = {}
     for league in LEAGUES:
         with locks[league]:
