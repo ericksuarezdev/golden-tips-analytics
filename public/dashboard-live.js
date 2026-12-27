@@ -32,7 +32,8 @@ window.livePanel=ctx=>{
  const other=seasons.find(s=>nba?s.competition_id==="epl"&&s.season==="2025-26":s.competition_id==="nba");
  const shortDate=day=>new Intl.DateTimeFormat("es-CO",{day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(day));
  const todayUrl="/jornada/?liga="+(nba?"nba":league==="laliga"?"laliga":"epl");
- const menu=go(0,"Inicio")+`<a href="${todayUrl}">${icon(1)}Jornada y H2H</a>`+`<a href="/datos/?liga=${nba?"nba":league==="laliga"?"laliga":"epl"}">${icon(3)}Golden Data</a>`+go(1,"Partidos del archivo")+go(3,"Tabla")+go(13)+'<span class="navTitle">Análisis</span>'+go(6)+go(7)+go(11)+go(9)+'<a href="/radar/">'+icon(5)+'Golden Radar</a><span class="navTitle">Información</span>'+go(12)+go(15);
+ const personal=document.body.dataset.personalMode==="1";
+ const menu=go(0,"Inicio")+`<a href="${todayUrl}">${icon(1)}Jornada y H2H</a>`+`<a href="/datos/?liga=${nba?"nba":league==="laliga"?"laliga":"epl"}">${icon(3)}Golden Data</a>`+go(1,"Partidos del archivo")+go(3,"Tabla")+go(13)+'<span class="navTitle">Análisis</span>'+go(6)+go(7)+go(11)+go(9)+'<a href="/radar/">'+icon(5)+'Golden Radar</a>'+(personal?'<a href="/signals/">'+icon(5)+'Golden Signals</a>':'')+'<span class="navTitle">Información</span>'+go(12)+go(15);
  const n=results.length,avg=n?results.reduce((a,m)=>a+m.hg+m.ag,0)/n:0;
  const latestResult=results.reduce((latest,m)=>typeof m.day==="string"&&m.day>latest?m.day:latest,"");
  const coverageDate=latestResult?` · Último marcador: ${esc(latestResult)}`:" · Sin marcadores verificados";
@@ -120,7 +121,7 @@ window.livePanel=ctx=>{
  };
  requestAnimationFrame(()=>{refreshView(view);updateCompare()});
  return `<div class="archive">
- <aside>${logo()}<div id="finder"><input id="query" autocomplete="off" placeholder="Buscar equipo o jugador…" aria-label="Buscar equipo o jugador"><div id="hits" aria-live="polite" hidden></div></div><nav>${menu}</nav><footer>● Archivo histórico<p>Acceso abierto · Sin registro</p></footer></aside>
+ <aside>${logo()}<div id="finder"><input id="query" autocomplete="off" placeholder="Buscar equipo o jugador…" aria-label="Buscar equipo o jugador"><div id="hits" aria-live="polite" hidden></div></div><nav>${menu}</nav><footer>● Archivo histórico<p>${personal?"Acceso privado · Golden Personal":"Acceso abierto · Sin registro"}</p></footer></aside>
  <main><div class="toolbar">${logo()}<div class="sports">${["Fútbol","NBA"].map((s,i)=>`<button aria-pressed="${Number(nba)===i}" ${Number(nba)===i?"":`data-players-season="${other?.competition_id}/${other?.season}"`}>${s}</button>`).join("")}</div>
  <div class="selectors"><select id="competition" aria-label="Competición">${options(leagues,league)}</select><select id="campaign" aria-label="Temporada">${options(seasonOptions,season)}</select></div>
  <div class="quick"><a href="/copas/">${icon(3)} Copas</a></div></div>
