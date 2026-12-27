@@ -2,10 +2,9 @@
 import os
 import re
 import logging
-import time
 import json
 import tempfile
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from threading import Lock, Thread
 import requests
@@ -18,7 +17,8 @@ SEASON = "2026-27"
 ROOT = "https://raw.githubusercontent.com/openfootball/football.json/"
 log = logging.getLogger(__name__)
 guard = Lock()
-last = 0
+last = None
+running = False
 
 
 def read(url, limit=2000000):
@@ -84,25 +84,51 @@ def refresh(target):
 
 
 def run(target):
-    from golden_data.multi_source import schedule_all
-    schedule_all()
-    from golden_data.matchday import sync_current
-    sync_current()
-    from golden_data.cups import sync_partial
-    sync_partial()
+    # A failed provider must not suppress unrelated captures.
+    def jornada():
+        from golden_data.matchday import sync_current
+        sync_current()
+
+    def supplements():
+        from golden_data.multi_source import schedule_all
+        schedule_all()
+
+    def cups():
+        from golden_data.cups import sync_partial
+        sync_partial()
+
+    for name, task in (("supplements", supplements), ("jornada", jornada),
+                       ("cups", cups), ("openfootball", lambda: refresh(target))):
+        try:
+            task()
+        except Exception as exc:
+            log.warning("Archive stage %s failed: %s", name, type(exc).__name__)
+
+
+def _worker(target):
+    global running
     try:
-        refresh(target)
-    except Exception as exc:
-        log.warning("OpenFootball refresh deferred: %s",type(exc).__name__)
+        run(target)
+    finally:
+        with guard:
+            running = False
 
 
 def schedule(target):
-    global last
-    if os.getenv("RENDER")!="true" or os.getenv("GOLDEN_ARCHIVE_REFRESH","1")!="1":
+    global last, running
+    if os.getenv("RENDER") != "true" or os.getenv("GOLDEN_ARCHIVE_REFRESH", "1") != "1":
         return
+    # Align with jornada-daily.yml. A delayed run must not block tomorrow's
+    # earlier trigger. Persistent per-provider quota reservations still apply.
     with guard:
-        if last and time.monotonic()-last<86400:
+        cycle = (datetime.now(timezone.utc) - timedelta(hours=11, minutes=37)).date()
+        if running or (last is not None and last >= cycle):
             return
-        last=time.monotonic()
-        Thread(target=run,args=(target,),daemon=True).start()
-
+        running = True
+        try:
+            Thread(target=_worker, args=(target,), daemon=True).start()
+        except Exception as exc:
+            running = False
+            log.warning("Archive worker unavailable: %s", type(exc).__name__)
+            return
+        last = cycle
