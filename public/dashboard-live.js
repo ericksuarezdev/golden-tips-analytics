@@ -31,8 +31,9 @@ window.livePanel=ctx=>{
  const seasonOptions=current.filter(s=>s.competition_id===league).map(s=>[s.season,s.season]);
  const other=seasons.find(s=>nba?s.competition_id==="epl"&&s.season==="2025-26":s.competition_id==="nba");
  const shortDate=day=>new Intl.DateTimeFormat("es-CO",{day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(day));
+ const dataLeague=nba?"nba":league==="laliga"?"laliga":league==="bundesliga"?"bundesliga":"epl";
  const todayUrl="/jornada/?liga="+(nba?"nba":league==="laliga"?"laliga":"epl");
- const menu=go(0,"Inicio")+`<a href="${todayUrl}">${icon(1)}Jornada y H2H</a>`+`<a href="/datos/?liga=${nba?"nba":league==="laliga"?"laliga":"epl"}">${icon(3)}Golden Data</a>`+go(1,"Partidos del archivo")+go(3,"Tabla")+go(13)+'<span class="navTitle">Análisis</span>'+go(6)+go(7)+go(11)+go(9)+'<a href="/radar/">'+icon(5)+'Golden Radar</a><span class="navTitle">Información</span>'+go(12)+go(15);
+ const menu=go(0,"Inicio")+`<a href="${todayUrl}">${icon(1)}Jornada y H2H</a>`+`<a href="/datos/?liga=${dataLeague}">${icon(3)}Golden Data</a>`+(nba?`<a href="/datos/?liga=nba#comparar">${icon(6)}Comparar jugadores NBA</a>`:"")+go(1,"Partidos del archivo")+go(3,"Tabla")+go(13)+'<span class="navTitle">Análisis</span>'+go(6)+go(7)+go(11)+go(9)+'<a href="/radar/">'+icon(5)+'Golden Radar</a><span class="navTitle">Información</span>'+go(12)+go(15);
  const n=results.length,avg=n?results.reduce((a,m)=>a+m.hg+m.ag,0)/n:0;
  const latestResult=results.reduce((latest,m)=>typeof m.day==="string"&&m.day>latest?m.day:latest,"");
  const coverageDate=latestResult?` · Último marcador: ${esc(latestResult)}`:" · Sin marcadores verificados";

@@ -36,6 +36,7 @@ def test_archive(browser, width):
     expect(page.locator("#intro")).to_contain_text("NBA" if width <= 850 else "Archivo")
     expect(page.locator(".st-view[data-screen='6']" if width <= 850 else ".st-view[data-screen='0']")).to_be_visible()
     expect(page.locator(".dock a")).to_have_attribute("href","/jornada/?liga=nba")
+    expect(page.locator('#more a[href="/datos/?liga=nba#comparar"]')).to_have_count(1)
     no_overflow(page)
     assert not errors, errors
     page.close()

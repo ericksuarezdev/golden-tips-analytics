@@ -5,7 +5,6 @@ OpenLigaDB is ODbL: keep its dataset independent. No third-party images, odds,
 or raw payloads are stored. Neither dataset is silently mixed into archive stats.
 """
 import argparse
-import hashlib
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 import hashlib
@@ -463,7 +462,6 @@ def supplement_matchday(scope,now,upcoming,finals,snapshot):
         result["when"]=dt(g["start"]).astimezone(BOG).strftime("%d/%m/%Y · %H:%M")
         result["supplemental"]=True
         if g.get("id"):
-            import hashlib
             result["tracker_id"]=hashlib.sha256(("supplement:"+str(g["id"])).encode()).hexdigest()[:32]
         if "score" in g:
             result["score"]=g["score"]
