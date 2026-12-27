@@ -3,7 +3,7 @@ import unittest
 from datetime import datetime,timedelta,timezone
 from pathlib import Path
 from app.db import db_session
-from golden_data.props_daily import aggregate, choose_event, market_keys, store
+from golden_data.props_daily import aggregate, choose_event, market_keys, store, MARKETS, ROTATION
 
 class DailyPropsTests(unittest.TestCase):
     def setUp(self):
@@ -29,6 +29,11 @@ class DailyPropsTests(unittest.TestCase):
             self.assertEqual(store(db,self.event,self.game,self.now,rows),0)
             with db_session(db) as con:
                 self.assertEqual(con.execute("SELECT COUNT(*) AS n FROM golden_player_prop_observations").fetchone()["n"],1)
+    def test_rotation_budget_and_coverage(self):
+        self.assertEqual(len(MARKETS),29)
+        self.assertEqual(set(MARKETS),{key for day in ROTATION for key in day})
+        self.assertTrue(all(len(day)==2 and len(set(day))==2 for day in ROTATION))
+
     def test_select_and_validate(self):
         self.assertEqual(choose_event({self.event:self.game},self.now)[1],self.event)
         self.assertIsNone(choose_event({"bad/id":self.game},self.now))

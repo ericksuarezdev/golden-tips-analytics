@@ -11,11 +11,25 @@ from collections import defaultdict
 from statistics import mean
 from app.db import db_session, is_postgres
 
-ROTATION = (
-    ("player_points", "player_rebounds"),
-    ("player_assists", "player_threes"),
-    ("player_points_rebounds_assists", "player_points"),
+# Provider-documented two-sided, non-DFS markets only. Yes/No and
+# categorical outcomes require a different schema; never treat them as O/U.
+MARKETS = (
+    "player_points", "player_rebounds", "player_assists", "player_threes",
+    "player_points_rebounds_assists", "player_points_rebounds",
+    "player_points_assists", "player_rebounds_assists",
+    "player_blocks", "player_steals", "player_blocks_steals", "player_turnovers",
+    "player_points_q1", "player_rebounds_q1", "player_assists_q1",
+    "player_field_goals", "player_frees_made", "player_frees_attempts",
+    "player_points_alternate", "player_rebounds_alternate",
+    "player_assists_alternate", "player_threes_alternate",
+    "player_blocks_alternate", "player_steals_alternate",
+    "player_turnovers_alternate", "player_points_assists_alternate",
+    "player_points_rebounds_alternate", "player_rebounds_assists_alternate",
+    "player_points_rebounds_assists_alternate",
 )
+# Keep requested markets at two per day, within the existing shared quota.
+_ROTATING = MARKETS + ("player_points",)
+ROTATION = tuple(zip(_ROTATING[::2], _ROTATING[1::2]))
 
 def parse_time(value):
     from datetime import datetime

@@ -101,8 +101,12 @@ def run(target):
         from golden_data.cups import sync_partial
         sync_partial()
 
+    def open_history():
+        from golden_data.open_history import sync
+        sync()
+
     for name, task in (("supplements", supplements), ("jornada", jornada),
-                       ("extended", extra), ("cups", cups),
+                       ("extended", extra), ("cups", cups), ("open_history", open_history),
                        ("openfootball", lambda: refresh(target() if callable(target) else target))):
         try:
             task()

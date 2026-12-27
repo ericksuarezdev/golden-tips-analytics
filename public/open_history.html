@@ -1,0 +1,11 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Golden Data · Historial</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1100px;padding:24px;background:#0b1017;color:#edf1f6;font:15px/1.55 system-ui,sans-serif}a{color:#f0c76c}h1{color:#f0c76c;font-size:clamp(1.65rem,5vw,2.2rem);margin-bottom:4px}h2{margin-top:32px}p,small{color:#afbdcc}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(255px,1fr));gap:12px}.season{background:#151e28;border:1px solid #36404d;padding:17px;border-radius:12px}.season h3{margin-top:0}.count{font-size:26px;color:#f0c76c;font-weight:700}.season p{margin:6px 0}footer{border-top:1px solid #36404d;margin-top:30px;padding-top:14px;font-size:13px}
+</style></head><body><nav><a href="/datos/">Volver a Golden Data</a></nav>
+<h1>Historial deportivo</h1><p>Ventana de consulta: {{ start }} – {{ end }} (UTC). Los recuentos proceden de registros persistidos, no de estimaciones ni de otros proveedores.</p>
+{% if error %}<p>El archivo persistente no está disponible en este momento.</p>{% elif not games %}<p>Primera importación pendiente. Todavía no hay registros históricos almacenados.</p>{% else %}
+{% for sport,title in [('nfl','NFL'),('mlb','MLB')] %}
+<h2>{{ title }}</h2><div class="grid">{% for g in games if g.sport==sport %}<article class="season"><h3>{{ g.season }}</h3><div class="count">{{ g.games }}</div><span>Partidos finalizados</span><p>{{ g.first_day }} — {{ g.last_day }}</p>{% if sport=='nfl' and g.season in players %}<p>{{ players[g.season].player_games }} registros jugador-partido · {{ players[g.season].players }} jugadores</p>{% endif %}<small>{{ g.source }}</small></article>{% endfor %}</div>{% endfor %}
+{% endif %}
+<p>MLB: temporada regular, marcadores y estadísticas de equipo. NFL: temporada regular y postemporada, estadísticas individuales disponibles. No incluye cuotas ni mapas de jugadas; la cobertura puede cambiar.</p>
+<footer>{% for source,credit in credits.items() %}<p>{{ credit }} · <a href="{{ licenses[source] }}">Fuente y condiciones</a>{% if source=='nflverse' %} · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>{% endif %}</p>{% endfor %}</footer></body></html>
