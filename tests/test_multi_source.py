@@ -66,7 +66,7 @@ class MultiSources(unittest.TestCase):
             self.assertIsNone(m.read_cache(self.target,"bundesliga",NOW))
             self.assertIsNone(m.read_cache(self.target,"nba",NOW+m.TTL))
         with db_session(self.target) as db:
-            raw=db.execute("SELECT payload FROM gd_supplemental_cache").fetchone()["payload"]
+            raw=db.execute("SELECT data FROM model_cache WHERE name=?", (m.cache_name("nba"),)).fetchone()["data"]
         self.assertNotIn("home_logo",raw)
         with patch.object(m,"collect_sportscore",side_effect=RuntimeError):
             self.assertIsNotNone(m.refresh(self.target,"nba",NOW+timedelta(hours=7)))
@@ -109,6 +109,30 @@ class MultiSources(unittest.TestCase):
     def test_persistent_cache_uses_existing_day_database(self):
         with patch.dict(os.environ,{"GOLDEN_SUPPLEMENTAL_DB":"","GOLDEN_DAY_DATABASE_URL":"postgresql://day","DATABASE_URL":"postgresql://general"}):
             self.assertEqual(m.cache_target(),"postgresql://day")
+
+    @unittest.skipUnless(os.getenv("GTA_TEST_POSTGRES_URL"),"PostgreSQL CI only")
+    def test_postgres_existing_cache_without_ddl(self):
+        from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
+        import uuid, psycopg
+        from psycopg import sql
+        url=os.environ["GTA_TEST_POSTGRES_URL"]
+        schema="gta_supplemental_"+uuid.uuid4().hex
+        with psycopg.connect(url,autocommit=True) as root:
+            root.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+            try:
+                u=urlsplit(url)
+                params=dict(parse_qsl(u.query));params["options"]="-csearch_path="+schema
+                scoped=urlunsplit((u.scheme,u.netloc,u.path,urlencode(params),u.fragment))
+                with db_session(scoped) as db:
+                    db.execute("CREATE TABLE model_cache(name TEXT PRIMARY KEY,updated TEXT NOT NULL,data TEXT NOT NULL)")
+                data={"games":[m.sportscore_game(nba_row(),"nba",NOW)],"partial":False}
+                with patch.object(m,"collect_sportscore",return_value=data) as collect:
+                    self.assertEqual(m.refresh(scoped,"nba",NOW)["games"],data["games"])
+                    self.assertEqual(m.refresh(scoped,"nba",NOW+timedelta(minutes=1))["games"],data["games"])
+                    self.assertEqual(collect.call_count,1)
+                    self.assertIsNone(m.read_cache(scoped,"bundesliga",NOW))
+            finally:
+                root.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
 
     def test_public_view_attribution_and_invalid_scope(self):
         app=Flask(__name__,template_folder=str(Path(__file__).resolve().parents[1]/"public"))
