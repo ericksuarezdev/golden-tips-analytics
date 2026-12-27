@@ -36,6 +36,7 @@ def test_archive(browser, width):
     expect(page.locator("#intro")).to_contain_text("NBA" if width <= 850 else "Archivo")
     expect(page.locator(".st-view[data-screen='6']" if width <= 850 else ".st-view[data-screen='0']")).to_be_visible()
     expect(page.locator(".dock a")).to_have_attribute("href","/jornada/?liga=nba")
+    expect(page.locator('#more a[href="/datos/?liga=nba#comparar"]')).to_have_count(1)
     no_overflow(page)
     assert not errors, errors
     page.close()
@@ -75,8 +76,16 @@ def test_tracker(browser, width):
                 stamp=str,odds_status="test",scores_status="test",scores_time=None,odds_time=None)
         route.fulfill(status=200,content_type="text/html; charset=utf-8",body=html)
     page.route(BASE+"/jornada/**",serve)
+    page.route(BASE+"/archivo/golden-data/seasons",lambda r:r.fulfill(json={
+        "seasons":[{"competition_id":"epl","season":"2026-27"}]}))
+    games=[dict(day="2026-12-"+str(n),home=game["home"],away=game["away"],
+                hg=2,ag=1,status="finished") for n in (10,15,20,20,28)]
+    page.route(BASE+"/archivo/golden-data/season?*", lambda r:r.fulfill(json={"matches":games}))
     page.goto(BASE+"/jornada/?liga=epl")
     page.locator(".gameCard summary").click()
+    expect(page.locator(".coverageScore strong")).to_have_text("48 / 100")
+    expect(page.locator(".note")).to_contain_text("3 partidos recientes")
+    no_overflow(page)
     page.locator("[data-choice='1']").click()
     expect(page.locator("#tracker")).to_contain_text("Pendientes · 1")
     page.locator(".undoPick").click()
@@ -101,11 +110,36 @@ def test_tracker(browser, width):
     assert not errors,errors
     page.close()
 
+def test_compare(browser,width):
+    from pathlib import Path
+    from datetime import datetime, timezone, timedelta
+    from flask import Flask, render_template
+    app=Flask(__name__,template_folder=str(Path(__file__).resolve().parents[2]/"public"))
+    page=browser.new_page(viewport={"width":width,"height":844})
+    players=[dict(name="Nombre de jugador de prueba muy largo",team="Equipo A",count=2,
+                  games=[dict(day="25/12")],shooting=[dict(label="Campo",n=0,pct=None)]),
+             dict(name="Jugador B",team="Equipo B",count=1,games=[dict(day="24/12")],
+                  shooting=[dict(label="Campo",n=1,hits=3,attempts=5,pct=60)])]
+    def serve(route):
+        with app.test_request_context("/datos/"):
+            html=render_template("multi_source.html",scope="nba",titles={"nba":"NBA"},
+                stamp=str,credit=["SportScore","/","/"],captured="2026-12-27",window=5,
+                roster=[("a","Jugador A"),("b","Jugador B")],left="a",right="b",pair=players,
+                stats=[("Puntos",12,24,50,100)],players=[],max_sample=2)
+        route.fulfill(status=200,content_type="text/html; charset=utf-8",body=html)
+    page.route(BASE+"/datos/**",serve)
+    page.goto(BASE+"/datos/?liga=nba")
+    expect(page.locator("#comparar")).to_contain_text("Muestra parcial")
+    expect(page.locator(".duel").last).to_contain_text("Sin datos")
+    no_overflow(page)
+    page.close()
+
 with sync_playwright() as p:
     browser=p.chromium.launch()
     for width in (320,390,768,1366):
         test_archive(browser,width)
         test_matchday(browser,width)
         test_tracker(browser,width)
+        test_compare(browser,width)
         print(f"{width}px: fútbol/NBA, navegación y ancho correctos")
     browser.close()

@@ -462,7 +462,6 @@ def supplement_matchday(scope,now,upcoming,finals,snapshot):
         result["when"]=dt(g["start"]).astimezone(BOG).strftime("%d/%m/%Y · %H:%M")
         result["supplemental"]=True
         if g.get("id"):
-            import hashlib
             result["tracker_id"]=hashlib.sha256(("supplement:"+str(g["id"])).encode()).hexdigest()[:32]
         if "score" in g:
             result["score"]=g["score"]
@@ -475,6 +474,32 @@ def supplement_matchday(scope,now,upcoming,finals,snapshot):
         finals=[card(g) for g in view["finals"]]
         used=True
     return upcoming,finals,used
+
+def comparison(players, left, right):
+    """Resolve stable player/team pairs even when query filters change."""
+    roster = {}
+    for p in players:
+        identity = [p["games"][0]["team_key"], p["name"].casefold()]
+        code = hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:20]
+        roster[code] = p
+    choices = sorted(((k, p["name"]+" · "+p["team"]) for k,p in roster.items()),
+                     key=lambda pair:pair[1].casefold())
+    result = dict(roster=choices, left=left, right=right, pair=None, warning="")
+    if not left and not right:
+        return result
+    if left not in roster or right not in roster or left == right:
+        result["warning"]="Selecciona dos jugadores distintos disponibles en esta captura."
+        return result
+    a,b=roster[left],roster[right]
+    stats=[]
+    for key,label in (("pts","Puntos"),("reb","Rebotes"),("ast","Asistencias"),
+                      ("pra","PRA"),("minutes","Minutos")):
+        x,y=a[key],b[key]
+        limit=max(x,y,1)
+        stats.append((label,x,y,round(x*100/limit),round(y*100/limit)))
+    result.update(pair=(a,b),stats=stats)
+    return result
+
 
 def page():
     from flask import render_template, request
@@ -492,6 +517,8 @@ def page():
     query=request.args.get("jugador","")[:100].strip()
     view["max_sample"]=max((p["count"] for p in view["players"]),default=0)
     view["player_total"]=len(view["players"])
+    if scope=="nba":
+        view.update(comparison(view["players"],request.args.get("a","")[:20],request.args.get("b","")[:20]))
     if query:
         view["players"]=[item for item in view["players"] if query.casefold() in (item["name"]+" "+item["team"]).casefold()]
     return render_template("multi_source.html",scope=scope,titles=TITLES,credit=CREDITS[provider_for(scope)],
