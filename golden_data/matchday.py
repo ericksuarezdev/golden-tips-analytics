@@ -1,4 +1,5 @@
 """Aggregated match-day views. Never serve odds JSON or user-selected upstream URLs."""
+import hashlib
 import logging
 import math
 import os
@@ -174,6 +175,7 @@ def cards(scores, odds, now):
             continue
         for key,item in events.items():
             game=dict(item)
+            game["tracker_id"]=hashlib.sha256(("day:"+str(key)).encode()).hexdigest()[:32]
             start=instant(game["start"])
             if "score" in game:
                 if not timedelta(0)<=now-start<=timedelta(days=3):
