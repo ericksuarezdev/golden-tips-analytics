@@ -57,3 +57,12 @@ class DataExpansion(unittest.TestCase):
         self.assertEqual(r["leagues"]["nba"]["events"],1)
         self.assertNotIn("brier",r["leagues"]["nba"]["sports"][0])
         self.assertEqual(report([row,changed],NOW+timedelta(days=2))["conflicts"],1)
+
+    def test_nba_cutoff_and_unchanged_future(self):
+        row=dict(competition_slug="national-basketball-association",status="finished",
+                 home_slug="team-a",away_slug="team-b",home="Team A",away="Team B",
+                 home_score="80",away_score="75",time=(NOW-timedelta(days=45)).isoformat())
+        self.assertIsNotNone(m.sportscore_game(row,"nba",NOW))
+        for days in (-61,16):
+            row["time"]=(NOW+timedelta(days=days)).isoformat()
+            self.assertIsNone(m.sportscore_game(row,"nba",NOW))

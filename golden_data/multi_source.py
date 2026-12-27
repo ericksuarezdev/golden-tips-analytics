@@ -40,6 +40,7 @@ PLAYER_METRICS = ("pts", "reb", "oreb", "dreb", "ast", "stl", "blk", "to", "pf",
 TTL = timedelta(hours=36)
 RETRY = timedelta(hours=6)
 WINDOW = timedelta(days=15)
+NBA_LOOKBACK = timedelta(days=60)
 MAX_BYTES = 6 * 1024 * 1024
 guard = Lock()
 running = set()
@@ -104,7 +105,8 @@ def sportscore_game(row, scope, now):
     if row.get("competition_slug") != competition:
         return None
     start = dt(row["time"])
-    if not now-WINDOW <= start <= now+WINDOW:
+    lookback = NBA_LOOKBACK if scope=="nba" else WINDOW
+    if not now-lookback <= start <= now+WINDOW:
         return None
     home, away = slug(row["home_slug"]), slug(row["away_slug"])
     if home == away:
@@ -229,7 +231,7 @@ def collect_sportscore(scope, now, previous=None):
     games=safe_games(rows,scope,now)
     if not games:
         raise ValueError("no validated games; keep the previous snapshot")
-    # Keep internally validated box scores for the same final only, within the 15 day window.
+    # Keep internally validated box scores for the same final only, within the allowed lookback.
     old={g["id"]:g for g in (previous or {}).get("games",[])}
     for game in games.values():
         past=old.get(game["id"],{})
@@ -237,7 +239,7 @@ def collect_sportscore(scope, now, previous=None):
             game["box"]=past["box"]
     if scope=="nba":
         candidates=sorted((g for g in games.values() if g["status"]=="finished" and not g.get("box")
-                           and g.get("detail_slug") and dt(g["start"])>=now-timedelta(days=7)),
+                           and g.get("detail_slug") and dt(g["start"])>=now-NBA_LOOKBACK),
                           key=lambda g:g["start"],reverse=True)[:45]
         def fetch_box(game):
             params={"id":game["detail_id"]} if game.get("detail_id") else {"slug":game["detail_slug"]}
@@ -485,6 +487,7 @@ def page():
     view=display(scope,now,get_snapshot(scope,now),window)
     view.update(window=window,german=scope in GERMAN)
     query=request.args.get("jugador","")[:100].strip()
+    view["max_sample"]=max((p["count"] for p in view["players"]),default=0)
     view["player_total"]=len(view["players"])
     if query:
         view["players"]=[item for item in view["players"] if query.casefold() in (item["name"]+" "+item["team"]).casefold()]
