@@ -13,6 +13,9 @@ from run import app
 
 class Journey(unittest.TestCase):
     def setUp(self):
+        supplemental = patch.dict(os.environ, GOLDEN_SUPPLEMENTAL="0")
+        supplemental.start()
+        self.addCleanup(supplemental.stop)
         tmp=tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.db=tmp.name+"/control.db"
@@ -170,3 +173,4 @@ class Journey(unittest.TestCase):
         local, visitor=current["internal"]["market"]["rows"]
         self.assertLess(local["delta"],0)
         self.assertEqual(local["delta"],-visitor["delta"])
+

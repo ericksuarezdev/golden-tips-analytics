@@ -16,7 +16,7 @@ POLICY = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inl
 
 def app(environ, start_response):
     path, method = environ['PATH_INFO'], environ['REQUEST_METHOD']
-    if path in ('/', '/index.html', '/jornada/', '/copas/', '/archivo') or path.startswith('/archivo/'):
+    if path in ('/', '/index.html', '/jornada/', '/copas/', '/datos/', '/archivo') or path.startswith('/archivo/'):
         from public_archive import archive
         return archive(environ, start_response)
     status, mime, body = "200 OK", "text/html; charset=utf-8", PAGE
@@ -43,3 +43,4 @@ def app(environ, start_response):
 if __name__ == '__main__':
     with make_server("127.0.0.1",int(os.getenv("PORT","8123")),app) as server:
         server.serve_forever()
+

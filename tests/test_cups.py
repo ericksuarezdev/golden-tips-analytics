@@ -10,7 +10,7 @@ from golden_data.cups import additions, summary
 class Cups(unittest.TestCase):
     def test_coverage_and_filters(self):
         data = baseline()
-        self.assertEqual(sum(map(len, data.values())), 982)
+        self.assertEqual(sum(map(len, data.values())), 1443)
         client = Client(app)
         with patch.dict(os.environ, RENDER="false"):
             for key, rows in data.items():
@@ -19,7 +19,7 @@ class Cups(unittest.TestCase):
                 self.assertEqual(page.data.count(b'class="game"'), len(rows))
                 self.assertIn("form-action 'self'", page.headers["Content-Security-Policy"])
                 self.assertIn(b"OpenFootball", page.data)
-                self.assertEqual(b"Cobertura parcial" in page.data, key == "lib2026")
+                self.assertEqual(b"Cobertura parcial" in page.data, key in {"lib2026", "sud2025"})
             page = client.get("/copas/?edicion=mundial&equipo=Spain")
             self.assertEqual(page.data.count(b'class="game"'), sum("Spain" in r[1:3] for r in data["mundial"]))
             self.assertEqual(client.get("/copas/?edicion=bad").status_code,404)

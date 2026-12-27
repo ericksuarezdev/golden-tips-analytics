@@ -49,6 +49,56 @@ SOURCES = {
   ]
 }
 
+# Edition-specific, fixed-revision sources reviewed under CC0.
+ADDITIONAL_CUPS = {
+    "sud2024": ("sudamericana", "2024"),
+    "sud2025": ("sudamericana", "2025"),
+    "uel2024-25": ("uel", "2024-25"),
+    "euro2024": ("euro", "2024"),
+}
+SOURCES.update({
+  "sud2024": [
+    "Sudamericana 2024",
+    "south-america",
+    "copa-libertadores/2024_copas.txt",
+    157
+  ],
+  "sud2025": [
+    "Sudamericana 2025 (parcial)",
+    "south-america",
+    "copa-libertadores/2025_copas.txt",
+    64
+  ],
+  "uel2024-25": [
+    "Europa League 2024-25",
+    "champions-league",
+    "2024-25/el.txt",
+    189
+  ],
+  "euro2024": [
+    "Eurocopa 2024",
+    "euro.json",
+    "2024/euro.json",
+    51
+  ]
+})
+REVISIONS = {
+  "sud2024": "87c56de7a684f1de9e907e22ea09e990284a3e93",
+  "sud2025": "87c56de7a684f1de9e907e22ea09e990284a3e93",
+  "uel2024-25": "abfaeddc2ee3d14f99ecc163c9ddb46cb4d67cef",
+  "euro2024": "7bbf6309bdda6896d6bb9ca218c1e15eaf418ce3"
+}
+
+
+def source_url(key, license_file=False):
+    _, repo, path, _ = SOURCES[key]
+    return f"https://github.com/openfootball/{repo}/blob/{REVISIONS.get(key, 'master')}/{'LICENSE.md' if license_file else path}"
+
+
+def is_partial(key, rows):
+    return key == "sud2025" or (key == "lib2026" and len(rows) < 155)
+
+
 MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 
 
@@ -100,10 +150,13 @@ def parse(key, raw):
 
 
 def validate(key, rows):
-    start = 2026 if key == "mundial" else 2025 if key == "clubes" else int(key[3:7])
-    end = start + int(key.startswith("ucl"))
+    start = (int(ADDITIONAL_CUPS[key][1][:4]) if key in ADDITIONAL_CUPS else
+             2026 if key == "mundial" else 2025 if key == "clubes" else int(key[3:7]))
+    end = start + int(key.startswith(("ucl", "uel")))
     limit = min(date(end, 12, 31), datetime.now(timezone.utc).date())
     seen = set()
+    if key in ADDITIONAL_CUPS and len(rows) != SOURCES[key][3]:
+        raise ValueError("Unexpected pinned edition coverage")
     if not SOURCES[key][3] <= len(rows) <= 200:
         raise ValueError("Unexpected coverage")
     for day, home, away, a, b, awarded in rows:
@@ -118,6 +171,10 @@ def validate(key, rows):
 
 def baseline():
     data = json.loads(Path(__file__).with_name("cups.json").read_text(encoding="utf-8"))
+    extra = json.loads(Path(__file__).with_name("cups_extra.json").read_text(encoding="utf-8"))
+    if set(extra) != set(ADDITIONAL_CUPS) or set(data) & set(extra):
+        raise ValueError("Unexpected additional cup editions")
+    data.update(extra)
     for key in SOURCES:
         validate(key, data[key])
     return data

@@ -6,7 +6,7 @@ import os
 from flask import abort, render_template, request
 import psycopg
 
-from golden_data.cup_data import SOURCES, baseline, parse, validate
+from golden_data.cup_data import SOURCES, baseline, parse, validate, is_partial, source_url
 
 log = logging.getLogger(__name__)
 SEED = lru_cache(maxsize=1)(baseline)
@@ -94,5 +94,5 @@ def cups():
     return render_template("cups.html", sources=SOURCES, key=key, label=label, teams=teams,
                            selected=selected, rows=sample, stats=summary(sample), origin=origin,
                            total=len(rows), count=sum(not r[5] for r in sample),
-                           partial=key == PARTIAL and len(rows)<155,
-                           url=f"https://github.com/openfootball/{repo}/blob/master/{path}")
+                           partial=is_partial(key, rows),
+                           url=source_url(key))

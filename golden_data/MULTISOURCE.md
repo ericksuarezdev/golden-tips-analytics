@@ -1,0 +1,42 @@
+# Golden Data · fuentes complementarias (2026-12-26, Colombia)
+
+## Qué se incorpora
+
+| Fuente | Datos | Derechos / límites |
+|---|---|---|
+| SportScore | NBA, Premier League, La Liga; fichas, resultados, box scores NBA parciales | [Términos específicos del API](https://sportscore.com/developers/terms/) (25/12/2026): gratuito, ~10.000 consultas por IP/día, caché y productos de análisis comercial con enlace visible en cada superficie, no reventa o redistribución de feed. Se usa caché acotada, no histórico permanente ni multimedia. |
+| OpenLigaDB | Bundesliga 2026-27, resultados reglamentarios y calendario | [ODbL 1.0](https://www.openligadb.de/en/license), [condiciones](https://www.openligadb.de/en/terms-of-use), [API](https://api.openligadb.de/index.html). Atribución obligatoria; datos separados, sin republicar base modificada ni fotos/escudos. |
+| Archivo existente OpenFootball, FiveThirtyEight, Wikipedia | Históricos del archivo con sus propias atribuciones | No se modifican ni se mezclan con los datos de las nuevas fuentes. |
+| The Odds API | Comparador de mercados existente | Sin cambios de alcance o licencias, y sin cuotas inventadas. |
+
+Big Balls Sports Data y DunkAPI/StrikerAPI/SportsDataHQ necesitan clave y pruebas de cobertura/licencia concreta. No están activados. La API SportScore puede incluir odds pero **no** se incorporan: formatos, frescura y derechos específicos requieren validación.
+
+## Operación
+
+- Se guardan snapshots normalizados por `(provider, scope)` en `gd_supplemental_cache`; intentos en `gd_supplemental_attempts`. PostgreSQL existente si `GOLDEN_SUPPLEMENTAL_DB`, `GOLDEN_DAY_DATABASE_URL` o `DATABASE_URL` está configurada; de otro modo, SQLite temporal. Nunca se escribe en el laboratorio.
+- TTL 36h, intento máximo cada 6h por ámbito, revisión en segundo plano al visitar Jornada/Golden Data y durante la actualización diaria del archivo. Render free puede suspenderse por inactividad: no se promete ejecución 24/7.
+- SportScore: hasta 30 equipos NBA o 24 fútbol, ventana móvil ±15 días, hasta 45 box scores recientes de hasta 7 días por intento, reutilización de box exactos dentro de la caché. Validar liga, local/visitante, tiempo, marcador y suma de puntos; rechazar conflictos entre duplicados y detalles con fecha distinta. El histórico completo no está garantizado.
+- OpenLigaDB: una consulta de la temporada en curso al refrescar (temporada anual que comienza en julio); 36h caché, solo resultado tras 90 min y calendario. Datos aislados, sin exportación pública.
+- Publicación: `/datos/?liga=nba|epl|laliga|bundesliga` es una página HTML, sin endpoints de volcado masivo ni odds brutas. Golden Players calcula L5 **observados** con tamaño de muestra, excluye DNP y no convierte ausencia en cero. Jornada usa fallback por fase vacía para no duplicar partidos entre APIs.
+- Control: `GOLDEN_SUPPLEMENTAL=0` desactiva red y visualización. El acceso en línea se activa al estar en Render con el flag habilitado.
+- CLI manual (ambiente local controlado): `python -m golden_data.multi_source --database /ruta/db --scope all`. Solo escribe la cache autorizada.
+- No se incluyen respuestas de proveedores ni credenciales en GitHub.
+
+## Primera prueba real
+
+Captura local, 26/12/2026 21:49–21:51 hora Colombia. Verificación de estructura, identidad y aritmética, no verificación independiente de cada resultado.
+
+| Ámbito | Partidos | Finalizados | Equipos consultados | Box scores completos |
+|---|---:|---:|---:|---:|
+| NBA | 227 | 107 | 30/30 | 43 |
+| Premier League | 60 | 27 | 20/20 | — |
+| La Liga | 38 | 19 | 20/20 | — |
+| Bundesliga | 306 | 126 | temporada completa devuelta | — |
+
+942 observaciones jugador-partido de NBA (392 combinaciones jugador/equipo). Total 631 partidos (ventanas distintas; no equivale a temporada completa de NBA o de las ligas inglesas/españolas). Se verificaron HTTP 200 de las cuatro vistas renderizadas con la caché real y 404 de ámbito inválido. No se copian estos registros al repositorio.
+
+## Pendientes
+
+- Ejecutar CI del candidato y verificar despliegue Render con datos PostgreSQL.
+- Confirmar derechos y conservación de historial permanente SportScore antes de ampliar retención.
+- Verificar cobertura independiente de cuotas, props de mercado, lesiones y estadísticas avanzadas. Falta clave de otros proveedores; no asumir datos gratuitos de producción.

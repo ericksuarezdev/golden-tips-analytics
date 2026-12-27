@@ -84,6 +84,10 @@ def refresh(target):
 
 
 def run(target):
+    from golden_data.multi_source import schedule_all
+    schedule_all()
+    from golden_data.matchday import sync_current
+    sync_current()
     from golden_data.cups import sync_partial
     sync_partial()
     try:
@@ -101,3 +105,4 @@ def schedule(target):
             return
         last=time.monotonic()
         Thread(target=run,args=(target,),daemon=True).start()
+

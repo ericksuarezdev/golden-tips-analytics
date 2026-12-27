@@ -8,11 +8,13 @@ from golden_data.matchday import matchday
 from golden_data.cups import cups
 from golden_data.public_update import schedule
 from golden_data.public_api import season, seasons
+from golden_data.multi_source import page as supplemental_page
 
 ROOT = Path(__file__).resolve().parent
 archive = Flask(__name__, static_folder=None, template_folder="public")
 archive.add_url_rule("/copas/", view_func=cups)
 archive.add_url_rule("/jornada/", view_func=matchday)
+archive.add_url_rule("/datos/", endpoint="supplemental", view_func=supplemental_page)
 _lock = Lock()
 _cache = TemporaryDirectory(prefix="golden-public-")
 
@@ -38,12 +40,12 @@ def headers(response):
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; "
         "base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
-    if request.endpoint == "cups":
+    if request.endpoint in ("cups","supplemental"):
         response.headers["Content-Security-Policy"] = response.headers["Content-Security-Policy"].replace(
             "form-action 'none'", "form-action 'self'")
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
-    response.headers["Cache-Control"] = "no-store" if request.endpoint == "matchday" else "no-cache"
+    response.headers["Cache-Control"] = "no-store" if request.endpoint in ("matchday","supplemental") else "no-cache"
     return response
 
 
@@ -56,6 +58,8 @@ def page():
 
 @archive.get("/archivo/<path:name>")
 def asset(name):
+    if name == "golden-mobile.css":
+        return send_from_directory(ROOT / "design", name)
     if name in {"nba-profile.js", "nba-profile.css", "archive.js", "matchday.js", "dashboard-live.css", "dashboard-live.js"}:
         return send_from_directory(ROOT / "public", name)
     if name not in {"stitch-theme.css", "seasons.js", "fonts/inter.woff2",
@@ -66,3 +70,4 @@ def asset(name):
 
 archive.add_url_rule("/archivo/golden-data/seasons", view_func=seasons)
 archive.add_url_rule("/archivo/golden-data/season", view_func=season)
+
