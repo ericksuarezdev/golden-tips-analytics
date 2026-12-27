@@ -8,6 +8,58 @@ import base64
 import binascii
 import hmac
 import os
+from collections import deque
+from math import ceil
+from threading import Lock
+from time import monotonic
+
+
+# Process-local sliding windows. Do not trust caller-controlled forwarding headers.
+# Limits apply before password verification once exceeded.
+MAX_FAILURES_PER_PEER = 10
+MAX_FAILURES_GLOBAL = 60
+FAILURE_WINDOW_SECONDS = 60
+
+
+class _AttemptLimiter:
+    def __init__(self, clock=monotonic):
+        self.clock = clock
+        self.lock = Lock()
+        self.failures = deque()
+        self.by_peer = {}
+
+    def authenticate(self, header, expected, peer):
+        # An ordinary unauthenticated browser request gets a challenge, not a
+        # counted failure. It never reaches the password verifier.
+        if header is None or header == "":
+            return False, 0
+        # REMOTE_ADDR may identify a proxy rather than an end user. A global
+        # cap handles rotated addresses; never consume X-Forwarded-For.
+        peer = peer if isinstance(peer, str) and 0 < len(peer) <= 128 else "unknown"
+        with self.lock:
+            now = self.clock()
+            cutoff = now - FAILURE_WINDOW_SECONDS
+            while self.failures and self.failures[0] <= cutoff:
+                self.failures.popleft()
+            for key in list(self.by_peer):
+                history = self.by_peer[key]
+                while history and history[0] <= cutoff:
+                    history.popleft()
+                if not history:
+                    del self.by_peer[key]
+            local = self.by_peer.get(peer, ())
+            waits = []
+            if len(local) >= MAX_FAILURES_PER_PEER:
+                waits.append(local[0] + FAILURE_WINDOW_SECONDS - now)
+            if len(self.failures) >= MAX_FAILURES_GLOBAL:
+                waits.append(self.failures[0] + FAILURE_WINDOW_SECONDS - now)
+            if waits:
+                return False, max(1, ceil(max(waits)))
+            if _matches(header, expected):
+                return True, 0
+            self.failures.append(now)
+            self.by_peer.setdefault(peer, deque()).append(now)
+            return False, 0
 
 
 def personal_mode_enabled():
@@ -55,7 +107,7 @@ def _private_headers(headers):
     return clean
 
 
-def protect_personal(app):
+def protect_personal(app, *, clock=monotonic):
     """Return the original app if disabled; fail at startup on unsafe config."""
     if not personal_mode_enabled():
         return app
@@ -63,21 +115,31 @@ def protect_personal(app):
     if not 12 <= len(password) <= 256 or not password.strip():
         raise RuntimeError("Personal mode requires APP_PASSWORD with 12–256 characters.")
     expected = password.encode("utf-8")
+    limiter = _AttemptLimiter(clock)
 
     def guarded(environ, start_response):
         method = environ.get("REQUEST_METHOD", "")
         # Only the established health URL, and only read-only requests, is exempt.
         is_health = (environ.get("PATH_INFO") == "/api/health"
                      and method in {"GET", "HEAD"})
-        if not is_health and not _matches(environ.get("HTTP_AUTHORIZATION"), expected):
-            body = b"Authentication required."
-            start_response("401 Unauthorized", _private_headers([
-                ("WWW-Authenticate", 'Basic realm="Golden Personal", charset="UTF-8"'),
-                ("Content-Type", "text/plain; charset=utf-8"),
-                ("Content-Length", str(len(body))),
-                ("X-Content-Type-Options", "nosniff"),
-            ]))
-            return [] if method == "HEAD" else [body]
+        if not is_health:
+            authenticated, retry_after = limiter.authenticate(
+                environ.get("HTTP_AUTHORIZATION"), expected, environ.get("REMOTE_ADDR"))
+            if not authenticated:
+                if retry_after:
+                    status = "429 Too Many Requests"
+                    body = b"Too many authentication attempts. Try again later."
+                    specific = [("Retry-After", str(retry_after))]
+                else:
+                    status = "401 Unauthorized"
+                    body = b"Authentication required."
+                    specific = [("WWW-Authenticate", 'Basic realm="Golden Personal", charset="UTF-8"')]
+                start_response(status, _private_headers(specific + [
+                    ("Content-Type", "text/plain; charset=utf-8"),
+                    ("Content-Length", str(len(body))),
+                    ("X-Content-Type-Options", "nosniff"),
+                ]))
+                return [] if method == "HEAD" else [body]
 
         def start_private(status, headers, exc_info=None):
             return start_response(status, _private_headers(headers), exc_info)

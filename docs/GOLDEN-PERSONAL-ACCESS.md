@@ -25,11 +25,28 @@ igual hasta activar explícitamente el modo personal.
    No incorporar datos de licencia personal hasta completar la revisión.
 
 La barrera es solo la primera fase. Están pendientes autenticación de dos
-factores, gestión de invitados y permisos por licencia, pruebas de fuerza bruta,
-auditoría de sesiones, y revisión de todos los servicios y la visibilidad del
+factores, gestión de invitados y permisos por licencia, limitación distribuida
+y auditoría de sesiones, y revisión de todos los servicios y la visibilidad del
 repositorio. El repositorio público no debe almacenar datos restringidos ni
 credenciales. No confundir este cambio de código con privacidad ya comprobada
 en producción.
+
+## Protección inicial de intentos
+
+En modo personal, el proceso limita los intentos fallidos de credenciales
+a 10 por dirección de conexión y a 60 en total por ventana móvil de 60
+segundos. Si se alcanza un límite, los intentos con credenciales se rechazan
+antes de comprobar la contraseña con HTTP 429 y Retry-After. Los desafíos
+anónimos sin credenciales no gastan el presupuesto de intentos. Health sigue
+disponible. No se confía en X-Forwarded-For proporcionado por el cliente.
+
+El estado es local al proceso, no se guarda en Neon ni cuesta servicios
+adicionales. Un reinicio lo borra y varios workers tendrían límites
+independientes. Render puede presentar la dirección de un proxy común, por
+lo que el límite de conexión puede afectar a varios usuarios; un atacante
+también puede generar una denegación temporal de acceso. Esta protección
+es una primera capa para el worker único existente, no un sustituto de MFA
+o limitación distribuida.
 
 ## Pruebas
 
