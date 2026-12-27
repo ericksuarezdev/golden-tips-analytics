@@ -15,18 +15,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Request the archive refresh under the shared server quotas
+      - name: Wake the service; its worker schedules capture independently
         shell: bash
         run: |
           set -euo pipefail
           curl --proto '=https' --fail --silent --show-error --max-time 115 \
             --retry 1 --retry-delay 15 --retry-max-time 135 \
-            --output "$RUNNER_TEMP/seasons.json" \
-            'https://golden-tips-analytics-v8.onrender.com/archivo/golden-data/seasons'
+            --output "$RUNNER_TEMP/health.json" \
+            'https://golden-tips-analytics-v8.onrender.com/api/health'
           python - <<'PY'
           import json, os, pathlib
-          data = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "seasons.json").read_bytes())
-          if not isinstance(data.get("seasons"), list) or not data["seasons"]:
-              raise SystemExit("Archive missing or empty")
-          print("Archive responded. Verify persisted timestamps separately in Neon.")
+          data = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "health.json").read_bytes())
+          if data.get("status") != "ok":
+              raise SystemExit("Service health check did not report ok")
+          print("Service woke successfully. This is not evidence of capture; verify persisted timestamps in Neon.")
           PY

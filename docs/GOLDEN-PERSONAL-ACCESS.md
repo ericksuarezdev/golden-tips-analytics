@@ -55,3 +55,19 @@ python -m unittest discover -s tests -p 'test_personal_access.py' -v
 python -m unittest discover -s tests -p 'test_personal_entrypoints.py' -v
 python -m unittest discover -s tests -v
 ```
+
+## Captura independiente del acceso privado
+
+El servicio de Render comprobado utiliza Gunicorn con `run:app`, un worker
+y cuatro threads. Gunicorn carga `gunicorn.conf.py` por defecto en la raíz.
+Su hook inicia un planificador ligero dentro del worker solo en Render y
+si `GOLDEN_ARCHIVE_REFRESH=1` (valor predeterminado). Este comprueba el ciclo
+diario de 11:37 UTC; las reservas persistentes evitan repetir consumo tras
+reinicios y la preparación del archivo no bloquea las capturas privadas.
+
+La acción diaria despierta el servicio mediante `/api/health`, que sigue
+siendo un endpoint de estado sin datos deportivos. No necesita guardar la
+contraseña de propietario en GitHub ni hacer una excepción de acceso a Jornada.
+Un 200 únicamente confirma disponibilidad HTTP, no finalización del lote.
+Confirmar por separado las fechas y filas en Neon; en el plan gratuito,
+la suspensión del servicio o un reinicio durante el lote pueden interrumpirlo.
