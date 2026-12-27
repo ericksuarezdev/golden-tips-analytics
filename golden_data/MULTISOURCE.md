@@ -13,7 +13,7 @@ Big Balls Sports Data y DunkAPI/StrikerAPI/SportsDataHQ necesitan clave y prueba
 
 ## Operación
 
-- Se guardan snapshots normalizados por `(provider, scope)` en `gd_supplemental_cache`; intentos en `gd_supplemental_attempts`. PostgreSQL existente si `GOLDEN_SUPPLEMENTAL_DB`, `GOLDEN_DAY_DATABASE_URL` o `DATABASE_URL` está configurada; de otro modo, SQLite temporal. Nunca se escribe en el laboratorio.
+- Se guardan snapshots normalizados por proveedor/ámbito en claves fijas `gd-supplemental-v1-*` de la tabla privada `model_cache`, incluyendo claves de intentos separadas. La función no requiere DDL en PostgreSQL: el usuario de Jornada posee solo SELECT/INSERT/UPDATE. Se vacía contenido vencido en su propia clave al refrescar. PostgreSQL existente si `GOLDEN_SUPPLEMENTAL_DB`, `GOLDEN_DAY_DATABASE_URL` o `DATABASE_URL` está configurada; de otro modo, SQLite temporal. Nunca se escribe en el laboratorio.
 - TTL 36h, intento máximo cada 6h por ámbito, revisión en segundo plano al visitar Jornada/Golden Data y durante la actualización diaria del archivo. Render free puede suspenderse por inactividad: no se promete ejecución 24/7.
 - SportScore: hasta 30 equipos NBA o 24 fútbol, ventana móvil ±15 días, hasta 45 box scores recientes de hasta 7 días por intento, reutilización de box exactos dentro de la caché. Validar liga, local/visitante, tiempo, marcador y suma de puntos; rechazar conflictos entre duplicados y detalles con fecha distinta. El histórico completo no está garantizado.
 - OpenLigaDB: una consulta de la temporada en curso al refrescar (temporada anual que comienza en julio); 36h caché, solo resultado tras 90 min y calendario. Datos aislados, sin exportación pública.

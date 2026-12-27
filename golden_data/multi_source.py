@@ -307,49 +307,60 @@ def provider_for(scope):
         return OPENLIGA
     raise ValueError("unsupported scope")
 
+def cache_name(scope,kind="data"):
+    if kind not in ("data","attempt"):
+        raise ValueError("bad cache key")
+    return f"gd-supplemental-v1-{provider_for(scope)}-{scope}-{kind}"
+
 def init_cache(target):
-    if not str(target).startswith(("postgres://","postgresql://")):
-        Path(target).resolve().parent.mkdir(parents=True,exist_ok=True)
+    # The Render jornada role intentionally cannot CREATE tables. Its existing,
+    # owner-provisioned model_cache table has only SELECT/INSERT/UPDATE grants.
+    # Separate provider/scope prefixes and fixed keys preserve data isolation.
+    if str(target).startswith(("postgres://","postgresql://")):
+        return
+    Path(target).resolve().parent.mkdir(parents=True,exist_ok=True)
     with db_session(target) as db:
-        db.execute("""CREATE TABLE IF NOT EXISTS gd_supplemental_cache(
-          provider TEXT NOT NULL, scope TEXT NOT NULL, captured TEXT NOT NULL, expires TEXT NOT NULL,
-          payload TEXT NOT NULL, PRIMARY KEY(provider,scope))""")
-        db.execute("""CREATE TABLE IF NOT EXISTS gd_supplemental_attempts(
-          provider TEXT NOT NULL, scope TEXT NOT NULL, attempted TEXT NOT NULL, PRIMARY KEY(provider,scope))""")
+        db.execute("""CREATE TABLE IF NOT EXISTS model_cache(
+                   name TEXT PRIMARY KEY, updated TEXT NOT NULL, data TEXT NOT NULL)""")
 
 def read_cache(target,scope,now,allow_expired=False):
-    provider=provider_for(scope)
     init_cache(target)
     with db_session(target) as db:
-        row=db.execute("SELECT captured,expires,payload FROM gd_supplemental_cache WHERE provider=? AND scope=?",
-                       (provider,scope)).fetchone()
-    if not row or (not allow_expired and dt(row["expires"])<=now):
+        row=db.execute("SELECT updated,data FROM model_cache WHERE name=?",
+                       (cache_name(scope),)).fetchone()
+    if not row:
         return None
-    return dict(captured=row["captured"],expires=row["expires"],**json.loads(row["payload"]))
+    expiry=dt(row["updated"])+TTL
+    if expiry<=now and not allow_expired:
+        return None
+    payload=json.loads(row["data"])
+    if not payload.get("games"):
+        return None
+    return dict(captured=row["updated"],expires=expiry.isoformat(),**payload)
 
 def refresh(target,scope,now=None):
     now=now or datetime.now(UTC)
     provider=provider_for(scope)
     init_cache(target)
     with db_session(target) as db:
-        # Reserve even failed attempts and coordinate across workers.
-        db.execute("DELETE FROM gd_supplemental_cache WHERE expires<=?", (now.isoformat(),))
-        reserved=db.execute("""INSERT INTO gd_supplemental_attempts VALUES (?,?,?)
-          ON CONFLICT(provider,scope) DO UPDATE SET attempted=excluded.attempted
-          WHERE gd_supplemental_attempts.attempted<=?""",
-          (provider,scope,now.isoformat(),(now-RETRY).isoformat())).rowcount
+        # Expired content is overwritten in place; the restricted role has no
+        # DELETE grant. Only this provider/scope key is affected.
+        db.execute("UPDATE model_cache SET data=? WHERE name=? AND updated<=?",
+                   ("{}",cache_name(scope),(now-TTL).isoformat()))
+        reserved=db.execute("""INSERT INTO model_cache(name,updated,data) VALUES (?,?,?)
+          ON CONFLICT(name) DO UPDATE SET updated=excluded.updated,data=excluded.data
+          WHERE model_cache.updated<=?""",
+          (cache_name(scope,"attempt"),now.isoformat(),"{}",(now-RETRY).isoformat())).rowcount
     if not reserved:
         return read_cache(target,scope,now)
     try:
         previous=read_cache(target,scope,now)
         payload=collect_sportscore(scope,now,previous) if provider==SPORTSCORE else collect_openliga(now)
-        # Expiration represents a bounded cache, not permanent licensed history.
         with db_session(target) as db:
-            db.execute("""INSERT INTO gd_supplemental_cache VALUES (?,?,?,?,?)
-               ON CONFLICT(provider,scope) DO UPDATE SET captured=excluded.captured,
-               expires=excluded.expires,payload=excluded.payload
-               WHERE gd_supplemental_cache.captured<excluded.captured""",
-               (provider,scope,now.isoformat(),(now+TTL).isoformat(),json.dumps(payload,ensure_ascii=False)))
+            db.execute("""INSERT INTO model_cache(name,updated,data) VALUES (?,?,?)
+               ON CONFLICT(name) DO UPDATE SET updated=excluded.updated,data=excluded.data
+               WHERE model_cache.updated<excluded.updated""",
+               (cache_name(scope),now.isoformat(),json.dumps(payload,ensure_ascii=False)))
         return read_cache(target,scope,now)
     except Exception as exc:
         LOG.warning("Supplemental refresh %s retained previous: %s",scope,type(exc).__name__)
