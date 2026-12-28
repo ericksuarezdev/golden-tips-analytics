@@ -1,6 +1,6 @@
 # NBA · Cinco temporadas completas de referencia
 
-Se tomaron las cinco últimas campañas finalizadas de 2021-22 a 2025-26. No se incluye la fase regular en curso, el play-in, la pretemporada ni las finales de la Copa NBA. Los 422 partidos de [playoffs](POSTSEASON.md) se importan por separado. Cada temporada tiene su propia clasificación y modelos. Las clasificaciones de fase regular son parciales.
+Se tomaron las cinco últimas campañas finalizadas de 2021-22 a 2025-26. La fase regular en curso se mantiene en una instantánea separada descrita a continuación; el archivo histórico no incluye el play-in, la pretemporada ni las finales de la Copa NBA. Los 422 partidos de [playoffs](POSTSEASON.md) se importan por separado. Cada temporada tiene su propia clasificación y modelos. Las clasificaciones de fase regular son parciales.
 
 | Temporada | Fase regular cotejada | Pendientes | Playoffs | Perfiles de fase regular | Perfiles de playoffs |
 |---|---:|---:|---:|---:|---:|
@@ -10,6 +10,16 @@ Se tomaron las cinco últimas campañas finalizadas de 2021-22 a 2025-26. No se 
 | 2024-25 | 1.228 | 2 | 84 | 632 | 219 |
 | 2025-26 | 1.214 | 16 | 85 | 633 | 230 |
 | Total | 6.071 | 79 | 422 | 3.115 | 1.045 |
+
+## Fase regular 2026–27 · corte parcial del 28 de diciembre de 2026
+
+`nba-current-2027.json` conserva únicamente observaciones normalizadas de marcador y localía, con las 30 revisiones fijas de las fichas de equipo (campo `revisions`). Adaptación de los colaboradores de Wikipedia en inglés, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); cada revisión se consulta con `https://en.wikipedia.org/w/index.php?oldid=ID`. Las fechas, equipos y marcadores se normalizaron. No se reutilizaron textos narrativos, fotografías ni escudos.
+
+- 949 observaciones de equipo; 461 partidos corroborados recíprocamente (87 en octubre, 208 en noviembre, 166 en diciembre), del 20 de octubre al 27 de diciembre.
+- 16 claves de fecha y pareja de equipos quedan excluidas por desacuerdo de marcador/localía o por faltar una ficha. Dos fichas presentan también una discrepancia entre su registro global de victorias y sus filas; se ignora ese registro global al cotejar cada partido.
+- Solo fase regular: no se incluye pretemporada, la final de Copa NBA ni partidos sin marcador. No es un censo completo ni una segunda fuente independiente.
+- La ruta `golden_data.reference_history.nba_batches` cruza nuevamente las observaciones, registra licencia, revisiones y checksum y conserva solo las coincidencias exactas en `golden_reference_finals` para validación histórica. No sobreescribe ni elimina resultados previos al cambiar una instantánea sin revisión.
+- No incorpora cuotas, jugadas, estadísticas por jugador, datos en vivo ni una actualización diaria automática de esta instantánea. Debe renovarse con revisiones verificadas. Reentrenar y comprobar la nueva cobertura por separado de la importación.
 
 ## Método y límites
 
