@@ -1,0 +1,87 @@
+-- Read-only coverage census of the authorized persistent sports layers in Neon.
+-- Counts are source-scoped rows or observations, not a unique cross-source match total.
+-- Zeros are actual row counts after successful queries, not missing player statistics.
+-- The Neon events table is not proof of the app's separate DATABASE_URL destination.
+WITH
+sports(sport) AS (VALUES ('football'),('nba'),('nfl'),('nhl'),('mlb'),('tennis'),('table_tennis')),
+date_window AS (SELECT ((now() AT TIME ZONE 'America/Bogota')::date-interval '5 years')::date::text AS cutoff),
+ref AS (
+ SELECT sport,count(*) AS finals,max(game_date) AS last_date,
+ count(*) FILTER(WHERE game_date<w.cutoff) AS outside
+ FROM public.golden_reference_finals CROSS JOIN date_window w GROUP BY sport
+),
+open_games AS (
+ SELECT sport,count(*) AS games,max(game_date) AS last_date,
+ count(*) FILTER(WHERE game_date<w.cutoff) AS outside
+ FROM public.golden_open_games CROSS JOIN date_window w GROUP BY sport
+),
+open_players AS (
+ SELECT g.sport,count(*) AS player_rows,
+ count(DISTINCT (p.source,p.external_id)) AS games_with_players
+ FROM public.golden_open_player_games p JOIN public.golden_open_games g
+ ON g.source=p.source AND g.external_id=p.external_id GROUP BY g.sport
+),
+detail AS (
+ SELECT CASE WHEN source='strikerapi' THEN 'football' WHEN source='dunkapi' THEN 'nba'
+ WHEN source IN ('puckapi','puck-nightly') THEN 'nhl' ELSE 'unclassified' END AS sport,
+ count(*) AS games,count(*) FILTER(WHERE home_score IS NOT NULL AND away_score IS NOT NULL) AS finals,
+ max(game_date) AS last_date,count(*) FILTER(WHERE game_date<w.cutoff) AS outside
+ FROM public.golden_detail_games CROSS JOIN date_window w GROUP BY 1
+),
+detail_players AS (
+ SELECT CASE WHEN source='strikerapi' THEN 'football' WHEN source='dunkapi' THEN 'nba'
+ WHEN source IN ('puckapi','puck-nightly') THEN 'nhl' ELSE 'unclassified' END AS sport,
+ count(*) AS player_rows,count(DISTINCT (source,competition,external_id)) AS games_with_players
+ FROM public.golden_detail_players GROUP BY 1
+),
+day AS (
+ SELECT CASE WHEN league IN ('epl','laliga') THEN 'football' ELSE league END AS sport,
+ count(*) FILTER(WHERE kind='odds') AS odds_observations,
+ count(DISTINCT (source,league,external_id)) FILTER(WHERE kind='odds') AS odds_events,
+ count(*) FILTER(WHERE kind='scores') AS score_observations,
+ count(DISTINCT (source,league,external_id)) FILTER(WHERE kind='scores') AS score_events,
+ max(observed_at) FILTER(WHERE kind='odds') AS latest_odds,
+ max(observed_at) FILTER(WHERE kind='scores') AS latest_scores
+ FROM public.golden_day_observations GROUP BY 1
+),
+nba_props AS (
+ -- The existing collector/table is exclusively the NBA prop rotation.
+ SELECT 'nba' AS sport,count(*) AS observations,count(DISTINCT (source,event_id)) AS events,
+ count(DISTINCT metric) AS markets,max(observed_at) AS latest
+ FROM public.golden_player_prop_observations
+),
+editions AS (
+ SELECT sport,count(*) AS editions,max(ends) AS last_end FROM public.golden_competition_editions GROUP BY sport
+),
+neon_events AS (
+ SELECT sport,count(*) AS rows,
+ count(*) FILTER(WHERE lower(status) IN ('scheduled','status_scheduled','ns')
+   AND start_time::timestamptz>now() AND start_time::timestamptz<=now()+interval '7 days'
+   AND updated_at::timestamptz BETWEEN now()-interval '48 hours' AND now()
+   AND home_score IS NULL AND away_score IS NULL) AS fresh_upcoming
+ FROM public.events GROUP BY sport
+),
+all_sports AS (
+ SELECT sport FROM sports UNION SELECT sport FROM ref UNION SELECT sport FROM open_games
+ UNION SELECT sport FROM detail UNION SELECT sport FROM detail_players UNION SELECT sport FROM day
+ UNION SELECT sport FROM editions UNION SELECT sport FROM neon_events
+)
+SELECT s.sport,w.cutoff,
+ COALESCE(r.finals,0) AS reference_final_rows,r.last_date AS reference_last_date,
+ COALESCE(o.games,0) AS open_game_rows,o.last_date AS open_last_date,
+ COALESCE(op.player_rows,0) AS open_player_game_rows,COALESCE(op.games_with_players,0) AS open_games_with_players,
+ COALESCE(d.games,0) AS detail_game_rows,COALESCE(d.finals,0) AS detail_final_rows,d.last_date AS detail_last_date,
+ COALESCE(dp.player_rows,0) AS detail_player_rows,COALESCE(dp.games_with_players,0) AS detail_games_with_players,
+ COALESCE(a.odds_observations,0) AS odds_observations,COALESCE(a.odds_events,0) AS odds_events,a.latest_odds,
+ COALESCE(a.score_observations,0) AS score_observations,COALESCE(a.score_events,0) AS score_events,a.latest_scores,
+ COALESCE(p.observations,0) AS nba_prop_observations,COALESCE(p.events,0) AS nba_prop_events,
+ COALESCE(p.markets,0) AS nba_prop_markets,p.latest AS nba_prop_latest,
+ COALESCE(e.editions,0) AS competition_edition_rows,e.last_end AS edition_latest_end,
+ COALESCE(n.rows,0) AS neon_events_rows,COALESCE(n.fresh_upcoming,0) AS neon_fresh_upcoming_7d,
+ COALESCE(r.outside,0)+COALESCE(o.outside,0)+COALESCE(d.outside,0) AS historical_rows_outside_window
+FROM all_sports s CROSS JOIN date_window w
+LEFT JOIN ref r USING(sport) LEFT JOIN open_games o USING(sport) LEFT JOIN open_players op USING(sport)
+LEFT JOIN detail d USING(sport) LEFT JOIN detail_players dp USING(sport)
+LEFT JOIN day a USING(sport) LEFT JOIN nba_props p USING(sport) LEFT JOIN editions e USING(sport)
+LEFT JOIN neon_events n USING(sport)
+ORDER BY s.sport;
