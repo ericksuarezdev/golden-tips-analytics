@@ -19,14 +19,74 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl --proto '=https' --fail --silent --show-error --max-time 115 \
+          curl --disable --proto '=https' --fail --silent --show-error --max-time 115 \
             --retry 1 --retry-delay 15 --retry-max-time 135 \
             --output "$RUNNER_TEMP/health.json" \
             'https://golden-tips-analytics-v8.onrender.com/api/health'
           python - <<'PY'
-          import json, os, pathlib
+          import json, os, pathlib, re
           data = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / "health.json").read_bytes())
           if data.get("status") != "ok":
               raise SystemExit("Service health check did not report ok")
+          if data.get("mode") == "personal":
+              revision = data.get("revision", "")
+              if isinstance(revision, str) and re.fullmatch(r"[0-9a-f]{40}", revision):
+                  print("Live personal release: " + revision)
+              else:
+                  print("Personal mode reported; live revision unavailable.")
+          else:
+              print("Personal mode not explicitly reported; do not infer privacy from health.")
           print("Service woke successfully. This is not evidence of capture; verify persisted timestamps in Neon.")
           PY
+      - name: Verify anonymous private surface
+        # A push can precede auto-deploy. Keep the existing push wake check,
+        # but only assert the live protected surface on daily/manual runs.
+        if: github.event_name != 'push'
+        shell: bash
+        run: |
+          set -euo pipefail
+          base='https://golden-tips-analytics-v8.onrender.com'
+          headers="$RUNNER_TEMP/golden-private-response.headers"
+          trap 'rm -f "$headers"' EXIT
+          # GET only; no credentials, redirects or protected response bodies in logs.
+          routes=(
+            '/' '/jornada/' '/datos/' '/archivo/historial/' '/archivo/golden-data/seasons'
+            '/radar/' '/beta/' '/signals/' '/signals/journal/'
+            '/api/analytics/signals/journal/events' '/api/analytics/signals/journal/metrics'
+            '/signals/training/status' '/signals/training/nba-market-audit'
+            '/signals/trends/props' '/signals/trends/board' '/signals/trends.js'
+          )
+          for route in "${routes[@]}"; do
+            if ! code="$(curl --disable --proto '=https' --silent --show-error --max-time 7 \
+                --max-redirs 0 --max-filesize 65536 --output /dev/null \
+                --dump-header "$headers" --write-out '%{http_code}' "$base$route")"; then
+              echo "Private surface network/size check failed: $route" >&2
+              exit 1
+            fi
+            if [[ "$code" != '401' ]]; then
+              echo "Private surface check failed: $route expected HTTP 401, got $code" >&2
+              exit 1
+            fi
+            if ! python - "$headers" <<'PY'
+          import email.parser, pathlib, re, sys
+          raw = pathlib.Path(sys.argv[1]).read_bytes()
+          blocks = [b for b in re.split(rb'\r?\n\r?\n', raw) if b.startswith(b'HTTP/')]
+          if not blocks:
+              raise SystemExit(1)
+          _, _, fields = blocks[-1].partition(b'\n')
+          h = email.parser.BytesHeaderParser().parsebytes(fields)
+          def tokens(name):
+              return {v.strip().lower() for line in h.get_all(name, []) for v in line.split(',')}
+          auth = h.get('WWW-Authenticate', '')
+          if not re.fullmatch(r'Basic realm="Golden Personal", charset="UTF-8"', auth, re.IGNORECASE):
+              raise SystemExit(1)
+          if not {'private', 'no-store'} <= tokens('Cache-Control') or 'authorization' not in tokens('Vary'):
+              raise SystemExit(1)
+          PY
+            then
+              echo "Private challenge or cache protection missing: $route" >&2
+              exit 1
+            fi
+            echo "Private surface OK: $route (HTTP 401, owner challenge, no-store)"
+          done
+
