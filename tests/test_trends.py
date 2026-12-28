@@ -1,0 +1,148 @@
+import json
+import os
+import base64
+from unittest.mock import patch
+import tempfile
+import unittest
+from datetime import datetime,timedelta,timezone
+from pathlib import Path
+
+from app.db import db_session
+from golden_data import trends as t
+
+NOW=datetime(2026,12,28,1,tzinfo=timezone.utc)
+
+class TrendsTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.target=str(Path(self.tmp.name)/"trends.db")
+        with db_session(self.target) as db:
+            db.execute("CREATE TABLE model_cache(name TEXT PRIMARY KEY,updated TEXT,data TEXT)")
+            db.execute("""CREATE TABLE golden_reference_finals(source TEXT,competition TEXT,sport TEXT,season TEXT,
+            game_date TEXT,home_team TEXT,away_team TEXT,home_score INTEGER,away_score INTEGER,home_half INTEGER,away_half INTEGER)""")
+            for day,home,away,h,a,hh,ah in [
+                ("2026-12-26","A","B",2,1,1,0),("2026-12-24","C","A",1,0,None,None),
+                ("2026-12-20","A","B",1,1,0,1),("2026-12-16","A","C",3,0,2,0),
+                ("2021-12-26","A","B",5,1,3,0),("2026-12-29","A","B",9,1,4,0)]:
+                db.execute("INSERT INTO golden_reference_finals VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    ("openfootball-json","epl","football","2026-27",day,home,away,h,a,hh,ah))
+            db.execute("INSERT INTO golden_reference_finals VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                       ("wiki-nba","nba","nba","2025-26","2026-06-12","A","B",112,109,None,None))
+            db.execute("""CREATE TABLE golden_open_games(source TEXT,external_id TEXT,sport TEXT,season INTEGER,
+                       game_date TEXT,home_team TEXT,away_team TEXT,home_score INTEGER,away_score INTEGER,metrics TEXT)""")
+            db.execute("""CREATE TABLE golden_open_player_games(source TEXT,external_id TEXT,player_id TEXT,player_name TEXT,team TEXT,metrics TEXT)""")
+            for id,day,yards,receiving in [("one","2026-12-20",20,10),("two","2026-12-24",-2,None)]:
+                db.execute("INSERT INTO golden_open_games VALUES (?,?,?,?,?,?,?,?,?,?)",
+                           ("nflverse",id,"nfl",2026,day,"X","Y",21,17,"{}"))
+                p={"rushing_yards":yards}
+                if receiving is not None:p["receiving_yards"]=receiving
+                db.execute("INSERT INTO golden_open_player_games VALUES (?,?,?,?,?,?)",
+                           ("nflverse",id,"id","Test Player","X",json.dumps(p)))
+            db.execute("""CREATE TABLE golden_player_prop_observations(source TEXT,event_id TEXT,observed_at TEXT,start_time TEXT,
+                       home_team TEXT,away_team TEXT,metric TEXT,player TEXT,line REAL,payload TEXT)""")
+    def tearDown(self): self.tmp.cleanup()
+    def analyze(self,**kw):
+        args=dict(target=self.target,scope="epl-history",mode="team",entity="A",metric="score",period="game",
+                  window="10",venue="all",opponent="",season="",line=1,direction="over",now=NOW)
+        args.update(kw);return t.analyze(**args)
+    def test_threshold_push_missing_cutoff(self):
+        r=self.analyze()
+        self.assertEqual([x["value"] for x in r["rows"]],[2,0,1,3])
+        self.assertEqual((r["summary"]["hits"],r["summary"]["misses"],r["summary"]["pushes"]),(2,1,1))
+        self.assertAlmostEqual(r["summary"]["rate"],2/3)
+        h=self.analyze(period="h1",line=.5)
+        self.assertEqual(h["summary"]["missing"],1)
+        self.assertEqual(h["summary"]["observed"],3)
+    def test_venue_h2h_combined_and_margin(self):
+        r=self.analyze(mode="match",venue="home",opponent="B",window="h2h",line=2.5)
+        self.assertEqual([x["value"] for x in r["rows"]],[3,2])
+        self.assertEqual(r["rows"][0]["parts"],[2,1])
+        self.assertEqual(r["h2h"]["hits"],1)
+        self.assertEqual(self.analyze(metric="margin",venue="away",line=0)["rows"][0]["value"],-1)
+        self.assertEqual(self.analyze(mode="against",venue="away")["rows"][0]["value"],1)
+        self.assertEqual(self.analyze(mode="team",scope="nba-history")["summary"]["games"],1)
+    def test_invalid_metric_and_h2h(self):
+        with self.assertRaises(ValueError):self.analyze(period="q1")
+        with self.assertRaises(ValueError):self.analyze(window="h2h")
+        with self.assertRaises(ValueError):self.analyze(metric="corners")
+        with self.assertRaises(ValueError):self.analyze(line=float("nan"))
+    def test_nfl_player_native_identity_and_missing_combo(self):
+        r=self.analyze(scope="nfl-history",mode="player",entity="id",metric="rush_rec",line=20.5)
+        self.assertEqual([x["value"] for x in r["rows"]],[None,30])
+        self.assertEqual(r["summary"]["observed"],1)
+        cat=t.catalog(self.target,"nfl-history","player",NOW)
+        self.assertEqual(cat["entities"],[{"id":"id","label":"Test Player"}])
+        self.assertEqual(self.analyze(scope="nfl-history",mode="player",entity="id",metric="rushing_yards")["rows"][0]["value"],-2)
+    def nba_cache(self,age=1):
+        players=[{"name":"Player "+str(i),"team":"Team A","team_key":"a","pts":20,"ast":4,
+                  "reb":5,"tpm":2,"fgm":8,"fga":15,"tpa":5,"minutes":32} for i in range(5)]
+        players += [{"name":"Player "+str(i),"team":"Team B","team_key":"b","pts":18,"ast":3,
+                     "reb":3,"tpm":1,"minutes":28} for i in range(5)]
+        games=[{"id":"g1","home":"Team A","away":"Team B","home_key":"a","away_key":"b",
+                "start":"2026-12-26T23:00:00+00:00","score":[100,90],"status":"finished",
+                "box":{"players":players,"periods":[{"label":"Q1","home":25,"away":19},{"label":"Q2","home":24,"away":21}]}},
+               {"id":"g2","home":"Team A","away":"Team B","home_key":"a","away_key":"b",
+                "start":"2026-12-25T23:00:00+00:00","score":[110,105],"status":"finished"},
+               {"id":"g3","home":"Team A","away":"Team B","home_key":"a","away_key":"b",
+                "start":(NOW+timedelta(hours=2)).isoformat(),"status":"upcoming"}]
+        with db_session(self.target) as db:
+            db.execute("INSERT INTO model_cache VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET updated=excluded.updated,data=excluded.data",
+                       ("gd-supplemental-v1-sportscore-nba-data",(NOW-timedelta(hours=age)).isoformat(),json.dumps({"games":games,"partial":True})))
+        return players
+    def test_nba_quarter_team_totals_players_and_expiry(self):
+        players=self.nba_cache()
+        r=self.analyze(scope="nba-recent",mode="match",entity="a",period="q1",line=40.5)
+        self.assertEqual([x["value"] for x in r["rows"]],[44,None])
+        self.assertEqual(r["rows"][0]["parts"],[25,19])
+        both=self.analyze(scope="nba-recent",mode="match",entity="a",metric="ast",line=30.5)
+        self.assertEqual(both["rows"][0]["parts"],[20,15])
+        p=self.analyze(scope="nba-recent",mode="player",entity=t.player_key(players[0]),metric="pra",line=25.5)
+        self.assertEqual(p["rows"][0]["value"],29)
+        self.assertEqual(p["summary"]["minutes"],32)
+        self.assertNotEqual(t.player_key(players[0]),t.player_key(players[5]))
+        cat=t.catalog(self.target,"nba-recent","player",NOW)
+        self.assertEqual(len(cat["entities"]),10);self.assertEqual(len(cat["events"]),1)
+        self.nba_cache(age=37)
+        self.assertEqual(self.analyze(scope="nba-recent",entity="a")["summary"]["games"],0)
+    def test_daily_board_is_today_and_not_ranking_by_hits(self):
+        self.nba_cache()
+        r=t.day_board(self.target,"nba-recent","team","score","q1",20.5,"over",NOW)
+        self.assertEqual(len(r["cards"]),2)
+        self.assertEqual(r["cards"][0]["label"],"Team A")
+        self.assertEqual(r["cards"][0]["summary"]["missing"],1)
+        self.assertEqual(r["cards"][0]["summary"]["hits"],1)
+        self.assertEqual(t.day_board(self.target,"epl-history","team","score","game",2.5,"over",NOW)["cards"],[])
+    def test_private_endpoints(self):
+        from personal_access import protect_personal
+        from signal_portal import portal
+        from werkzeug.test import Client
+        from werkzeug.wrappers import Response
+        password="synthetic-trend-unit-only"
+        with patch.dict(os.environ,{"GOLDEN_PERSONAL_MODE":"1","APP_PASSWORD":password,
+                                    "GOLDEN_DAY_DATABASE_URL":self.target}):
+            with patch("signal_portal.is_postgres",return_value=True),patch("signal_portal.datetime") as clock:
+                clock.now.return_value=NOW
+                client=Client(protect_personal(portal),Response)
+                for path in ("","options","catalog","series","board","props"):
+                    self.assertEqual(client.get("/signals/trends/"+path).status_code,401)
+                headers={"Authorization":"Basic "+base64.b64encode(("admin:"+password).encode()).decode()}
+                res=client.get("/signals/trends/catalog?scope=epl-history&mode=team",headers=headers)
+                self.assertEqual(res.status_code,200);self.assertIn("no-store",res.headers["Cache-Control"])
+                res=client.get("/signals/trends/series?scope=epl-history&entity=A&line=1",headers=headers)
+                self.assertEqual(res.status_code,200);self.assertEqual(res.json["summary"]["hits"],2)
+                self.assertEqual(client.get("/signals/trends/series?scope=epl-history&entity=A&metric=unknown",headers=headers).status_code,400)
+                self.assertEqual(client.get("/signals/trends/props",headers=headers).status_code,200)
+        with patch.dict(os.environ,{"GOLDEN_PERSONAL_MODE":"0"}):
+            self.assertEqual(portal.test_client().get("/signals/trends/options").status_code,404)
+    def test_props_only_current_separate(self):
+        for age in (1,13):
+            observed=(NOW-timedelta(hours=age)).isoformat()
+            payload={"oldest":observed,"metric":"player_points","player":"P","line":10.5,"book_count":2,"over_price":1.9,"under_price":2.0}
+            with db_session(self.target) as db:
+                db.execute("INSERT INTO golden_player_prop_observations VALUES (?,?,?,?,?,?,?,?,?,?)",
+                           ("the-odds-api","event",observed,(NOW+timedelta(hours=3)).isoformat(),
+                            "A","B","player_points","P",10.5,json.dumps(payload)))
+        r=t.current_props(self.target,NOW)
+        self.assertEqual(len(r),1); self.assertEqual(r[0]["over"],1.9)
+        self.assertNotIn("payload",r[0])
+if __name__=="__main__": unittest.main()
