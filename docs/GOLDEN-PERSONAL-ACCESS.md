@@ -69,6 +69,24 @@ La acción diaria despierta el servicio mediante `/api/health`, que sigue
 siendo un endpoint de estado sin datos deportivos. No necesita guardar la
 contraseña de propietario en GitHub ni hacer una excepción de acceso a Jornada.
 Un 200 únicamente confirma disponibilidad HTTP, no finalización del lote.
+En `run:app` el estado distingue `personal` de `public-archive` según el modo
+de arranque. Si Render proporciona su variable estándar `RENDER_GIT_COMMIT`,
+solo se devuelve un SHA completo válido de 40 hexadecimales del repositorio
+público; no se devuelven variables, credenciales ni detalles de conexiones.
+Referencia: https://render.com/docs/environment-variables#render_git_commit.
+Comparar la revisión observada con el commit esperado; no asumir que una
+respuesta anterior al auto-deploy representa el código nuevo.
+
+La misma acción programada y manual comprueba 16 rutas clave sin credenciales,
+mediante GET HTTPS sin redirecciones. Exige HTTP 401, desafío Basic Golden
+Personal, `Cache-Control: private, no-store` y `Vary: Authorization`. Descarta
+el cuerpo de respuesta, no guarda cabeceras ni usa contraseñas, y falla si
+alguna ruta se abre o no se puede comprobar. La comprobación en vivo se omite
+en el disparo `push`, porque el commit puede estar aún esperando auto-deploy;
+la petición health existente se conserva. No sustituye la comprobación con
+credenciales reales del propietario, otros servicios antiguos ni la auditoría
+de persistencia. Las pruebas offline verifican que exposición, redirección,
+desafío ajeno, caché insegura y fallo de red se detecten sin efectuar consultas.
 Confirmar por separado las fechas y filas en Neon; en el plan gratuito,
 la suspensión del servicio o un reinicio durante el lote pueden interrumpirlo.
 
@@ -182,4 +200,5 @@ alternativa. El primer deploy puede mostrar `waiting_receipt` hasta la próxima
 captura autorizada real; no consumir créditos extra ni sembrar marcas falsas.
 Un comprobante parcial nunca se presenta como captura completa. Verificar
 por separado las revisiones y filas de `events` en su destino efectivo.
+
 
