@@ -31,11 +31,18 @@ function renderScope(x){
     append(head,"h3",names[x.competition]||x.competition);
     append(head,"span",x.status==="evaluated"?"Evaluado":"Muestra insuficiente",
         "label"+(x.status==="evaluated"?"":" warning"));
-    append(card,"p",(sources[x.source]||x.source)+" · "+int.format(x.games)+" finales · "+(x.last_day||"sin fecha"),"meta");
+    append(card,"p",(sources[x.source]||x.source)+" · "+int.format(x.games)+" finales","meta");
+    append(card,"p",x.last_day?"Último marcador: "+x.last_day+
+        (Number.isInteger(x.coverage_age_days)?" · hace "+int.format(x.coverage_age_days)+" días":""):"Último marcador no verificable","meta");
     const m=x.metrics;
     if(m){
-        bar(card,"Modelo",m.brier,false);bar(card,"Referencia",m.baseline_brier,true);
-        append(card,"p",m.brier_improvement>0?"Menor error retrospectivo que la referencia":"No supera la referencia retrospectiva","meta");
+        bar(card,"Brier · modelo",m.brier,false);bar(card,"Brier · referencia",m.baseline_brier,true);
+        const scores=append(card,"div",null,"detail");
+        stat(scores,"Log loss · modelo",decimal.format(m.log_loss));stat(scores,"Log loss · referencia",decimal.format(m.baseline_log_loss));
+        const lowerBrier=m.brier<m.baseline_brier,lowerLog=m.log_loss<m.baseline_log_loss;
+        append(card,"p",x.status!=="evaluated"?"Métricas exploratorias: muestra por debajo del mínimo.":
+            lowerBrier&&lowerLog?"Menor error retrospectivo en ambas métricas":
+            lowerBrier!==lowerLog?"Resultados mixtos frente a la referencia":"No supera la referencia en ambas métricas","meta");
     }else{
         append(card,"p","Todavía no hay una evaluación suficiente.","meta");
     }
@@ -78,7 +85,8 @@ async function load(){
         el("test").textContent=int.format(x.validation_samples);el("evaluated").textContent=evaluated+" / "+x.scopes.length;
         el("method").textContent=x.method;el("target").textContent="Objetivo: "+x.target;
         el("warning").textContent=x.warning;
-        el("status").textContent="Último entrenamiento: "+new Intl.DateTimeFormat("es-CO",{timeZone:"America/Bogota",dateStyle:"medium",timeStyle:"short"}).format(new Date(x.trained_at))+" (Colombia)";
+        el("status").textContent="Último entrenamiento: "+new Intl.DateTimeFormat("es-CO",{timeZone:"America/Bogota",dateStyle:"medium",timeStyle:"short"}).format(new Date(x.trained_at))+" (Colombia)"
+            +(x.report_age_warning?" · Informe no renovado en las últimas 48 h.":"");
         el("content").hidden=false;filter();
     }catch(e){el("status").textContent=e.message||"No disponible.";el("retry").hidden=false;}
 }
