@@ -10,6 +10,7 @@ from statistics import mean, median
 from zoneinfo import ZoneInfo
 
 from app.db import db_session, is_postgres
+from golden_data.detail_stats import CREDITS as DETAIL_CREDITS, FOOT_LEAGUES
 
 BOG = ZoneInfo("America/Bogota")
 MAX_ROWS = 1000
@@ -25,8 +26,13 @@ SOURCES = {
     **{f"{k}-history": (f"{v} · archivo","openfootball-json","football",k) for k,v in FOOT.items()},
     "nfl-history": ("NFL · archivo","nflverse","nfl","nfl"),
     "mlb-history": ("MLB · archivo","retrosheet","mlb","mlb"),
+    "nhl-xg": ("NHL · xG y porteros (Puck Nightly)","puck-nightly","nhl","nhl"),
+    "nba-dunk": ("NBA · detalle DunkAPI","dunkapi","nba","nba"),
+    "nhl-puck": ("NHL · detalle PuckAPI","puckapi","nhl","nhl"),
+    **{f"{k}-striker": (f"{FOOT.get(k,k.upper())} · detalle StrikerAPI","strikerapi","football",k) for k in FOOT_LEAGUES},
 }
 CREDITS = {
+    **DETAIL_CREDITS,
     "sportscore":"SportScore · caché temporal (máximo 36 h) · https://sportscore.com/",
     "wiki-nba":"Colaboradores de Wikipedia en inglés · CC BY-SA 4.0 · datos adaptados",
     "openfootball-json":"OpenFootball · CC0 1.0 · datos normalizados",
@@ -51,6 +57,13 @@ NFL_METRICS = {"passing_yards":"Yardas de pase","passing_tds":"TD de pase",
     "def_tackles_solo":"Tacleos individuales","def_sacks":"Capturas","def_interceptions":"Intercepciones defensivas"}
 MLB_METRICS = {"hits":"Hits","home_runs":"Jonrones","rbi":"Carreras impulsadas","strikeouts":"Ponches",
     "walks":"Bases por bolas","stolen_bases":"Bases robadas","errors":"Errores"}
+NHL_METRICS = {"goals":"Goles","ast":"Asistencias","pts":"Puntos","shots":"Tiros a puerta",
+    "hits":"Golpes","blocks":"Bloqueos","pim":"Minutos de penalización","saves":"Paradas",
+    "shots_against":"Tiros recibidos","goals_against":"Goles recibidos"}
+GOALIE_METRICS = {"gsax":"Goles salvados sobre esperado (GSAx)","xga":"Goles esperados en contra (xGA)",
+    "gsax_5v5":"GSAx 5 contra 5","xga_5v5":"xGA 5 contra 5",
+    "high_danger_gsax":"GSAx alto peligro","high_danger_xga":"xGA alto peligro"}
+DETAIL_SOURCES = set(DETAIL_CREDITS)
 PERIODS = {"game":"Partido completo (incluye prórroga si existe)","q1":"1.er cuarto","q2":"2.º cuarto",
            "q3":"3.er cuarto","q4":"4.º cuarto","h1":"1.ª mitad","h2":"2.ª mitad"}
 
@@ -97,17 +110,25 @@ def options():
 
 def metrics(scope,mode):
     _,src,sport,_=SOURCES[scope]
+    if src=="puck-nightly":
+        return GOALIE_METRICS if mode=="player" else {"xg":"Goles esperados (xG de Puck Nightly)"}
     if mode=="player":
+        if src=="dunkapi": return {**NBA_METRICS,"minutes":"Minutos"}
+        if src=="strikerapi": return {"goals":"Goles","ast":"Asistencias","shots":"Remates","on_target":"Remates a puerta","xg":"xG","xa":"xA","minutes":"Minutos","yellow":"Amarillas","red":"Rojas","saves":"Paradas"}
+        if src=="puckapi": return NHL_METRICS
         if src=="sportscore" and sport=="nba": return {**NBA_METRICS,"minutes":"Minutos"}
         if src=="nflverse": return NFL_METRICS
         return {}
     if mode not in ("team","match","against"): raise ValueError("Vista desconocida")
-    label={"nba":"Puntos","football":"Goles","nfl":"Puntos","mlb":"Carreras"}[sport]
+    label={"nba":"Puntos","football":"Goles","nfl":"Puntos","mlb":"Carreras","nhl":"Goles"}[sport]
     result={"score":label}
     if mode=="team": result.update(margin="Margen (a favor − en contra)",win="Victoria (1 = sí)")
     if mode=="match" and sport=="football": result["btts"]="Ambos marcan (1 = sí)"
     if src=="sportscore": result.update(NBA_METRICS if sport=="nba" else FOOT_METRICS)
     if src=="retrosheet": result.update(MLB_METRICS)
+    if src=="dunkapi": result.update(NBA_METRICS)
+    if src=="strikerapi": result.update({**{k:v for k,v in FOOT_METRICS.items() if k!="off_target"},"xg":"Goles esperados","blocked_shots":"Remates bloqueados"})
+    if src=="puckapi": result.update({k:v for k,v in NHL_METRICS.items() if k not in ("pts","goals_against","shots_against")})
     return result
 
 def catalog(target,scope,mode,now,cache=None):
@@ -133,6 +154,23 @@ def catalog(target,scope,mode,now,cache=None):
                 elif g["status"]=="upcoming" and now<start<=now+timedelta(days=2):
                     events.append({k:g[k] for k in ("home","away","home_key","away_key","start")})
         else: partial=True
+    elif src in DETAIL_SOURCES:
+        partial=True
+        with db_session(target) as db:
+            rows=db.execute("""SELECT home_team AS team,season,observed_at FROM golden_detail_games
+                WHERE source=? AND competition=? AND game_date BETWEEN ? AND ?
+                UNION SELECT away_team AS team,season,observed_at FROM golden_detail_games
+                WHERE source=? AND competition=? AND game_date BETWEEN ? AND ?""",
+                (src,league,lo,today,src,league,lo,today)).fetchall()
+            if rows: captured=max(r["observed_at"] for r in rows)
+            if mode=="player":
+                for row in db.execute("""SELECT p.player_id,max(p.player_name) AS name FROM golden_detail_players p
+                    JOIN golden_detail_games g ON g.source=p.source AND g.competition=p.competition AND g.external_id=p.external_id
+                    WHERE g.source=? AND g.competition=? AND g.game_date BETWEEN ? AND ?
+                    GROUP BY p.player_id ORDER BY name LIMIT 5000""",(src,league,lo,today)).fetchall():
+                    items[row["player_id"]]=row["name"]
+            for row in rows:
+                teams[row["team"]]=row["team"];seasons.add(str(row["season"]))
     else:
         with db_session(target) as db:
             if src in ("wiki-nba","openfootball-json"):
@@ -181,6 +219,8 @@ def score_pair(game,period):
 def metric_pair(game,metric,period,sport):
     if metric in ("score","margin","win","btts"): return score_pair(game,period)
     if period!="game": return [None,None]
+    if game.get("_detail"):
+        return [val(game.get("metrics",{}).get(side,{}),metric) for side in ("home","away")]
     if sport=="nba":
         result=[]
         for side in ("home","away"):
@@ -214,7 +254,20 @@ def base_rows(target,scope,mode,entity,now,cache=None):
                 out.append((item,entity,None))
         return out
     with db_session(target) as db:
-        if src in ("openfootball-json","wiki-nba"):
+        if src in DETAIL_SOURCES:
+            fields="g.external_id,g.season,g.game_date,g.home_team,g.away_team,g.home_score,g.away_score,g.metrics"
+            if mode=="player":
+                rows=db.execute(f"""SELECT {fields},p.team,p.metrics AS player_metrics
+                    FROM golden_detail_players p JOIN golden_detail_games g
+                    ON g.source=p.source AND g.competition=p.competition AND g.external_id=p.external_id
+                    WHERE g.source=? AND g.competition=? AND p.player_id=? AND g.game_date BETWEEN ? AND ?
+                    ORDER BY g.game_date DESC""",(src,league,entity,lo,today)).fetchall()
+            else:
+                rows=db.execute(f"""SELECT {fields} FROM golden_detail_games g
+                    WHERE g.source=? AND g.competition=? AND g.game_date BETWEEN ? AND ?
+                    AND (g.home_team=? OR g.away_team=?) ORDER BY g.game_date DESC""",
+                    (src,league,lo,today,entity,entity)).fetchall()
+        elif src in ("openfootball-json","wiki-nba"):
             rows=db.execute("""SELECT season,game_date,home_team,away_team,home_score,away_score,
                  home_half,away_half FROM golden_reference_finals WHERE source=? AND competition=?
                  AND game_date BETWEEN ? AND ? AND (home_team=? OR away_team=?) ORDER BY game_date DESC""",
@@ -238,6 +291,7 @@ def base_rows(target,scope,mode,entity,now,cache=None):
               "day":day,"season":str(r["season"]),"home":r["home_team"],"away":r["away_team"],
               "home_key":r["home_team"],"away_key":r["away_team"],
               "score":[r["home_score"],r["away_score"]]}
+        if src in DETAIL_SOURCES: game["_detail"]=True
         if "home_half" in r: game["_half"]=[r["home_half"],r["away_half"]]
         if "metrics" in r: game["metrics"]=json.loads(r["metrics"])
         out.append((game,r["team"] if mode=="player" else entity,
@@ -312,7 +366,7 @@ def analyze(target,scope,mode,entity,metric,period,window,venue,opponent,season,
     return {"summary":summary(visible,line,direction),"windows":{str(n):summary(filtered[:n],line,direction) for n in (5,10,20)},
             "h2h":summary(h2h[:MAX_ROWS],line,direction) if opponent else None,"rows":visible,
             "truncated":len(filtered)>MAX_ROWS and window in ("all","h2h"),"credit":CREDITS[src],
-            "captured":cache["captured"] if cache else None,"partial":cache["partial"] if cache else src=="sportscore"}
+            "captured":cache["captured"] if cache else None,"partial":cache["partial"] if cache else src=="sportscore" or src in DETAIL_SOURCES}
 
 # Current normalized provider observations are deliberately a separate board.
 def current_props(target,now):
@@ -392,3 +446,4 @@ def day_board(target,scope,mode,metric,period,line,direction,now):
     return {"day":today.isoformat(),"cards":cards[:24],"total":len(cards),"captured":cache["captured"],
             "reason":"No hay próximos encuentros de hoy con datos históricos comparables." if not cards else "",
             "credit":CREDITS[src]}
+

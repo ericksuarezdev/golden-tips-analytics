@@ -34,11 +34,11 @@
  }
  function setDefaultLine(){
    const m=$("metric").value;
-   const sport=$("scope").value.startsWith("nba")?"nba":$("scope").value.startsWith("nfl")?"nfl":$("scope").value.startsWith("mlb")?"mlb":"football";
-   const neutral={win:.5,btts:.5,margin:0,score:sport==="nba"?(mode==="match"?219.5:109.5):sport==="nfl"?(mode==="match"?44.5:21.5):sport==="mlb"?(mode==="match"?8.5:4.5):(mode==="match"?2.5:1.5),
+   const sport=$("scope").value.startsWith("nba")?"nba":$("scope").value.startsWith("nfl")?"nfl":$("scope").value.startsWith("mlb")?"mlb":$("scope").value.startsWith("nhl")?"nhl":"football";
+   const neutral={win:.5,btts:.5,margin:0,score:sport==="nba"?(mode==="match"?219.5:109.5):sport==="nfl"?(mode==="match"?44.5:21.5):sport==="mlb"?(mode==="match"?8.5:4.5):sport==="nhl"?(mode==="match"?5.5:2.5):(mode==="match"?2.5:1.5),
         pts:mode==="player"?14.5:109.5,reb:mode==="player"?5.5:43.5,ast:mode==="player"?3.5:24.5,
         tpm:mode==="player"?1.5:11.5,corners:mode==="match"?9.5:4.5,shots:mode==="match"?22.5:10.5,on_target:mode==="match"?7.5:3.5,
-        passing_yards:199.5,rushing_yards:39.5,receiving_yards:39.5,receptions:3.5,rush_rec:49.5};
+        xg:sport==="nhl"?(mode==="match"?5.5:2.5):(mode==="match"?2.5:1.5),gsax:0,gsax_5v5:0,high_danger_gsax:0,xga:2.5,passing_yards:199.5,rushing_yards:39.5,receiving_yards:39.5,receptions:3.5,rush_rec:49.5};
    $("line").value=neutral[m]??0.5;
  }
  function search(keep){
@@ -74,7 +74,7 @@
      schedule();
      if(!data.entities.length||!Object.keys(data.metrics).length){
        $("status").textContent="Cobertura no disponible para esta selección.";
-       invalidate(mode==="player"?"No hay registros individuales verificables en esta fuente. Prueba NBA detalle reciente o NFL archivo.":"Sin captura vigente. Elige un archivo histórico.");
+       invalidate(mode==="player"?"No hay registros individuales verificables en esta fuente. Selecciona otra fuente con cobertura individual.":"Sin datos confirmados en esta fuente. Elige otro archivo histórico.");
        return;
      }
      $("status").textContent=data.partial?"Cobertura parcial de la fuente.":"Catálogo disponible.";
