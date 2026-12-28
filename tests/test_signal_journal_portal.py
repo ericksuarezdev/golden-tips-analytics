@@ -77,6 +77,26 @@ class SignalJournalPortalTests(unittest.TestCase):
         self.assertEqual(self.client.post(API+"/settle",json={"forecast_id":"x","outcome":1},headers=self.headers).status_code,400)
         self.assertEqual(self.client.get(API,headers=self.headers).json["total"],0)
 
+    def test_nba_market_audit_is_private_and_fail_closed(self):
+        url="/signals/training/nba-market-audit"
+        self.assertEqual(self.client.get(url).status_code,401)
+        page=self.client.get("/signals/training/",headers=self.headers)
+        try:
+            self.assertEqual(page.status_code,200)
+            self.assertIn(b'id="audit-content"',page.data)
+        finally:
+            page.close()
+        with patch.dict(os.environ,DATABASE_URL=""):
+            self.assertEqual(self.client.get(url,headers=self.headers).status_code,503)
+        with patch.dict(os.environ,DATABASE_URL="postgresql://synthetic/canonical"), patch(
+                "golden_data.nba_market_audit.read_report",return_value={"status":"insufficient","counts":{"matched":0}}) as audit:
+            response=self.client.get(url,headers=self.headers)
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(response.json["status"],"insufficient")
+            self.assertIn("no-store",response.headers["Cache-Control"])
+            audit.assert_called_once_with("postgresql://synthetic/canonical")
+
+
     def test_no_database_fallback_and_legacy_mode(self):
         self.target_patch.stop()
         with patch.dict(os.environ,{"DATABASE_URL":""}):
@@ -89,3 +109,4 @@ class SignalJournalPortalTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
