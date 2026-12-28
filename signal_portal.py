@@ -170,3 +170,28 @@ def journal_settle():
 def journal_evaluate():
     return _journal_action(lambda target: journal_metrics(
         target, sport=request.args.get("sport"), model_version=request.args.get("model_version")))
+
+
+@portal.get("/signals/training/")
+def training_page():
+    return send_from_directory(ROOT, "bot-training.html", conditional=False)
+
+
+@portal.get("/signals/training.js")
+def training_script():
+    return send_from_directory(ROOT, "bot-training.js", conditional=False)
+
+
+@portal.get("/signals/training/status")
+def training_status():
+    from golden_data.bot_training import read_report
+    target = os.getenv("GOLDEN_DAY_DATABASE_URL") or os.getenv("DATABASE_URL","")
+    if not is_postgres(target):
+        return jsonify(error="Entrenamiento persistente no disponible."), 503
+    try:
+        result = read_report(target)
+    except Exception:
+        return jsonify(error="No se pudo consultar el entrenamiento."), 503
+    if result is None:
+        return jsonify(status="pending")
+    return jsonify(result)

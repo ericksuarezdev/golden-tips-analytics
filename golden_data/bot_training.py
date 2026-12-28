@@ -1,0 +1,225 @@
+"""Golden Bot score-only experimental trainer and time-ordered holdout.
+No staking, EV or certified forecast. Retrospective archives lack historical
+observation timestamps; regrouping by match day prevents same-day leakage,
+but cannot prove the source was available in real time.
+"""
+from collections import defaultdict
+from datetime import datetime, timezone
+from itertools import groupby
+from math import exp, log
+from pathlib import Path
+import hashlib
+import json
+import os
+import logging
+from golden_data.reference_history import cutoff,today_local
+
+VERSION = "score-elo-logistic-v1"
+CACHE_KEY = "gd-bot-training-v1"
+MIN_TRAIN = 100
+MIN_TEST = 200
+LOG = logging.getLogger(__name__)
+SOURCES={("openfootball-json","football"),("wiki-nba","nba"),("nflverse","nfl"),("retrosheet","mlb")}
+
+
+def sigmoid(x):
+    x=max(-30.,min(30.,x))
+    return 1/(1+exp(-x))
+
+
+def loss(p,y):
+    p=max(1e-12,min(1-1e-12,p))
+    return -(y*log(p)+(1-y)*log(1-p))
+
+
+def measure(predictions):
+    n=len(predictions)
+    if not n:
+        return None
+    brier=sum((p-y)**2 for p,b,y in predictions)/n
+    baseline=sum((b-y)**2 for p,b,y in predictions)/n
+    bins=[[] for _ in range(5)]
+    for p,_,y in predictions:
+        bins[min(4,int(p*5))].append((p,y))
+    return {"brier":brier,"baseline_brier":baseline,"brier_improvement":baseline-brier,
+            "log_loss":sum(loss(p,y) for p,b,y in predictions)/n,
+            "baseline_log_loss":sum(loss(b,y) for p,b,y in predictions)/n,
+            "accuracy":sum((p>=.5)==bool(y) for p,b,y in predictions)/n,
+            "calibration":[{"low":i/5,"high":(i+1)/5,"n":len(bucket),
+                "prediction":sum(p for p,y in bucket)/len(bucket),
+                "frequency":sum(y for p,y in bucket)/len(bucket)}
+                for i,bucket in enumerate(bins) if bucket]}
+
+
+def fit_scope(records):
+    """Learn logistic coefficients during first 80% of unique days.
+    Freeze them and baseline priors on holdout; Elo state evolves only after
+    each day's games. MLB doubleheaders retain native distinct IDs.
+    """
+    byday=[(day,list(batch)) for day,batch in groupby(sorted(records,key=lambda r:(r[4],r[3])),key=lambda r:r[4])]
+    if len(byday)<10:
+        return {"status":"insufficient","games":len(records),"training_samples":0,"validation_samples":0}
+    split=max(1,min(len(byday)-1,int(len(byday)*.8)))
+    ratings=defaultdict(lambda:[1500.,0])
+    w=[0.,1.]
+    base_total=base_wins=learned=0
+    preds=[]
+    for index,(day,batch) in enumerate(byday):
+        fitting=index<split
+        changes=defaultdict(float)
+        counts=defaultdict(int)
+        gradient=[0.,0.]
+        contributing=0
+        for _,sport,_,_,_,home,away,h,a in batch:
+            rh,nh=ratings[home];ra,na=ratings[away]
+            x=(rh-ra)/400
+            win=int(h>a)
+            p=sigmoid(w[0]+w[1]*x)
+            # Exclude cold teams from logistic training and test; Elo learns
+            # all scores, including ties as equal sporting performance.
+            if min(nh,na)>=5:
+                if fitting:
+                    gradient[0]+=win-p;gradient[1]+=(win-p)*x
+                    contributing+=1;learned+=1
+                elif learned>=MIN_TRAIN and base_total:
+                    baseline=(base_wins+1)/(base_total+2)
+                    preds.append((p,baseline,win))
+            if fitting:
+                base_total+=1;base_wins+=win
+            expected=1/(1+10**max(-30,min(30,-x)))
+            actual=1. if h>a else .5 if h==a else 0.
+            delta=20*(actual-expected)
+            changes[home]+=delta;changes[away]-=delta
+            counts[home]+=1;counts[away]+=1
+        # Batch updates: a result on the same day never predicts another game.
+        if fitting and contributing:
+            w[0]+=0.12*gradient[0]/contributing
+            w[1]+=0.12*(gradient[1]/contributing-0.01*w[1])
+        for name,delta in changes.items():
+            ratings[name][0]+=delta;ratings[name][1]+=counts[name]
+    metrics=measure(preds)
+    return {"games":len(records),"first_day":byday[0][0],"last_day":byday[-1][0],
+            "fitted_until":byday[split-1][0],"validation_from":byday[split][0],
+            "training_samples":learned,"validation_samples":len(preds),
+            "status":"evaluated" if len(preds)>=MIN_TEST and metrics else "insufficient",
+            "metrics":metrics,
+            "model":{"coefficients":w,"baseline":(base_wins+1)/(base_total+2),
+                     "ratings":dict(ratings),"ratings_through":byday[-1][0]}}
+
+
+def train(records,now):
+    scopes=defaultdict(list)
+    seen={}
+    conflicts=set()
+    lo,hi=cutoff(today_local(now)).isoformat(),today_local(now).isoformat()
+    for row in records:
+        source,sport,comp,ident,day,home,away,h,a=row
+        if (source,sport) not in SOURCES or not lo<=day<=hi:
+            continue
+        if type(h) is not int or type(a) is not int or min(h,a)<0 or home==away or not home or not away:
+            raise ValueError("invalid final")
+        key=(source,comp,ident)
+        if key in seen and seen[key]!=tuple(row):
+            conflicts.add(key)
+        seen[key]=tuple(row)
+    if conflicts:
+        raise ValueError("conflicting final records; reconcile before training")
+    for row in seen.values():
+        scopes[row[:3]].append(row)
+    results=[]
+    for scope,rows in sorted(scopes.items()):
+        report=fit_scope(rows)
+        report.update(source=scope[0],sport=scope[1],competition=scope[2])
+        results.append(report)
+    digest=hashlib.sha256(json.dumps(sorted(seen.values()),ensure_ascii=False,separators=(",",":")).encode()).hexdigest()
+    return {"version":VERSION,"trained_at":now.astimezone(timezone.utc).isoformat(),
+            "data_digest":digest,"window_start":lo,"window_end":hi,
+            "status":"experimental","target":"gana el local vs. no gana el local (empates incluidos en no gana)",
+            "method":"Elo + regresión logística incremental; 80% días para ajuste, 20% posteriores para evaluación. El estado Elo avanza después de cada día; los coeficientes y el baseline quedan congelados en evaluación.",
+            "warning":"Evaluación retrospectiva de marcadores. No prueba disponibilidad histórica en tiempo real ni rentabilidad; no utiliza cuotas, lesiones o estadísticas individuales. No emite stakazos.",
+            "min_validation_samples":MIN_TEST,
+            "games":len(seen),"training_samples":sum(x["training_samples"] for x in results),
+            "validation_samples":sum(x["validation_samples"] for x in results),"scopes":results}
+
+
+def reference_record(row):
+    # Exact source-specific fixture identity. Do NOT merge providers by name.
+    identity=json.dumps([row["season"],row["game_date"],row["home_team"],row["away_team"]],ensure_ascii=False,separators=(",",":"))
+    return (row["source"],row["sport"],row["competition"],identity,row["game_date"],row["home_team"],row["away_team"],row["home_score"],row["away_score"])
+
+
+def db_records(target, now):
+    from app.db import db_session
+    today=today_local(now)
+    dates=(cutoff(today).isoformat(),today.isoformat())
+    with db_session(target) as db:
+        ext=db.execute("""SELECT source,sport,competition,season,game_date,home_team,away_team,home_score,away_score
+                         FROM golden_reference_finals WHERE game_date BETWEEN ? AND ?""",dates).fetchall()
+        opened=db.execute("""SELECT source,sport,external_id,game_date,home_team,away_team,home_score,away_score
+                            FROM golden_open_games WHERE game_date BETWEEN ? AND ?""",dates).fetchall()
+    return [reference_record(r) for r in ext]+[(r["source"],r["sport"],r["sport"],r["external_id"],r["game_date"],
+        r["home_team"],r["away_team"],r["home_score"],r["away_score"]) for r in opened]
+
+
+def save_report(target, report):
+    from app.db import db_session
+    with db_session(target) as db:
+        db.execute("""INSERT INTO model_cache(name,updated,data) VALUES (?,?,?)
+           ON CONFLICT(name) DO UPDATE SET updated=excluded.updated,data=excluded.data
+           WHERE model_cache.updated<=excluded.updated""",
+           (CACHE_KEY,report["trained_at"],json.dumps(report,ensure_ascii=False,allow_nan=False,separators=(",",":"))))
+
+
+def read_report(target):
+    from app.db import db_session
+    with db_session(target) as db:
+        row=db.execute("SELECT data FROM model_cache WHERE name=?",(CACHE_KEY,)).fetchone()
+    if not row:
+        return None
+    report=json.loads(row["data"])
+    # The private dashboard needs evaluation metadata only.
+    for scope in report.get("scopes",[]):
+        scope.pop("model",None)
+    return report
+
+
+def sync():
+    from app.db import is_postgres,db_session
+    target=os.getenv("GOLDEN_DAY_DATABASE_URL") or os.getenv("DATABASE_URL","")
+    if os.getenv("RENDER")!="true" or os.getenv("GOLDEN_BOT_TRAIN","1")!="1" or not is_postgres(target):
+        return
+    now=datetime.now(timezone.utc)
+    with db_session(target) as db:
+        previous=db.execute("SELECT updated FROM model_cache WHERE name=?",(CACHE_KEY,)).fetchone()
+        if previous and today_local(datetime.fromisoformat(previous["updated"]))==today_local(now):
+            return
+    report=train(db_records(target,now),now)
+    if not report["games"]:
+        raise ValueError("no licensed finals")
+    save_report(target,report)
+    LOG.info("Golden Bot trained on %s finals; holdout %s",report["games"],report["validation_samples"])
+
+
+if __name__=="__main__":
+    import argparse
+    p=argparse.ArgumentParser()
+    p.add_argument("--database",help="PostgreSQL DSN (prefer DATABASE_URL via environment)")
+    p.add_argument("--reference-export",type=Path)
+    p.add_argument("--sports-jsonl",type=Path,nargs="*",default=[])
+    p.add_argument("--report",type=Path,required=True)
+    args=p.parse_args()
+    now=datetime.now(timezone.utc)
+    if args.reference_export:
+        records=[]
+        for _,rows in json.loads(args.reference_export.read_text()):
+            for row in rows:
+                records.append(reference_record(dict(zip(
+                  ("source","competition","season","sport","game_date","home_team","away_team","home_score","away_score"), row[:9]))))
+        for file in args.sports_jsonl:
+            records.extend(json.loads(line) for line in file.read_text().splitlines() if line)
+    else:
+        target=args.database or os.environ["DATABASE_URL"]
+        records=db_records(target,now)
+    report=train(records,now)
+    args.report.write_text(json.dumps(report,ensure_ascii=False,allow_nan=False,separators=(",",":")),encoding="utf8")
+    print(json.dumps({k:report[k] for k in ("games","training_samples","validation_samples","trained_at")}))

@@ -33,7 +33,7 @@ window.livePanel=ctx=>{
  const shortDate=day=>new Intl.DateTimeFormat("es-CO",{day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(day));
  const todayUrl="/jornada/?liga="+(nba?"nba":league==="laliga"?"laliga":"epl");
  const personal=document.body.dataset.personalMode==="1";
- const menu=go(0,"Inicio")+`<a href="${todayUrl}">${icon(1)}Jornada y H2H</a>`+`<a href="/datos/?liga=${nba?"nba":league==="laliga"?"laliga":"epl"}">${icon(3)}Golden Data</a>`+go(1,"Partidos del archivo")+go(3,"Tabla")+go(13)+'<span class="navTitle">Análisis</span>'+go(6)+go(7)+go(11)+go(9)+'<a href="/radar/">'+icon(5)+'Golden Radar</a>'+(personal?'<a href="/signals/">'+icon(5)+'Golden Signals</a>':'')+'<span class="navTitle">Información</span>'+go(12)+go(15);
+ const menu=go(0,"Inicio")+`<a href="${todayUrl}">${icon(1)}Jornada y H2H</a>`+`<a href="/datos/?liga=${nba?"nba":league==="laliga"?"laliga":"epl"}">${icon(3)}Golden Data</a>`+go(1,"Partidos del archivo")+go(3,"Tabla")+go(13)+'<span class="navTitle">Análisis</span>'+go(6)+go(7)+go(11)+go(9)+'<a href="/radar/">'+icon(5)+'Golden Radar</a>'+(personal?'<a href="/signals/training/">'+icon(5)+'Golden Bot</a><a href="/signals/">'+icon(5)+'Golden Signals</a><a href="/archivo/historial/">'+icon(3)+'Cobertura histórica</a>':'')+'<span class="navTitle">Información</span>'+go(12)+go(15);
  const n=results.length,avg=n?results.reduce((a,m)=>a+m.hg+m.ag,0)/n:0;
  const latestResult=results.reduce((latest,m)=>typeof m.day==="string"&&m.day>latest?m.day:latest,"");
  const coverageDate=latestResult?` · Último marcador: ${esc(latestResult)}`:" · Sin marcadores verificados";
