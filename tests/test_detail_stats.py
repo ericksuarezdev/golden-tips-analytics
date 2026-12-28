@@ -132,6 +132,38 @@ class OpenSyncTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT revision FROM golden_detail_games").fetchone()[0],rev)
             self.assertEqual(db.execute("SELECT game_count,player_count FROM golden_detail_runs").fetchone()[:],(1,1))
 
+    def test_open_fetch_retries_only_one_transient_response(self):
+        bad=MagicMock();bad.__enter__.return_value=bad;bad.status_code=503;bad.headers={}
+        good=MagicMock();good.__enter__.return_value=good;good.status_code=200
+        good.iter_content.return_value=[b"ok"]
+        with patch.object(d.requests,"get",side_effect=[bad,good]) as get, patch.object(d.time,"sleep") as sleep:
+            self.assertEqual(d.fetch_open("https://example.invalid",10),b"ok")
+            self.assertEqual(get.call_count,2);sleep.assert_called_once_with(1)
+        with patch.object(d.requests,"get",return_value=bad) as get, patch.object(d.time,"sleep"):
+            with self.assertRaisesRegex(d.OpenFetchError,"http-503"):
+                d.fetch_open("https://example.invalid",10)
+            self.assertEqual(get.call_count,2)
+
+    def test_open_fetch_respects_rate_limit_and_retry_after(self):
+        for status,headers in ((403,{}),(429,{}),(503,{"Retry-After":"60"}),(404,{})):
+            with self.subTest(status=status,headers=headers):
+                bad=MagicMock();bad.__enter__.return_value=bad;bad.status_code=status;bad.headers=headers
+                with patch.object(d.requests,"get",return_value=bad) as get, patch.object(d.time,"sleep") as sleep:
+                    with self.assertRaisesRegex(d.OpenFetchError,f"http-{status}"):
+                        d.fetch_open("https://example.invalid",10)
+                    self.assertEqual(get.call_count,1);sleep.assert_not_called()
+
+    def test_open_fetch_recovers_timeout_but_never_retries_tls(self):
+        good=MagicMock();good.__enter__.return_value=good;good.status_code=200
+        good.iter_content.return_value=[b"ok"]
+        with patch.object(d.requests,"get",side_effect=[d.requests.exceptions.Timeout(),good]) as get, patch.object(d.time,"sleep"):
+            self.assertEqual(d.fetch_open("https://example.invalid",10),b"ok")
+            self.assertEqual(get.call_count,2)
+        with patch.object(d.requests,"get",side_effect=d.requests.exceptions.SSLError()) as get, patch.object(d.time,"sleep") as sleep:
+            with self.assertRaises(d.requests.exceptions.SSLError):
+                d.fetch_open("https://example.invalid",10)
+            self.assertEqual(get.call_count,1);sleep.assert_not_called()
+
     def test_invalid_ref_and_http_diagnostics(self):
         ref=json.dumps({"ref":"refs/heads/other","object":{"type":"commit","sha":d.PIN}}).encode()
         with patch.object(d,"fetch_open",return_value=ref):
