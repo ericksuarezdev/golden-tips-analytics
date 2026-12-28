@@ -86,7 +86,7 @@ class SignalJournalPortalTests(unittest.TestCase):
             self.assertIn(b'id="audit-content"',page.data)
         finally:
             page.close()
-        with patch.dict(os.environ,DATABASE_URL=""):
+        with patch.dict(os.environ,DATABASE_URL="",GOLDEN_DAY_DATABASE_URL=""):
             self.assertEqual(self.client.get(url,headers=self.headers).status_code,503)
         with patch.dict(os.environ,DATABASE_URL="postgresql://synthetic/canonical"), patch(
                 "golden_data.nba_market_audit.read_report",return_value={"status":"insufficient","counts":{"matched":0}}) as audit:
@@ -95,6 +95,37 @@ class SignalJournalPortalTests(unittest.TestCase):
             self.assertEqual(response.json["status"],"insufficient")
             self.assertIn("no-store",response.headers["Cache-Control"])
             audit.assert_called_once_with("postgresql://synthetic/canonical")
+            self.assertEqual(response.json["source_mode"],"direct_ledger")
+
+    def test_nba_market_aggregate_only_for_expected_unavailable_ledger(self):
+        url="/signals/training/nba-market-audit"
+        target="postgresql://synthetic/canonical"
+        cache="postgresql://synthetic/cache"
+        class LedgerMissing(Exception):
+            sqlstate="42P01"
+        class LedgerDenied(Exception):
+            sqlstate="42501"
+        for failure in (LedgerMissing(),LedgerDenied()):
+            with patch.dict(os.environ,DATABASE_URL=target,GOLDEN_DAY_DATABASE_URL=cache), \
+                 patch("golden_data.nba_market_audit.read_report",side_effect=failure), \
+                 patch("golden_data.nba_market_audit.read_owner_snapshot",return_value={"status":"insufficient","source_mode":"owner_aggregate_cache"}) as aggregate:
+                self.assertEqual(self.client.get(url).status_code,401)
+                response=self.client.get(url,headers=self.headers)
+                self.assertEqual(response.status_code,200)
+                self.assertEqual(response.json["source_mode"],"owner_aggregate_cache")
+                self.assertIn("no-store",response.headers["Cache-Control"])
+                aggregate.assert_called_once_with(cache)
+        with patch.dict(os.environ,DATABASE_URL=target,GOLDEN_DAY_DATABASE_URL=cache), \
+             patch("golden_data.nba_market_audit.read_report",side_effect=RuntimeError("connection failure")), \
+             patch("golden_data.nba_market_audit.read_owner_snapshot") as aggregate:
+            self.assertEqual(self.client.get(url,headers=self.headers).status_code,503)
+            aggregate.assert_not_called()
+        with patch.dict(os.environ,DATABASE_URL="",GOLDEN_DAY_DATABASE_URL=cache), \
+             patch("golden_data.nba_market_audit.read_owner_snapshot",return_value=None):
+            result=self.client.get(url,headers=self.headers)
+            self.assertEqual(result.status_code,200)
+            self.assertEqual(result.json["status"],"pending")
+            self.assertNotIn("metrics",result.json)
 
 
     def test_no_database_fallback_and_legacy_mode(self):
