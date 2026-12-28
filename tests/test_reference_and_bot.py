@@ -1,4 +1,5 @@
 import json
+from copy import deepcopy
 import os
 from datetime import date,datetime,timedelta,timezone
 from pathlib import Path
@@ -88,9 +89,48 @@ class BotTests(unittest.TestCase):
             with db_session(target) as db:
                 db.execute("CREATE TABLE model_cache(name TEXT PRIMARY KEY, updated TEXT NOT NULL, data TEXT NOT NULL)")
             bot.save_report(target,bot.train(records(),NOW))
-            result=bot.read_report(target)
+            result=bot.read_report(target,now=NOW)
             self.assertNotIn("model",result["scopes"][0])
             self.assertEqual(result["games"],1300)
+
+    def test_projection_allowlists_model_and_nested_fields(self):
+        raw=bot.train(records(),NOW)
+        raw["private_extra"]="not returned"
+        raw["scopes"][0]["private_extra"]="not returned"
+        raw["scopes"][0]["metrics"]["private_extra"]="not returned"
+        raw["scopes"][0]["metrics"]["calibration"][0]["private_extra"]="not returned"
+        result=bot.project_report(raw,NOW+timedelta(days=3),updated=raw["trained_at"])
+        self.assertTrue(result["report_age_warning"])
+        self.assertEqual(result["report_age_hours"],72)
+        self.assertEqual(result["games"],1300)
+        self.assertNotIn("model",result["scopes"][0])
+        self.assertNotIn("private_extra",json.dumps(result))
+        self.assertEqual(result["scopes"][0]["coverage_age_days"],
+                         (ref.today_local(NOW+timedelta(days=3))-date.fromisoformat(raw["scopes"][0]["last_day"])).days)
+
+    def test_projection_rejects_inconsistent_metrics_and_samples(self):
+        raw=bot.train(records(),NOW)
+        for change in (
+            lambda x:x.update(games=x["games"]+1),
+            lambda x:x["scopes"][0].update(status="insufficient"),
+            lambda x:x["scopes"][0]["metrics"].update(brier=float("nan")),
+            lambda x:x["scopes"][0]["metrics"].update(brier_improvement=.99),
+            lambda x:x["scopes"][0]["metrics"]["calibration"][0].update(n=1),
+            lambda x:x["scopes"][0].update(validation_from=x["scopes"][0]["fitted_until"]),
+            lambda x:x["scopes"][0].update(source="unreviewed"),
+            lambda x:x["scopes"].append(deepcopy(x["scopes"][0])),
+        ):
+            bad=deepcopy(raw);change(bad)
+            with self.assertRaises(ValueError):bot.project_report(bad,NOW)
+        with self.assertRaises(ValueError):bot.project_report(raw,NOW-timedelta(seconds=1))
+        with self.assertRaises(ValueError):bot.project_report(raw,NOW,updated=(NOW-timedelta(seconds=1)).isoformat())
+
+    def test_projection_keeps_insufficient_scope_without_claiming_evaluation(self):
+        raw=bot.train(records()[:8],NOW)
+        result=bot.project_report(raw,NOW)
+        self.assertEqual(result["scopes"][0]["status"],"insufficient")
+        self.assertIsNone(result["scopes"][0]["metrics"])
+        self.assertIsNone(result["scopes"][0]["coverage_age_days"])
 
     def test_private_portal(self):
         import runpy
