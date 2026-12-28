@@ -195,3 +195,69 @@ def training_status():
     if result is None:
         return jsonify(status="pending")
     return jsonify(result)
+
+
+@portal.get("/signals/trends/")
+def trends_page():
+    return send_from_directory(ROOT, "trends.html", conditional=False)
+
+
+@portal.get("/signals/trends.js")
+def trends_script():
+    return send_from_directory(ROOT, "trends.js", conditional=False)
+
+
+def _trends_action(action):
+    target = os.getenv("GOLDEN_DAY_DATABASE_URL") or os.getenv("DATABASE_URL", "")
+    if not is_postgres(target):
+        return jsonify(error="Historial persistente no disponible."), 503
+    try:
+        return jsonify(action(target, datetime.now(timezone.utc)))
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    except Exception:
+        return jsonify(error="Datos temporalmente no disponibles."), 503
+
+
+@portal.get("/signals/trends/options")
+def trends_options():
+    from golden_data.trends import options
+    return jsonify(sources=options())
+
+
+@portal.get("/signals/trends/catalog")
+def trends_catalog():
+    from golden_data.trends import SOURCES, catalog
+    scope=request.args.get("scope","nba-recent")
+    mode=request.args.get("mode","team")
+    if scope not in SOURCES or mode not in ("team","player","match","against"):
+        return jsonify(error="Fuente o vista desconocida."),400
+    return _trends_action(lambda target, now: catalog(target,scope,mode,now))
+
+
+@portal.get("/signals/trends/series")
+def trends_series():
+    from golden_data.trends import analyze
+    args=request.args
+    return _trends_action(lambda target, now: analyze(
+        target,args.get("scope","nba-recent"),args.get("mode","team"),args.get("entity",""),
+        args.get("metric","score"),args.get("period","game"),args.get("window","10"),
+        args.get("venue","all"),args.get("opponent",""),args.get("season",""),
+        float(args.get("line","0.5")),args.get("direction","over"),now))
+
+
+@portal.get("/signals/trends/props")
+def trends_props():
+    from golden_data.trends import current_props
+    return _trends_action(lambda target, now: {"rows":current_props(target,now),
+                  "credit":"The Odds API · cuotas agregadas autorizadas, no feed bruto."})
+
+
+@portal.get("/signals/trends/board")
+def trends_board():
+    from golden_data.trends import day_board
+    args=request.args
+    return _trends_action(lambda target, now: day_board(
+        target,args.get("scope","nba-recent"),args.get("mode","team"),
+        args.get("metric","score"),args.get("period","game"),
+        float(args.get("line","0.5")),args.get("direction","over"),now))

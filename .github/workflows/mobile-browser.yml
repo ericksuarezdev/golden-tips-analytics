@@ -45,3 +45,6 @@ jobs:
       - name: Test Golden Bot and history on mobile and desktop
         run: python tests/browser/check_bot_training.py
 
+
+      - name: Test Golden Trends on mobile and desktop with synthetic fixtures
+        run: python tests/browser/check_trends.py
