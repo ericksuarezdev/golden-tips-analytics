@@ -17,3 +17,32 @@
 
 ## Verificación
 La carga local de archivos oficiales al 27/12/2026 validó 1.420 finales NFL, 94.695 registros jugador-partido NFL y 12.148 finales MLB. La producción se verifica por SELECT en Neon, no por recuento local ni por el éxito de una llamada HTTP. Las tablas golden_open_* son aditivas y restringidas. 
+
+## Censo diario verificable de cobertura
+
+Ejecutar `scripts/check_seven_sport_coverage.sql` en modo lectura sobre Neon.
+Incluye los siete deportes aun si no hay filas y señala cualquier clasificación
+nueva/no reconocida. No suma capas ni identifica registros de proveedores
+distintos como un único partido: cada columna conserva su propio significado
+(finales de referencia, juegos abiertos, detalle, filas de jugador, observaciones
+de cuotas y marcadores, ediciones de competiciones y calendario en Neon).
+Las fechas máximas y los tamaños de muestra acompañan los conteos. Los ceros
+son ausencia de filas en esa capa, no valores estadísticos imputados. El
+calendario de Neon no demuestra cuál es el destino efectivo de `DATABASE_URL`;
+verificar el puente y el diario canónico por separado.
+
+La fecha de corte se recalcula con cinco años móviles en America/Bogota.
+`historical_rows_outside_window` detecta filas de referencia, archivo abierto
+o detalle que envejecen fuera del corte; no elimina ni modifica nada. El
+entrenamiento debe seguir filtrando por el corte vigente. Revisar la política de
+retención antes de cualquier operación destructiva.
+
+Primera ejecución real de lectura, 28 dic 2026: fútbol 13.758 referencias
+(hasta 20 sep 2026), NBA 6.015 (hasta 13 jun 2026), MLB 12.148 juegos abiertos,
+NFL 1.420 juegos y 94.695 filas jugador-partido en 1.415 juegos, NHL 584 juegos
+con detalle propio y 1.237 filas de jugadores (sin finales de esa capa), tenis
+5 ediciones y mesa 4 ediciones sin registros de partidos en sus capas abiertas.
+Props NBA 36 observaciones de un partido y dos mercados; no cobertura general.
+Tres filas de referencia fútbol, seis NBA y un juego NFL quedan fuera del nuevo
+corte del día. No afirmar que este censo certifica licencia, resultados,
+recopilación diaria, restauración, estadísticas de tracking o validación del bot.
