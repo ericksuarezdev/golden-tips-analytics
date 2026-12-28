@@ -310,7 +310,8 @@ def page():
     from personal_access import personal_mode_enabled
     if not personal_mode_enabled():
         abort(404)
-    today=datetime.now(timezone.utc).date()
+    from golden_data.reference_history import today_local
+    today=today_local(datetime.now(timezone.utc))
     target=os.getenv("GOLDEN_DAY_DATABASE_URL") or os.getenv("DATABASE_URL","")
     games,players,batches=[],{},[]
     error=False
@@ -322,5 +323,33 @@ def page():
             error=True
     else:
         error=True
+    references, extras = [], {}
+    ref_error = extra_error = False
+    if is_postgres(target):
+        try:
+            with db_session(target) as db:
+                references = [dict(r) for r in db.execute("""SELECT source,sport,competition,COUNT(*) AS games,
+                    COUNT(home_half) AS half_time,COUNT(DISTINCT season) AS seasons,MIN(game_date) AS first_day,
+                    MAX(game_date) AS last_day FROM golden_reference_finals WHERE game_date BETWEEN ? AND ?
+                    GROUP BY source,sport,competition ORDER BY sport,competition""",
+                    (cutoff(today).isoformat(),today.isoformat())).fetchall()]
+        except Exception as exc:
+            LOG.warning("Reference history read: %s",type(exc).__name__)
+            ref_error=True
+        try:
+            with db_session(target) as db:
+                extras["nhl"]=db.execute("""SELECT COUNT(DISTINCT external_id) AS n FROM golden_day_observations
+                       WHERE source='the-odds-api' AND league='nhl' AND kind='scores'
+                       AND substr(start_time,1,10) BETWEEN ? AND ?""",(cutoff(today).isoformat(),today.isoformat())).fetchone()["n"]
+                for row in db.execute("""SELECT sport,COUNT(*) AS n FROM golden_competition_editions
+                       WHERE starts BETWEEN ? AND ? GROUP BY sport""",(cutoff(today).isoformat(),today.isoformat())).fetchall():
+                    extras[row["sport"]]=row["n"]
+        except Exception as exc:
+            LOG.warning("Coverage extras read: %s",type(exc).__name__)
+            extra_error=True
+    else:
+        ref_error=extra_error=True
     return render_template("open_history.html",games=games,players=players,batches=batches,
+                           references=references,ref_error=ref_error,extras=extras,extra_error=extra_error,
                            error=error,start=cutoff(today),end=today,credits=CREDITS,licenses=LICENSES)
+

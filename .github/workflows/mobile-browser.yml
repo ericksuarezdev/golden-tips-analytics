@@ -41,3 +41,7 @@ jobs:
 
       - name: Test private journal on mobile and desktop with synthetic fixtures
         run: python tests/browser/check_signal_journal.py
+
+      - name: Test Golden Bot and history on mobile and desktop
+        run: python tests/browser/check_bot_training.py
+

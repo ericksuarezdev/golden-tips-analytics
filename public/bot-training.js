@@ -1,0 +1,85 @@
+"use strict";
+const el=id=>document.getElementById(id);
+const int=new Intl.NumberFormat("es-CO",{maximumFractionDigits:0});
+const decimal=new Intl.NumberFormat("es-CO",{minimumFractionDigits:3,maximumFractionDigits:3});
+const percent=new Intl.NumberFormat("es-CO",{style:"percent",maximumFractionDigits:1});
+const names={epl:"Premier League",laliga:"La Liga",bundesliga:"Bundesliga",championship:"Championship",eredivisie:"Eredivisie",primeira:"Primeira Liga","serie-a":"Serie A","ligue-1":"Ligue 1",nba:"NBA regular","nba-playoffs":"NBA playoffs",nfl:"NFL",mlb:"MLB"};
+const sources={"openfootball-json":"OpenFootball","wiki-nba":"Wikipedia","nflverse":"nflverse","retrosheet":"Retrosheet"};
+let data=null;
+function append(parent,tag,value,cls){
+    const node=document.createElement(tag);
+    if(value!==null && value!==undefined)node.textContent=value;
+    if(cls)node.className=cls;
+    parent.append(node);
+    return node;
+}
+function bar(card,label,value,baseline){
+    if(!Number.isFinite(value))return;
+    const line=append(card,"div",null,"score-title");
+    append(line,"span",label);append(line,"strong",decimal.format(value),"nums");
+    const track=append(card,"div",null,"track");
+    const fill=append(track,"div",null,baseline?"fill base":"fill");
+    fill.style.width=(Math.min(1,Math.max(0,value))*100)+"%";
+}
+function stat(parent,label,value){
+    const d=append(parent,"div",label);
+    append(d,"strong",value);
+}
+function renderScope(x){
+    const card=append(el("scopes"),"article",null,"scope");
+    const head=append(card,"div",null,"scope-title");
+    append(head,"h3",names[x.competition]||x.competition);
+    append(head,"span",x.status==="evaluated"?"Evaluado":"Muestra insuficiente",
+        "label"+(x.status==="evaluated"?"":" warning"));
+    append(card,"p",(sources[x.source]||x.source)+" · "+int.format(x.games)+" finales · "+(x.last_day||"sin fecha"),"meta");
+    const m=x.metrics;
+    if(m){
+        bar(card,"Modelo",m.brier,false);bar(card,"Referencia",m.baseline_brier,true);
+        append(card,"p",m.brier_improvement>0?"Menor error retrospectivo que la referencia":"No supera la referencia retrospectiva","meta");
+    }else{
+        append(card,"p","Todavía no hay una evaluación suficiente.","meta");
+    }
+    const d=append(card,"div",null,"detail");
+    stat(d,"Ajuste",int.format(x.training_samples));stat(d,"Validación",int.format(x.validation_samples));
+    stat(d,"Desde",x.validation_from||"—");stat(d,"Exactitud",m?percent.format(m.accuracy):"—");
+    if(m && Array.isArray(m.calibration)){
+        const details=append(card,"details");append(details,"summary","Calibración");
+        const wrap=append(details,"div",null,"table-wrap");
+        const table=append(wrap,"table");const head=append(append(table,"thead"),"tr");
+        for(const t of ["Intervalo","N","Prob. media","Frecuencia"])append(head,"th",t);
+        const body=append(table,"tbody");
+        for(const b of m.calibration){
+            const row=append(body,"tr");
+            for(const value of [percent.format(b.low)+"–"+percent.format(b.high),int.format(b.n),percent.format(b.prediction),percent.format(b.frequency)])append(row,"td",value);
+        }
+    }
+}
+function filter(){
+    if(!data)return;
+    el("scopes").replaceChildren();
+    const rows=data.scopes.filter(x=>el("sport").value==="all"||x.sport===el("sport").value);
+    if(!rows.length)append(el("scopes"),"p","No hay modelos para este deporte.");
+    for(const x of rows)renderScope(x);
+}
+el("sport").addEventListener("change",filter);
+async function load(){
+    el("status").textContent="Consultando el último entrenamiento persistido…";
+    el("retry").hidden=true;el("content").hidden=true;
+    try{
+        const r=await fetch("/signals/training/status",{credentials:"same-origin",cache:"no-store"});
+        if(!r.ok)throw new Error("No se pudo consultar el entrenamiento persistido.");
+        const x=await r.json();
+        if(x.status==="pending"){el("status").textContent="Primer entrenamiento pendiente.";return;}
+        if(!Array.isArray(x.scopes)||!Number.isFinite(x.games))throw new Error("Informe de entrenamiento inválido.");
+        data=x;
+        const evaluated=x.scopes.filter(s=>s.status==="evaluated").length;
+        el("version").textContent=x.version+" · "+x.window_start+" – "+x.window_end;
+        el("games").textContent=int.format(x.games);el("train").textContent=int.format(x.training_samples);
+        el("test").textContent=int.format(x.validation_samples);el("evaluated").textContent=evaluated+" / "+x.scopes.length;
+        el("method").textContent=x.method;el("target").textContent="Objetivo: "+x.target;
+        el("warning").textContent=x.warning;
+        el("status").textContent="Último entrenamiento: "+new Intl.DateTimeFormat("es-CO",{timeZone:"America/Bogota",dateStyle:"medium",timeStyle:"short"}).format(new Date(x.trained_at))+" (Colombia)";
+        el("content").hidden=false;filter();
+    }catch(e){el("status").textContent=e.message||"No disponible.";el("retry").hidden=false;}
+}
+el("retry").addEventListener("click",load);load();

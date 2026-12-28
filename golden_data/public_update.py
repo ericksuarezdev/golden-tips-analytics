@@ -105,9 +105,18 @@ def run(target):
         from golden_data.open_history import sync
         sync()
 
+    def reference_history():
+        from golden_data.reference_history import sync
+        sync()
+
+    def bot_training():
+        from golden_data.bot_training import sync
+        sync()
+
     for name, task in (("supplements", supplements), ("jornada", jornada),
                        ("extended", extra), ("cups", cups), ("open_history", open_history),
-                       ("openfootball", lambda: refresh(target() if callable(target) else target))):
+                       ("openfootball", lambda: refresh(target() if callable(target) else target)),
+                       ("reference", reference_history), ("bot-training", bot_training)):
         try:
             task()
         except Exception as exc:
@@ -173,3 +182,4 @@ def start_worker_scheduler():
         log.warning("Archive scheduler unavailable: %s", type(exc).__name__)
         return False
     return True
+

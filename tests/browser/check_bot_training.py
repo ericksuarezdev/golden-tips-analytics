@@ -1,0 +1,79 @@
+"""Responsive private training and coverage views; synthetic test data only."""
+import os
+import sys
+from datetime import date,datetime,timedelta,timezone
+from pathlib import Path
+from threading import Thread
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from wsgiref.simple_server import make_server
+
+from playwright.sync_api import sync_playwright,expect
+
+ROOT=Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(ROOT))
+from app.db import db_session,init_db
+from golden_data import reference_history as ref,bot_training as bot,open_history
+
+PASSWORD="synthetic-browser-test-only"
+
+def main():
+    with TemporaryDirectory() as directory:
+        target=str(Path(directory)/"bot.db")
+        init_db(target)
+        open_history.init_local(target)
+        with db_session(target) as db:
+            for stmt in (ROOT/"scripts/provision_reference_history.sql").read_text().split(";"):
+                if stmt.strip(): db.execute(stmt)
+            db.execute("CREATE TABLE IF NOT EXISTS model_cache(name TEXT PRIMARY KEY,updated TEXT NOT NULL,data TEXT NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS golden_day_observations(source TEXT,league TEXT,kind TEXT,start_time TEXT,external_id TEXT)")
+            db.execute("CREATE TABLE IF NOT EXISTS golden_competition_editions(sport TEXT,starts TEXT)")
+        now=datetime.now(timezone.utc)
+        now_day=ref.today_local(now)
+        season=ref.seasons(now_day)[-1]
+        season_start=date(int(season[:4]),7,1)
+        sample_day=max(season_start,min(now_day,season_start+timedelta(days=3)))
+        m,r=ref.build("openfootball-json","epl",season,
+                      ('{"matches":[{"date":"'+sample_day.isoformat()+'","team1":"A","team2":"B","score":{"ft":[2,1]}}]}').encode(),
+                      "https://example.invalid",{},now)
+        ref.save(target,m,r)
+        start=now_day-timedelta(days=800)
+        rows=[("wiki-nba","nba","nba",str(i),(start+timedelta(days=i//2)).isoformat(),
+              "A" if i%2 else "C","B" if i%2 else "D",100+i%3,101) for i in range(1300)]
+        rows.extend(("openfootball-json","football","epl",str(i),(start+timedelta(days=i//2)).isoformat(),
+                     "A" if i%2 else "C","B" if i%2 else "D",i%3,1) for i in range(1300))
+        bot.save_report(target,bot.train(rows,now))
+        with patch.dict(os.environ,{"GOLDEN_PERSONAL_MODE":"1","APP_PASSWORD":PASSWORD,
+                         "GOLDEN_DAY_DATABASE_URL":target,"GOLDEN_ARCHIVE_REFRESH":"0","AUTO_SYNC":"0","RENDER":"false"}):
+            import run
+            import signal_portal
+            with patch("signal_portal.is_postgres",return_value=True),patch("golden_data.open_history.is_postgres",return_value=True):
+                server=make_server("127.0.0.1",0,run.app)
+                thread=Thread(target=server.serve_forever,daemon=True);thread.start()
+                try:
+                    with sync_playwright() as p:
+                        browser=p.chromium.launch()
+                        try:
+                            for width in (390,1440):
+                                context=browser.new_context(viewport={"width":width,"height":900},
+                                    http_credentials={"username":"admin","password":PASSWORD})
+                                page=context.new_page();errors=[]
+                                page.on("pageerror",lambda error:errors.append(str(error)))
+                                page.goto(f"http://127.0.0.1:{server.server_port}/signals/training/")
+                                expect(page.locator("#scopes article")).to_have_count(2)
+                                page.select_option("#sport","nba")
+                                expect(page.locator("#scopes article")).to_have_count(1)
+                                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                                page.goto(f"http://127.0.0.1:{server.server_port}/archivo/historial/")
+                                expect(page.get_by_text("Premier League",exact=True)).to_be_visible()
+                                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                                assert not errors,errors
+                                print(f"Golden Bot and history {width}px: OK")
+                                context.close()
+                        finally:
+                            browser.close()
+                finally:
+                    server.shutdown();thread.join(timeout=5);server.server_close()
+
+if __name__=="__main__":
+    main()
