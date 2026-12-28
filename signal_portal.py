@@ -197,6 +197,19 @@ def training_status():
     return jsonify(result)
 
 
+@portal.get("/signals/training/nba-market-audit")
+def nba_market_audit():
+    """Owner-only aggregate; no odds, game identities or scores returned."""
+    from golden_data.nba_market_audit import read_report
+    target = os.getenv("DATABASE_URL","")
+    if not is_postgres(target):
+        return jsonify(error="Auditoría NBA persistente no disponible."),503
+    try:
+        return jsonify(read_report(target))
+    except Exception:
+        return jsonify(error="Auditoría NBA temporalmente no disponible."),503
+
+
 @portal.get("/signals/trends/")
 def trends_page():
     return send_from_directory(ROOT, "trends.html", conditional=False)
@@ -261,3 +274,4 @@ def trends_board():
         target,args.get("scope","nba-recent"),args.get("mode","team"),
         args.get("metric","score"),args.get("period","game"),
         float(args.get("line","0.5")),args.get("direction","over"),now))
+

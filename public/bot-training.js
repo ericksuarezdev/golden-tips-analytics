@@ -83,3 +83,31 @@ async function load(){
     }catch(e){el("status").textContent=e.message||"No disponible.";el("retry").hidden=false;}
 }
 el("retry").addEventListener("click",load);load();
+
+
+async function loadNbaAudit(){
+    el("audit-status").textContent="Comprobando capturas y finales NBA…";
+    el("audit-content").hidden=true;el("audit-retry").hidden=true;
+    try{
+        const r=await fetch("/signals/training/nba-market-audit",{credentials:"same-origin",cache:"no-store"});
+        if(!r.ok)throw new Error("Auditoría NBA temporalmente no disponible.");
+        const a=await r.json(),c=a.counts;
+        if(a.status==="limited"){
+            el("audit-status").textContent="La ventana supera el límite de evaluación. No se muestran resultados parciales.";
+            return;
+        }
+        if(!c||!Number.isFinite(c.matched))throw new Error("Auditoría NBA inválida.");
+        el("audit-count").textContent=int.format(c.matched);
+        el("audit-shift").textContent=int.format(c.exact_start)+" / "+int.format(c.minor_shift);
+        el("audit-missing").textContent=int.format(c.no_pregame+c.no_final);
+        el("audit-conflicts").textContent=int.format(c.identity_conflicts+c.result_conflicts+c.temporal_conflicts+c.invalid_events);
+        el("audit-metrics").hidden=!a.metrics;
+        if(a.metrics){
+            el("audit-brier").textContent=decimal.format(a.metrics.brier);
+            el("audit-loss").textContent=decimal.format(a.metrics.log_loss);
+        }
+        el("audit-status").textContent=a.status==="evaluated"?"Referencia evaluada; no es una validación de Golden Bot.":"Muestra insuficiente: "+int.format(c.matched)+" / "+int.format(a.min_evaluation_samples)+" partidos.";
+        el("audit-content").hidden=false;
+    }catch(e){el("audit-status").textContent=e.message||"Auditoría NBA no disponible.";el("audit-retry").hidden=false;}
+}
+el("audit-retry").addEventListener("click",loadNbaAudit);loadNbaAudit();

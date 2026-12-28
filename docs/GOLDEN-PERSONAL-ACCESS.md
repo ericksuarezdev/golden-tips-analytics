@@ -97,3 +97,25 @@ diario muestra un conteo separado de calendario reciente sin habilitar
 pronósticos: todavía se debe verificar la correspondencia de resultados y,
 especialmente, el marcador a 90 minutos del fútbol. El puente no copia
 marcadores, cuotas ni payloads ni certifica predicciones.
+
+
+## Auditoría retrospectiva de referencia NBA
+
+The Odds API conserva el ID del partido cuando cambia la hora de inicio dentro
+de su política de identidad (véase https://the-odds-api.com/releases/game-id.html);
+su documentación v4 confirma el mismo ID entre odds y scores:
+https://the-odds-api.com/liveapi/guides/v4/. El uso analítico y almacenamiento
+está permitido por sus términos, no la redistribución como producto de datos:
+https://the-odds-api.com/terms-and-conditions.html.
+
+Golden limita esta auditoría a 5 minutos de diferencia, **únicamente NBA**,
+equipos idénticos, ID del proveedor y resultado completo coherente. Selecciona
+la última observación de consenso H2H anterior a la **primera** hora de inicio
+registrada y excluye finales observados antes de la última hora de inicio.
+Los marcadores distintos, identidades ambiguas, datos inválidos y cuotas
+posteriores se excluyen. Una muestra por ID, hasta 90 días y 10.000 observaciones;
+si se supera el límite, no se presenta un resultado truncado. El informe privado
+muestra conteos y Brier/log loss del consenso; con menos de 200 partidos, la
+referencia es insuficiente. No es el rendimiento ni el entrenamiento del bot,
+no habilita registros o liquidaciones y no autoriza señales. No se hacen
+llamadas a proveedores ni se devuelven equipos, IDs, cuotas o resultados brutos.
