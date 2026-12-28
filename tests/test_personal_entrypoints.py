@@ -15,6 +15,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class PersonalEntrypointTests(unittest.TestCase):
+    def test_hosted_entrypoints_fail_closed_without_explicit_personal_mode(self):
+        for value in (None, "0", "", "true"):
+            with self.subTest(value=value), patch.dict(os.environ, {
+                "RENDER": "true", "APP_PASSWORD": PASSWORD,
+            }, clear=True):
+                if value is not None:
+                    os.environ["GOLDEN_PERSONAL_MODE"] = value
+                with self.assertRaises(RuntimeError):
+                    runpy.run_path(str(ROOT / "run.py"))
+                with self.assertRaises(RuntimeError):
+                    create_app({"TESTING": True})
+
     def test_standalone_server_denies_anonymous_routes(self):
         with patch.dict(os.environ, {"GOLDEN_PERSONAL_MODE": "1", "APP_PASSWORD": PASSWORD}):
             # Fresh namespace, without changing the imported run module in other tests.
