@@ -158,7 +158,8 @@ def refresh(target, secret, league, kind, now):
         # The public cache remains available even if the optional historical write fails.
         try:
             from golden_data.market_journal import save_capture
-            save_capture(target, league, kind, now, games)
+            save_capture(target, league, kind, now, games,
+                         calendar_receipt=os.getenv("GOLDEN_PERSONAL_MODE")=="1")
         except Exception as exc:
             log.warning("Golden historical capture %s %s %s", league, kind, type(exc).__name__)
         return now,games
@@ -268,4 +269,5 @@ def sync_current():
             capture(target, secret, nba_games, datetime.now(UTC))
         except Exception as exc:
             log.warning("Golden daily props %s", type(exc).__name__)
+
 
