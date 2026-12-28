@@ -2,10 +2,23 @@
 from pathlib import Path
 from wsgiref.simple_server import make_server
 import gzip
+import json
 import os
+import re
 from personal_access import personal_mode_enabled, protect_personal
 
 PERSONAL_MODE = personal_mode_enabled()
+
+
+def _health_body():
+    # Report the mode selected at startup, not a mutable request parameter.
+    # The repository is public; an exact validated revision is non-secret.
+    report = {"status": "ok", "version": "16.3",
+              "mode": "personal" if PERSONAL_MODE else "public-archive"}
+    revision = os.getenv("RENDER_GIT_COMMIT", "")
+    if os.getenv("RENDER") == "true" and re.fullmatch(r"[0-9a-f]{40}", revision):
+        report["revision"] = revision
+    return json.dumps(report, separators=(",", ":")).encode("utf-8")
 
 PAGE = Path(__file__).with_name("public").joinpath("index.html").read_bytes().replace(
     b'<main>', b'<main><a style="display:block;padding:12px;color:#ffd700;font-weight:700" href="/archivo/">Archivo deportivo &middot; F&uacute;tbol y NBA &rarr;</a><a style="display:block;padding:10px;color:#ffd700;font-weight:700" href="/radar/">Golden Radar &middot; Tendencias &rarr;</a>', 1)
@@ -37,7 +50,7 @@ def public_app(environ, start_response):
         status, body = '405 Method Not Allowed', b''
         headers.append(('Allow','GET, HEAD'))
     elif path == '/api/health':
-        mime, body = 'application/json', b'{"status":"ok","version":"16.3","mode":"public-archive"}'
+        mime, body = 'application/json', _health_body()
     elif path == '/favicon.ico':
         status, body = '204 No Content', b''
     elif path not in ('/beta/', '/radar/'):
@@ -53,4 +66,5 @@ app = protect_personal(public_app)
 if __name__ == '__main__':
     with make_server("127.0.0.1",int(os.getenv("PORT","8123")),app) as server:
         server.serve_forever()
+
 
