@@ -188,3 +188,81 @@ def read_report(target,now=None):
             AND observed_at>=? AND observed_at<=? ORDER BY observed_at,external_id,kind LIMIT 10001""",
             (SOURCE,since,now.isoformat())).fetchall()
     return report(rows,now)
+
+
+# In deployments where the capture role cannot SELECT the ledger, the owner
+# may publish ONE aggregate report via scripts/nba_market_owner_report.sql.
+# No credentials, ACL changes, event identifiers or raw provider data.
+OWNER_CACHE_KEY = "gd-nba-market-owner-audit-v1"
+OWNER_MAX_AGE = timedelta(hours=36)
+COUNT_FIELDS = frozenset((
+    "observations", "unique_ids", "matched", "exact_start", "minor_shift",
+    "no_pregame", "no_final", "identity_conflicts", "result_conflicts",
+    "temporal_conflicts", "invalid_events", "invalid_records", "invalid_identity_records"))
+METRIC_FIELDS = frozenset(("brier", "log_loss", "accuracy", "coin_flip_brier", "coin_flip_log_loss"))
+
+
+def validate_owner_snapshot(data, updated, now):
+    """Validate an aggregate before it can be used as the private fallback."""
+    now = _instant(now)
+    if not isinstance(data, dict):
+        raise ValueError("invalid aggregate")
+    # Use the engine's canonical header and warning, not free-form cached text.
+    expected = report([], now)
+    if set(data) != set(expected):
+        raise ValueError("unexpected fields")
+    for field in ("source", "sport", "market", "window_days", "max_shift_minutes",
+                  "min_evaluation_samples", "qualification", "warning"):
+        if data[field] != expected[field] or type(data[field]) is not type(expected[field]):
+            raise ValueError("unexpected report contract")
+    as_of, since = _instant(data["as_of"]), _instant(data["since"])
+    if _instant(updated) != as_of or not timedelta(0) <= now-as_of <= OWNER_MAX_AGE:
+        raise ValueError("stale or inconsistent report timestamp")
+    if as_of-since != timedelta(days=WINDOW_DAYS):
+        raise ValueError("invalid window")
+    counts = data["counts"]
+    if not isinstance(counts,dict) or set(counts)!=COUNT_FIELDS or any(
+            type(v) is not int or not 0<=v<=MAX_ROWS for v in counts.values()):
+        raise ValueError("invalid report counts")
+    c = counts
+    groups=("matched","no_pregame","no_final","identity_conflicts","result_conflicts",
+            "temporal_conflicts","invalid_events")
+    if (sum(c[k] for k in groups)!=c["unique_ids"] or
+            c["matched"]!=c["exact_start"]+c["minor_shift"] or
+            c["unique_ids"]>c["observations"]+c["invalid_records"] or
+            c["invalid_identity_records"]>c["invalid_records"] or
+            c["invalid_events"]>c["invalid_records"] or
+            2*c["matched"]>c["observations"]):
+        raise ValueError("inconsistent report counts")
+    metrics = data["metrics"]
+    if data["status"]=="limited":
+        if any(c.values()) or metrics is not None:
+            raise ValueError("partial limited report")
+    else:
+        if data["status"]!=("evaluated" if c["matched"]>=MIN_MATCHES else "insufficient"):
+            raise ValueError("incorrect evaluation status")
+        if c["matched"]==0:
+            if metrics is not None:
+                raise ValueError("metrics without matches")
+        elif (not isinstance(metrics,dict) or set(metrics)!=METRIC_FIELDS
+              or any(type(v) not in (int,float) or not math.isfinite(v)
+                     for v in metrics.values())
+              or not 0<=metrics["brier"]<=1 or not 0<=metrics["accuracy"]<=1
+              or not 0<=metrics["log_loss"]<=28
+              or abs(metrics["coin_flip_brier"]-.25)>1e-9
+              or abs(metrics["coin_flip_log_loss"]-math.log(2))>1e-9):
+            raise ValueError("invalid aggregate metrics")
+    return {**data,"source_mode":"owner_aggregate_cache"}
+
+
+def read_owner_snapshot(target, now=None):
+    now=_instant(now if now is not None else datetime.now(timezone.utc))
+    with db_session(target) as db:
+        row=db.execute("SELECT updated,data FROM model_cache WHERE name=?",(OWNER_CACHE_KEY,)).fetchone()
+    if not row:
+        return None
+    try:
+        return validate_owner_snapshot(json.loads(row["data"]), row["updated"], now)
+    except (ValueError,TypeError,KeyError,OverflowError,AttributeError):
+        # Do not return stale metrics, raw data or cached error text.
+        return None
