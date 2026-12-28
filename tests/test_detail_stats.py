@@ -1,7 +1,7 @@
 import json
 import tempfile
 import unittest
-from datetime import datetime,timezone
+from datetime import datetime,timezone,timedelta
 from pathlib import Path
 from unittest.mock import patch, MagicMock
 from golden_data import detail_stats as d, trends as t
@@ -82,6 +82,32 @@ class OpenSyncTests(unittest.TestCase):
         with db_session(self.db) as db:
             self.assertEqual(db.execute("SELECT state FROM golden_detail_runs").fetchone()[0],"unchanged")
             self.assertEqual(db.execute("SELECT count(*) FROM golden_detail_games").fetchone()[0],1)
+
+    def test_catalog_reports_failed_latest_cycle_without_losing_old_data(self):
+        earlier=NOW-timedelta(days=1)
+        games,players=d.puck_nightly(G,P,d.PIN,earlier)
+        d.save(self.db,games,players)
+        self.assertTrue(d.claim(self.db,"puck-nightly","nhl",earlier))
+        d.finish(self.db,"puck-nightly","nhl",earlier,"complete",1,1)
+        self.assertTrue(d.claim(self.db,"puck-nightly","nhl",NOW))
+        d.finish(self.db,"puck-nightly","nhl",NOW,"failed",0,0)
+        cat=t.catalog(self.db,"nhl-xg","player",NOW)
+        self.assertEqual(cat["capture_run"],{"state":"failed","cycle":"2026-12-28","observed_at":NOW.isoformat()})
+        self.assertEqual(cat["captured"],earlier.isoformat())
+        self.assertEqual(cat["entities"],[{"id":"17","label":"Player"}])
+        self.assertTrue(cat["partial"])
+        # No cross-source or cross-competition borrowing.
+        self.assertEqual(t.catalog(self.db,"nhl-puck","team",NOW)["capture_run"],{"state":"not-recorded"})
+
+    def test_catalog_handles_missing_optional_capture_ledger(self):
+        games,players=d.puck_nightly(G,P,d.PIN,NOW)
+        d.save(self.db,games,players)
+        with db_session(self.db) as db:
+            db.execute("DROP TABLE golden_detail_runs")
+        cat=t.catalog(self.db,"nhl-xg","team",NOW)
+        self.assertEqual(cat["capture_run"],{"state":"unavailable"})
+        self.assertEqual(len(cat["entities"]),2)
+        self.assertEqual(cat["captured"],NOW.isoformat())
 
     def test_changed_license_keeps_previous(self):
         g,p=d.puck_nightly(G,P,d.PIN,NOW)
