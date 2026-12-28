@@ -82,9 +82,10 @@ persistidas correspondientes a la revisión de caché vigente. Utiliza la
 identidad existente `the_odds_api` (sin reconstruir IDs) en `events`;
 conserva `observed_at` como `updated_at`. Solo se ejecuta en Render y modo
 Personal; `GOLDEN_CALENDAR_BRIDGE=0` lo deshabilita. Utiliza `DATABASE_URL`,
-la misma base canónica PostgreSQL del diario, donde ya existen ambas tablas.
-La conexión especializada de captura tiene permiso de inserción, no lectura
-del histórico; no se amplían sus permisos. No se copia entre bases distintas.
+la base canónica PostgreSQL del diario para escribir `events`. Prefiere
+leer la proyección del histórico por esa misma conexión cuando existen las
+relaciones. La conexión especializada de captura tiene permiso de inserción,
+no lectura del histórico; no se amplían sus permisos.
 No crea tablas, no consulta proveedores ni adquiere cuotas. Si falta acceso,
 el resto de las etapas
 sigue funcionando y se registra únicamente el tipo de error.
@@ -141,6 +142,9 @@ sobre la base del caché efectivo. Interpretación:
 - `incomplete`: comenzó sin confirmar finalización; revisar interrupción.
 - `failed`: error de reconciliación o destino canónico ausente; consultar
   el tipo de error y corregir la causa sin ampliar permisos automáticamente.
+- `waiting_receipt`/`partial_receipts`: la relación del histórico canónico
+  no existe y faltan comprobantes de captura vigentes de una o más ligas;
+  no confundir con éxito completo ni generar nuevas consultas por fuerza.
 - `stale`/`future`: edad o reloj anómalo.
 - `no_candidates`: ejecución finalizó pero no halló próximos elegibles.
 - `conflicts`: preservar y revisar discrepancias; no sobrescribir resultados.
@@ -152,3 +156,30 @@ sobre la base del caché efectivo. Interpretación:
 La primera prueba real antes de integrar este cambio devuelve `absent`,
 como corresponde a una versión que aún no escribe esta clave. No insertar
 manualmente una marca de éxito: verificar la ejecución posterior al deploy.
+
+### Recuperación cuando Jornada y el diario usan conexiones separadas
+
+La primera ejecución real de #54 dejó `UndefinedTable` en el caché de Neon.
+No implica por sí sola que se conozca qué relación faltaba en Render. El
+puente ahora distingue específicamente SQLSTATE `42P01` durante la lectura
+canónica (no otros fallos ni errores al escribir `events`). El colector
+publica un comprobante privado `golden-calendar-receipt-v1-<liga>` en
+`model_cache` **después** de confirmar la transacción de inserción del ledger,
+solo para nuevas filas válidas y cuando no hubo duplicados parciales. Si
+falla el comprobante se conserva el ledger, sin generar un éxito falso.
+Es una proyección mínima de ID, equipos y hora de inicio, sin cuotas,
+marcadores, casas, payloads ni probabilidades. Las tres ligas siguen siendo
+EPL/LaLiga/NBA y la revisión debe coincidir exactamente con el caché de odds
+actual. Una revisión nueva invalida el comprobante anterior. La lectura
+alternativa usa exclusivamente el destino PostgreSQL explícito
+`GOLDEN_DAY_DATABASE_URL`; la escritura sigue usando `DATABASE_URL` sin
+permisos nuevos ni escrituras en el histórico. Si el servicio tiene ambas
+relaciones canónicas, el recorrido original sigue funcionando. No habilita
+pronósticos, señales ni liquidaciones de partidos de The Odds API.
+
+El monitor informa `calendar_source_mode` y `receipt_scopes` cuando usa dicha
+alternativa. El primer deploy puede mostrar `waiting_receipt` hasta la próxima
+captura autorizada real; no consumir créditos extra ni sembrar marcas falsas.
+Un comprobante parcial nunca se presenta como captura completa. Verificar
+por separado las revisiones y filas de `events` en su destino efectivo.
+

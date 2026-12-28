@@ -11,8 +11,10 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from app.db import db_session, init_db
 from app.engine.signal_journal import available_events, record_forecast, JournalConflict
-from golden_data.calendar_bridge import STATUS_KEY, _record_status, read_candidates, reconcile, sync
-from golden_data.market_journal import SCHEMA
+from golden_data.calendar_bridge import (STATUS_KEY, RECEIPT_PREFIX, CalendarLedgerMissing,
+    _record_status, publish_receipt, read_candidates, read_receipt_candidates,
+    reconcile, reconcile_entries, sync)
+from golden_data.market_journal import SCHEMA, save_capture
 
 NOW = datetime(2026, 12, 28, 18, tzinfo=timezone.utc)
 OBS = NOW - timedelta(hours=2)
@@ -190,6 +192,110 @@ class CalendarContract:
             action.assert_called_once()
             self.assertNotIn("private DSN", " ".join(logs.output))
 
+    def cache_revision(self, league, observed=OBS):
+        with db_session(self.target) as db:
+            db.execute("""INSERT INTO model_cache(name,updated,data) VALUES (?,?,'{}')
+                ON CONFLICT(name) DO UPDATE SET updated=excluded.updated""",
+                ("golden-day-v1-"+league+"-odds",observed.isoformat()))
+
+    def game(self):
+        return dict(home="Home",away="Away",start=START.isoformat(),
+            market=dict(count=2,oldest=OBS.isoformat(),rows=[
+                dict(label="Home",price=1.9,avg=1.8,probability=.5,book="Private Book"),
+                dict(label="Away",price=2.1,avg=2.0,probability=.5,book="Private Book")]),
+            raw_secret="never persist this")
+
+    def test_post_commit_receipt_identity_only_and_current_revision(self):
+        self.cache_revision("nba")
+        self.assertEqual(save_capture(self.target,"nba","odds",OBS,{"a":self.game()},calendar_receipt=True),1)
+        with db_session(self.target) as db:
+            receipt=db.execute("SELECT data FROM model_cache WHERE name=?",(RECEIPT_PREFIX+"nba",)).fetchone()["data"]
+            ledger=db.execute("SELECT COUNT(*) AS n FROM golden_day_observations").fetchone()["n"]
+        self.assertEqual(ledger,1)
+        self.assertEqual(set(json.loads(receipt)["games"][0]),{"external_id","home_team","away_team","start_time"})
+        self.assertNotIn("Private Book",receipt)
+        self.assertNotIn("market",receipt)
+        self.assertEqual(save_capture(self.target,"nba","odds",OBS,{"a":self.game()},calendar_receipt=True),0)
+        entries,rejected,matched=read_receipt_candidates(self.target,NOW)
+        self.assertEqual((len(entries),rejected,matched),(1,0,1))
+        self.assertEqual(entries[0]["updated_at"],OBS.isoformat())
+        self.assertEqual(reconcile_entries(self.target,entries,rejected)["inserted"],1)
+        self.assertEqual(reconcile_entries(self.target,entries,rejected)["unchanged"],1)
+        self.cache_revision("nba",OBS+timedelta(minutes=1))
+        self.assertEqual(read_receipt_candidates(self.target,NOW),([],0,0))
+
+    def test_ledger_rollback_never_publishes_receipt(self):
+        self.cache_revision("nba")
+        bad=self.game();del bad["start"]
+        with self.assertRaises(KeyError):
+            save_capture(self.target,"nba","odds",OBS,{"a":self.game(),"bad":bad},calendar_receipt=True)
+        with db_session(self.target) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) AS n FROM golden_day_observations").fetchone()["n"],0)
+            self.assertIsNone(db.execute("SELECT name FROM model_cache WHERE name=?",(RECEIPT_PREFIX+"nba",)).fetchone())
+
+    def test_empty_current_receipt_and_ambiguous_identity_fail_closed(self):
+        for league in ("nba","epl","laliga"):
+            self.cache_revision(league)
+        self.assertEqual(save_capture(self.target,"laliga","odds",OBS,{},calendar_receipt=True),0)
+        for league in ("nba","epl"):
+            save_capture(self.target,league,"odds",OBS,{"same":self.game()},calendar_receipt=True)
+        self.assertEqual(read_receipt_candidates(self.target,NOW),([],2,3))
+        self.cache_revision("nba",OBS+timedelta(minutes=1))
+        # An older worker cannot revive a stale receipt.
+        publish_receipt(self.target,"nba",OBS,[{"external_id":"stale","home_team":"A","away_team":"B","start_time":START.isoformat()}])
+        entries,rejected,matched=read_receipt_candidates(self.target,NOW)
+        self.assertEqual((len(entries),rejected,matched),(1,0,2))
+        self.assertEqual(entries[0]["league"],"EPL")
+
+    def test_receipt_failure_preserves_committed_ledger(self):
+        self.cache_revision("nba")
+        with patch("golden_data.calendar_bridge.publish_receipt",side_effect=RuntimeError("private DSN")), \
+                self.assertLogs("golden_data.market_journal") as logs:
+            self.assertEqual(save_capture(self.target,"nba","odds",OBS,{"a":self.game()},calendar_receipt=True),1)
+            self.assertNotIn("private DSN"," ".join(logs.output))
+        self.assertEqual(read_receipt_candidates(self.target,NOW),([],0,0))
+        self.assertEqual(len(read_candidates(self.target,NOW)[0]),1)
+
+    def test_fallback_uses_only_receipt_and_canonical_events_target(self):
+        env={"RENDER":"true","GOLDEN_PERSONAL_MODE":"1",
+             "DATABASE_URL":"postgresql://synthetic/canonical","GOLDEN_DAY_DATABASE_URL":"postgresql://synthetic/capture"}
+        counts=dict(eligible=1,inserted=1,refreshed=0,unchanged=0,conflicts=0,rejected=0)
+        with patch.dict(os.environ,env,clear=True), patch("golden_data.calendar_bridge.reconcile",side_effect=CalendarLedgerMissing()), \
+                patch("golden_data.calendar_bridge.read_receipt_candidates",return_value=([{"synthetic":True}],0,1)) as reader, \
+                patch("golden_data.calendar_bridge.reconcile_entries",return_value=counts) as writer, \
+                patch("golden_data.calendar_bridge._record_status") as recorder:
+            self.assertEqual(sync(),counts)
+            self.assertEqual(reader.call_args.args[0],env["GOLDEN_DAY_DATABASE_URL"])
+            self.assertEqual(writer.call_args.args[0],env["DATABASE_URL"])
+            self.assertEqual(recorder.call_args.args[2],"partial_receipts")
+            self.assertEqual(recorder.call_args.kwargs,dict(source_mode="receipt",matched_scopes=1))
+        with patch.dict(os.environ,env,clear=True), patch("golden_data.calendar_bridge.reconcile",side_effect=RuntimeError("write failed")), \
+                patch("golden_data.calendar_bridge.read_receipt_candidates") as reader,patch("golden_data.calendar_bridge._record_status"):
+            with self.assertRaises(RuntimeError):
+                sync()
+            reader.assert_not_called()
+
+    def test_waiting_receipt_is_not_reported_as_success(self):
+        env={"RENDER":"true","GOLDEN_PERSONAL_MODE":"1",
+             "DATABASE_URL":"postgresql://synthetic/canonical","GOLDEN_DAY_DATABASE_URL":"postgresql://synthetic/capture"}
+        with patch.dict(os.environ,env,clear=True),patch("golden_data.calendar_bridge.reconcile",side_effect=CalendarLedgerMissing()), \
+                patch("golden_data.calendar_bridge.read_receipt_candidates",return_value=([],0,0)), \
+                patch("golden_data.calendar_bridge._record_status") as recorder:
+            self.assertEqual(sync()["eligible"],0)
+            self.assertEqual(recorder.call_args.args[2],"waiting_receipt")
+
+    def test_only_missing_read_relation_triggers_special_exception(self):
+        class MissingRelation(RuntimeError):
+            sqlstate="42P01"
+        class PermissionFailure(RuntimeError):
+            sqlstate="42501"
+        with patch("golden_data.calendar_bridge.db_session",side_effect=MissingRelation()):
+            with self.assertRaises(CalendarLedgerMissing):
+                read_candidates("synthetic",NOW)
+        with patch("golden_data.calendar_bridge.db_session",side_effect=PermissionFailure()):
+            with self.assertRaises(PermissionFailure):
+                read_candidates("synthetic",NOW)
+
 
 class SQLiteCalendarTests(CalendarContract,unittest.TestCase):
     def setUp(self):
@@ -220,7 +326,45 @@ class PostgreSQLCalendarTests(CalendarContract,unittest.TestCase):
         init_db(self.target)
         self.setup_tables()
 
+    def test_real_split_postgres_schema_receipt_to_canonical_events(self):
+        """Simulate separate configured databases with real SQLSTATE and transactions."""
+        import psycopg
+        from psycopg import sql
+        url=os.environ["GTA_TEST_POSTGRES_URL"]
+        schema="calendar_canonical_"+uuid.uuid4().hex
+        with psycopg.connect(url,autocommit=True) as con:
+            con.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+        def cleanup():
+            with psycopg.connect(url,autocommit=True) as con:
+                con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
+        self.addCleanup(cleanup)
+        parts=urlsplit(url)
+        query=parse_qsl(parts.query,keep_blank_values=True)
+        query.append(("options","-csearch_path="+schema))
+        canonical=urlunsplit(parts._replace(query=urlencode(query)))
+        init_db(canonical)  # events exists; intentionally no Jornada tables
+        current=datetime.now(timezone.utc)
+        observed=current-timedelta(minutes=10)
+        start=current+timedelta(days=1)
+        self.cache_revision("nba",observed)
+        game=self.game();game["start"]=start.isoformat();game["market"]["oldest"]=observed.isoformat()
+        self.assertEqual(save_capture(self.target,"nba","odds",observed,{"split":game},calendar_receipt=True),1)
+        with patch.dict(os.environ,{"RENDER":"true","GOLDEN_PERSONAL_MODE":"1",
+                         "DATABASE_URL":canonical,"GOLDEN_DAY_DATABASE_URL":self.target},clear=True):
+            self.assertEqual(sync()["inserted"],1)
+            self.assertEqual(sync()["unchanged"],1)
+        with db_session(canonical) as db:
+            row=db.execute("SELECT * FROM events WHERE external_id='split'").fetchone()
+            self.assertEqual(row["source"],"the_odds_api")
+            self.assertEqual(row["updated_at"],observed.isoformat())
+            self.assertIsNone(row["home_score"])
+        with db_session(self.target) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) AS n FROM events").fetchone()["n"],0)
+            state=json.loads(db.execute("SELECT data FROM model_cache WHERE name=?",(STATUS_KEY,)).fetchone()["data"])
+        self.assertEqual((state["state"],state["source_mode"],state["matched_scopes"]),("partial_receipts","receipt",1))
+
 
 if __name__=="__main__":
     unittest.main()
+
 
