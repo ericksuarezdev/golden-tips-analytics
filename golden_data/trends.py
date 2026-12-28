@@ -131,13 +131,37 @@ def metrics(scope,mode):
     if src=="puckapi": result.update({k:v for k,v in NHL_METRICS.items() if k not in ("pts","goals_against","shots_against")})
     return result
 
+def detail_capture_status(target,source,league):
+    """Last attempted UTC cycle, not a claim that source coverage is complete.
+
+    Keep the optional status lookup separate from the catalog transaction:
+    an unavailable run ledger must not hide previously saved detail records.
+    """
+    try:
+        with db_session(target) as db:
+            row=db.execute("""SELECT state,cycle,observed_at FROM golden_detail_runs
+                WHERE source=? AND competition=? ORDER BY cycle DESC LIMIT 1""",
+                (source,league)).fetchone()
+        if not row: return {"state":"not-recorded"}
+        state=row["state"]
+        if state not in ("started","complete","unchanged","partial","failed"):
+            return {"state":"unavailable"}
+        cycle=datetime.strptime(row["cycle"],"%Y-%m-%d").date().isoformat()
+        if cycle!=row["cycle"]: return {"state":"unavailable"}
+        observed=iso(row["observed_at"])
+        if observed.date().isoformat()!=cycle: return {"state":"unavailable"}
+        return {"state":state,"cycle":cycle,"observed_at":observed.isoformat()}
+    except Exception:
+        # Never return SQL errors, DSNs, provider response bodies or raw data.
+        return {"state":"unavailable"}
+
 def catalog(target,scope,mode,now,cache=None):
     _,src,sport,league=SOURCES[scope]
     available=metrics(scope,mode)
     lo=cutoff(date_local(now)).isoformat()
     today=date_local(now).isoformat()
     items={}; teams={}; seasons=set(); events=[]
-    captured=None; partial=False
+    captured=None; partial=False; capture_run=None
     if src=="sportscore":
         cache=cache if cache is not None else cache_for(target,scope,now)
         if cache:
@@ -156,11 +180,14 @@ def catalog(target,scope,mode,now,cache=None):
         else: partial=True
     elif src in DETAIL_SOURCES:
         partial=True
+        capture_run=detail_capture_status(target,src,league)
         with db_session(target) as db:
-            rows=db.execute("""SELECT home_team AS team,season,observed_at FROM golden_detail_games
+            rows=db.execute("""SELECT team,season,MAX(observed_at) AS observed_at FROM (
+                SELECT home_team AS team,season,observed_at FROM golden_detail_games
                 WHERE source=? AND competition=? AND game_date BETWEEN ? AND ?
-                UNION SELECT away_team AS team,season,observed_at FROM golden_detail_games
-                WHERE source=? AND competition=? AND game_date BETWEEN ? AND ?""",
+                UNION ALL SELECT away_team AS team,season,observed_at FROM golden_detail_games
+                WHERE source=? AND competition=? AND game_date BETWEEN ? AND ?
+                ) AS teams GROUP BY team,season""",
                 (src,league,lo,today,src,league,lo,today)).fetchall()
             if rows: captured=max(r["observed_at"] for r in rows)
             if mode=="player":
@@ -199,7 +226,7 @@ def catalog(target,scope,mode,now,cache=None):
             "periods":(PERIODS if (src=="sportscore" and sport=="nba" and mode!="player") else
                 {"game":PERIODS["game"],"h1":PERIODS["h1"]} if src=="openfootball-json" and mode!="player" else {"game":PERIODS["game"]}),
             "events":sorted(events,key=lambda g:g["start"])[:30],"captured":captured,"partial":partial,
-            "credit":CREDITS[src],"scope":scope}
+            "credit":CREDITS[src],"scope":scope,"capture_run":capture_run}
 
 def score_pair(game,period):
     if period=="game": return game.get("score",[None,None])
