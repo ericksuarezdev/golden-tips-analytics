@@ -73,6 +73,19 @@ class Journey(unittest.TestCase):
         self.assertEqual(data,refresh(self.db,"test-key","epl","odds",self.now+timedelta(hours=12)))
         self.assertEqual(get.call_count,2)
 
+    @patch("golden_data.matchday.requests.get")
+    def test_private_capture_writes_receipt_without_extra_provider_calls(self,get):
+        from golden_data.calendar_bridge import read_receipt_candidates
+        get.return_value.status_code=200
+        get.return_value.json.return_value=[self.game]
+        with patch.dict(os.environ,GOLDEN_PERSONAL_MODE="1"):
+            refresh(self.db,"test-key","epl","odds",self.now)
+            refresh(self.db,"test-key","epl","odds",self.now)
+        self.assertEqual(get.call_count,1)
+        entries,rejected,matched=read_receipt_candidates(self.db,self.now+timedelta(minutes=1))
+        self.assertEqual((len(entries),rejected,matched),(1,0,1))
+        self.assertEqual(entries[0]["external_id"],"internal")
+
     def test_public(self):
         c=Client(app)
         with patch.dict(os.environ,RENDER="false"):
@@ -173,4 +186,5 @@ class Journey(unittest.TestCase):
         local, visitor=current["internal"]["market"]["rows"]
         self.assertLess(local["delta"],0)
         self.assertEqual(local["delta"],-visitor["delta"])
+
 
