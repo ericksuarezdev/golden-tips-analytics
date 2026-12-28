@@ -10,13 +10,17 @@ SELECT updated AS run_started_at,
  status->>'state' AS run_state,
  status->'counts' AS counts,
  status->>'error_type' AS error_type,
+ status->>'source_mode' AS calendar_source_mode,
+ status->>'matched_scopes' AS receipt_scopes,
  CASE WHEN updated IS NULL THEN 'absent'
       WHEN updated::timestamptz > now()+interval '5 minutes' THEN 'future'
       WHEN updated::timestamptz < now()-interval '36 hours' THEN 'stale'
       WHEN status->>'state'='started' THEN 'incomplete'
       WHEN status->>'state' IN ('error','missing_canonical') THEN 'failed'
+      WHEN status->>'state' IN ('waiting_receipt','partial_receipts') THEN status->>'state'
       WHEN status->>'state'='no_candidates' THEN 'no_candidates'
       WHEN status->>'state'='ok' AND (status->'counts'->>'conflicts')::int > 0 THEN 'conflicts'
       WHEN status->>'state'='ok' THEN 'completed'
       ELSE 'unknown' END AS health
 FROM report;
+
