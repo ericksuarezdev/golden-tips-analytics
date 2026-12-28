@@ -46,16 +46,21 @@ class WorkerSchedulerTests(unittest.TestCase):
     @patch("golden_data.public_update.refresh")
     @patch("golden_data.cups.sync_partial")
     @patch("golden_data.extended_capture.sync")
+    @patch("golden_data.calendar_bridge.sync")
     @patch("golden_data.matchday.sync_current")
     @patch("golden_data.multi_source.schedule_all")
     def test_private_capture_survives_archive_initialization_failure(
-        self, supplemental, jornada, extended, cups, refresh
+        self, supplemental, jornada, calendar, extended, cups, refresh
     ):
         snapshot = Mock(side_effect=RuntimeError("storage"))
+        observed_order=Mock()
+        observed_order.attach_mock(jornada,"jornada")
+        observed_order.attach_mock(calendar,"calendar")
         with self.assertLogs(updater.log, "WARNING"):
             updater.run(snapshot)
-        for stage in (supplemental, jornada, extended, cups, snapshot):
+        for stage in (supplemental, jornada, calendar, extended, cups, snapshot):
             stage.assert_called_once_with()
+        self.assertEqual([call[0] for call in observed_order.mock_calls],["jornada","calendar"])
         refresh.assert_not_called()
 
     @patch("golden_data.public_update.start_worker_scheduler")
