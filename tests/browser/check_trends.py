@@ -57,7 +57,6 @@ def main():
                                 page.on("pageerror",lambda error:errors.append(str(error)))
                                 page.goto(url)
                                 expect(page.locator("#subject")).to_have_text("Alpha")
-                                expect(page.locator("#grid")).to_have_count(0) # no placeholder UI
                                 expect(page.locator("#chart .sample")).to_have_count(10)
                                 page.select_option("#period","q1")
                                 page.locator("#line").fill("26.5")

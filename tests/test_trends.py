@@ -117,8 +117,9 @@ class TrendsTests(unittest.TestCase):
         from signal_portal import portal
         from werkzeug.test import Client
         from werkzeug.wrappers import Response
+        from flask import Flask
         password="synthetic-trend-unit-only"
-        with patch.dict(os.environ,{"GOLDEN_PERSONAL_MODE":"1","APP_PASSWORD":password,
+        with patch.object(portal,"wsgi_app",Flask.wsgi_app.__get__(portal,Flask)),patch.dict(os.environ,{"GOLDEN_PERSONAL_MODE":"1","APP_PASSWORD":password,
                                     "GOLDEN_DAY_DATABASE_URL":self.target}):
             with patch("signal_portal.is_postgres",return_value=True),patch("signal_portal.datetime") as clock:
                 clock.now.return_value=NOW
@@ -132,7 +133,7 @@ class TrendsTests(unittest.TestCase):
                 self.assertEqual(res.status_code,200);self.assertEqual(res.json["summary"]["hits"],2)
                 self.assertEqual(client.get("/signals/trends/series?scope=epl-history&entity=A&metric=unknown",headers=headers).status_code,400)
                 self.assertEqual(client.get("/signals/trends/props",headers=headers).status_code,200)
-        with patch.dict(os.environ,{"GOLDEN_PERSONAL_MODE":"0"}):
+        with patch.object(portal,"wsgi_app",Flask.wsgi_app.__get__(portal,Flask)),patch.dict(os.environ,{"GOLDEN_PERSONAL_MODE":"0"}):
             self.assertEqual(portal.test_client().get("/signals/trends/options").status_code,404)
     def test_props_only_current_separate(self):
         for age in (1,13):
