@@ -148,12 +148,15 @@ def sync():
     if (os.getenv("RENDER") != "true" or os.getenv("GOLDEN_PERSONAL_MODE") != "1"
             or os.getenv("GOLDEN_CALENDAR_BRIDGE", "1") != "1"):
         return None
-    ledger = os.getenv("GOLDEN_DAY_DATABASE_URL") or os.getenv("DATABASE_URL", "")
-    events = os.getenv("DATABASE_URL", "")
-    if not is_postgres(ledger) or not is_postgres(events):
-        log.warning("Calendar bridge requires both persistent PostgreSQL targets")
+    # The capture credential is deliberately INSERT-only on the ledger.
+    # Both tables already exist in the canonical PostgreSQL database used by
+    # the private journal. Read only the normalized projection through that
+    # same connection; do not expand the capture role or copy across databases.
+    target = os.getenv("DATABASE_URL", "")
+    if not is_postgres(target):
+        log.warning("Calendar bridge requires the canonical persistent PostgreSQL target")
         return None
-    counts = reconcile(ledger, events, datetime.now(timezone.utc))
+    counts = reconcile(target, target, datetime.now(timezone.utc))
     log.info("Private calendar bridge eligible=%d inserted=%d refreshed=%d unchanged=%d conflicts=%d rejected=%d",
              *(counts[key] for key in ("eligible","inserted","refreshed","unchanged","conflicts","rejected")))
     return counts
