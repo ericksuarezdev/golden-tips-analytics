@@ -66,6 +66,11 @@ def personal_mode_enabled():
     value = os.environ.get("GOLDEN_PERSONAL_MODE", "0")
     if value not in {"0", "1"}:
         raise RuntimeError("GOLDEN_PERSONAL_MODE must be 0 or 1.")
+    # The deployed Golden Personal beta must never fall back to the archive
+    # when its mode is omitted or explicitly disabled. Render supplies RENDER
+    # automatically; local archive development remains available.
+    if os.environ.get("RENDER") == "true" and value != "1":
+        raise RuntimeError("Render requires GOLDEN_PERSONAL_MODE=1 for Golden Personal.")
     return value == "1"
 
 

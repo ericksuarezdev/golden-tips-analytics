@@ -109,6 +109,30 @@ class PersonalAccessTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 personal_mode_enabled()
 
+    def test_render_requires_explicit_personal_mode(self):
+        for value in (None, "0", "", "true"):
+            with self.subTest(value=value), patch.dict(os.environ, {
+                "RENDER": "true", "APP_PASSWORD": PASSWORD,
+            }, clear=True):
+                if value is not None:
+                    os.environ["GOLDEN_PERSONAL_MODE"] = value
+                with self.assertRaises(RuntimeError):
+                    personal_mode_enabled()
+                with self.assertRaises(RuntimeError):
+                    protect_personal(self.downstream)
+
+        with patch.dict(os.environ, {
+            "RENDER": "true", "GOLDEN_PERSONAL_MODE": "1", "APP_PASSWORD": PASSWORD,
+        }, clear=True):
+            self.assertTrue(personal_mode_enabled())
+            guarded = protect_personal(self.downstream)
+        self.assertEqual(self.request(app=guarded)[0], "401 Unauthorized")
+
+    def test_local_archive_default_remains_available(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertFalse(personal_mode_enabled())
+            self.assertIs(protect_personal(self.downstream), self.downstream)
+
     def test_disabled_mode_preserves_existing_behavior(self):
         with patch.dict(os.environ, {"GOLDEN_PERSONAL_MODE": "0"}):
             self.assertIs(protect_personal(self.downstream), self.downstream)
