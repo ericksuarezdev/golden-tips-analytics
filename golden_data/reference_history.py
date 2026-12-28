@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import re
+from collections import defaultdict
 from datetime import date, datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -124,6 +125,71 @@ def local_batches(directory, now):
                 yield build("openfootball-json",comp,season,path.read_bytes(),url,{"git_revision":PIN},now)
 
 
+def current_nba_matches(snapshot):
+    """Reconcile the reviewed 2026–27 regular-season team logs, not their standings.
+    One exact reciprocal observation from each team is required; do not impute.
+    """
+    if (snapshot.get("license") != CCBYSA or
+        snapshot.get("revision_url_prefix") != "https://en.wikipedia.org/w/index.php?oldid=" or
+        snapshot.get("attribution") != "English Wikipedia contributors; changes: game dates, team names, final scores and home/away normalized"):
+        raise ValueError("missing current NBA licensing or attribution")
+    if snapshot.get("season") != "2026-27":
+        raise ValueError("invalid current NBA season")
+    end = date.fromisoformat(snapshot["as_of"])
+    if not date(2026,10,20) <= end <= date(2027,4,30):
+        raise ValueError("invalid current NBA snapshot date")
+    teams = set(json.loads((ROOT.parent/"tools"/"teams.json").read_text()))
+    if len(teams) != 30 or set(snapshot["logs"]) != teams or set(snapshot["revisions"]) != teams:
+        raise ValueError("incomplete current NBA provenance")
+    if any(not isinstance(v,str) or not re.fullmatch(r"[1-9][0-9]{5,}",v)
+           for v in snapshot["revisions"].values()) or len(set(snapshot["revisions"].values())) != 30:
+        raise ValueError("invalid current NBA revisions")
+    observations = defaultdict(list)
+    for name, log in snapshot["logs"].items():
+        wins, losses = log["wins"], log["losses"]
+        if any(type(n) is not int or n < 0 for n in (wins, losses)) or not 1 <= wins+losses <= 82:
+            raise ValueError("invalid NBA record count")
+        if not isinstance(log["rows"],list) or len(log["rows"]) != wins+losses:
+            raise ValueError("incomplete current NBA team log")
+        seen = set()
+        for day, other, x, y, away in log["rows"]:
+            d = date.fromisoformat(day)
+            if not date(2026,10,20) <= d <= end or other not in teams or other == name:
+                raise ValueError("invalid current NBA game")
+            if not all(type(n) is int and 0 < n <= 300 for n in (x,y)) or x == y or type(away) is not bool:
+                raise ValueError("invalid current NBA final")
+            key = (day,*sorted((name,other)))
+            if key in seen:
+                raise ValueError("duplicate current NBA team observation")
+            seen.add(key)
+            # The 2026 NBA Cup championship does not count toward the regular season.
+            if day == "2026-12-11" and set(key[1:]) == {"Boston Celtics","San Antonio Spurs"}:
+                continue
+            observations[key].append((name,other,x,y,away))
+    matches = []
+    excluded = 0
+    for (day,*_), rows in sorted(observations.items()):
+        if len(rows) != 2:
+            excluded += 1
+            continue
+        a,b = rows
+        if b != (a[1],a[0],a[3],a[2],not a[4]):
+            excluded += 1
+            continue
+        home, away = (b,a) if a[4] else (a,b)
+        matches.append(dict(date=day,team1=home[0],team2=away[0],score=[home[2],away[2]]))
+    return matches,excluded
+
+
+def current_nba_batch(now):
+    snapshot = json.loads((ROOT/"nba-current-2027.json").read_text())
+    matches, _ = current_nba_matches(snapshot)
+    revisions = {name:"https://en.wikipedia.org/w/index.php?oldid="+rev
+                 for name,rev in snapshot["revisions"].items()}
+    return build("wiki-nba","nba",snapshot["season"],compact(matches).encode(),
+                 "https://en.wikipedia.org/wiki/2026%E2%80%9327_NBA_season",revisions,now)
+
+
 def nba_batches(now):
     files=[("nba",json.loads(gzip.decompress((ROOT/"nba.json.gz").read_bytes()))),
            ("nba-playoffs",json.loads((ROOT/"postseason.json").read_bytes()))]
@@ -139,13 +205,25 @@ def nba_batches(now):
                 url="https://en.wikipedia.org/w/index.php?oldid="+part["revision"]
                 revisions={"playoffs":url}
             yield build("wiki-nba",comp,season,compact(matches).encode(),url,revisions,now)
+    yield current_nba_batch(now)
 
 
 def save(target, manifest, rows):
     from app.db import db_session, is_postgres
     if not rows:
         return 0
+    current_nba = manifest[:3] == ("wiki-nba","nba","2026-27")
+    def existing(db):
+        return {(r["game_date"],r["home_team"],r["away_team"]):(r["home_score"],r["away_score"])
+                for r in db.execute("""SELECT game_date,home_team,away_team,home_score,away_score
+                    FROM golden_reference_finals WHERE source=? AND competition=? AND season=?""",
+                    manifest[:3]).fetchall()}
     with db_session(target) as db:
+        if current_nba:
+            incoming = {(r[4],r[5],r[6]):(r[7],r[8]) for r in rows}
+            old = existing(db)
+            if any(incoming.get(key) != score for key,score in old.items()):
+                raise ValueError("current NBA historical correction requires review")
         db.execute("INSERT INTO golden_reference_imports ("+",".join(IMPORT_COLS)+") VALUES ("+
                    ",".join("?" for _ in IMPORT_COLS)+") ON CONFLICT DO NOTHING",manifest)
         step=350 if is_postgres(target) else 65
@@ -155,9 +233,12 @@ def save(target, manifest, rows):
             batch=rows[i:i+step]
             sql="INSERT INTO golden_reference_finals ("+",".join(FINAL_COLS)+") VALUES "+",".join(
                 "("+",".join("?" for _ in FINAL_COLS)+")" for _ in batch)
-            db.execute(sql+" ON CONFLICT ("+",".join(pk)+") DO UPDATE SET "+change+
-                       " WHERE golden_reference_finals.observed_at<=excluded.observed_at",
+            action = " DO NOTHING" if current_nba else (
+                " DO UPDATE SET "+change+" WHERE golden_reference_finals.observed_at<=excluded.observed_at")
+            db.execute(sql+" ON CONFLICT ("+",".join(pk)+")"+action,
                        tuple(v for r in batch for v in r))
+        if current_nba and existing(db) != incoming:
+            raise ValueError("current NBA persistence conflict")
     return len(rows)
 
 
@@ -220,7 +301,12 @@ def sync():
             "SELECT source,competition,season,checksum FROM golden_reference_imports WHERE source='wiki-nba'").fetchall()}
     for manifest,rows in nba_batches(now):
         if rows and manifest[:4] not in known:
-            save(target,manifest,rows)
+            try:
+                save(target,manifest,rows)
+            except ValueError as exc:
+                if manifest[:3] != ("wiki-nba","nba","2026-27"):
+                    raise
+                LOG.warning("Current NBA snapshot refused: %s",type(exc).__name__)
     update_football(target,now,read)
 
 
