@@ -1,5 +1,6 @@
 """Historical pregame market baseline; no provider/network calls."""
 import json
+import os
 import tempfile
 import unittest
 from datetime import datetime,timedelta,timezone
@@ -7,7 +8,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from app.db import db_session
-from golden_data.nba_market_audit import report,read_report
+from golden_data.nba_market_audit import (report,read_report,read_owner_snapshot,
+    validate_owner_snapshot,OWNER_CACHE_KEY)
 
 NOW=datetime(2026,12,28,18,tzinfo=timezone.utc)
 START=NOW-timedelta(hours=5)
@@ -100,6 +102,94 @@ class NBAAuditTests(unittest.TestCase):
             self.assertEqual(result["counts"]["matched"],1)
             self.assertEqual(result["counts"]["observations"],2)
             self.assertNotIn("Home",json.dumps(result))
+
+
+class OwnerSnapshotTests(unittest.TestCase):
+    def sample(self):
+        return report([row("same","odds"),row("same","scores")],NOW)
+
+    def test_fresh_aggregate_has_no_event_details(self):
+        data=self.sample()
+        result=validate_owner_snapshot(data,NOW.isoformat(),NOW+timedelta(hours=1))
+        self.assertEqual(result["counts"]["matched"],1)
+        self.assertEqual(result["status"],"insufficient")
+        self.assertEqual(result["source_mode"],"owner_aggregate_cache")
+        self.assertNotIn("external_id",json.dumps(result))
+
+    def test_stale_future_or_mismatched_stamp_rejected(self):
+        data=self.sample()
+        for updated,now in ((NOW,NOW+timedelta(hours=37)),
+                            (NOW,NOW-timedelta(seconds=1)),
+                            (NOW+timedelta(seconds=1),NOW)):
+            with self.subTest(updated=updated,now=now), self.assertRaises(ValueError):
+                validate_owner_snapshot(data,updated,now)
+
+    def test_untrusted_cache_contract_and_metrics_rejected(self):
+        for mutation in (
+            lambda d: d.update(status="evaluated"),
+            lambda d: d.update(extra_event="Synthetic"),
+            lambda d: d["counts"].update(matched=2),
+            lambda d: d["metrics"].update(brier=float("nan")),
+            lambda d: d.update(warning="untrusted text"),
+            lambda d: d["metrics"].update(raw_odds=[2.0,1.5]),
+            lambda d: d.update(status="limited"),
+        ):
+            data=self.sample();mutation(data)
+            with self.assertRaises(ValueError):
+                validate_owner_snapshot(data,NOW,NOW)
+
+    def test_cache_absent_invalid_or_stale_does_not_return_metrics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target=str(Path(tmp)/"cache.db")
+            with db_session(target) as con:
+                con.execute("CREATE TABLE model_cache(name TEXT PRIMARY KEY,updated TEXT,data TEXT)")
+            self.assertIsNone(read_owner_snapshot(target,NOW))
+            with db_session(target) as con:
+                con.execute("INSERT INTO model_cache VALUES (?,?,?)",
+                    (OWNER_CACHE_KEY,NOW.isoformat(),json.dumps(self.sample())))
+            self.assertEqual(read_owner_snapshot(target,NOW)["counts"]["matched"],1)
+            self.assertIsNone(read_owner_snapshot(target,NOW+timedelta(hours=37)))
+            with db_session(target) as con:
+                con.execute("UPDATE model_cache SET data=? WHERE name=?",('{"unexpected":true}',OWNER_CACHE_KEY))
+            self.assertIsNone(read_owner_snapshot(target,NOW))
+
+
+@unittest.skipUnless(os.getenv("GTA_TEST_POSTGRES_URL"),"Isolated PostgreSQL test URL required.")
+class OwnerSQLTests(unittest.TestCase):
+    def test_sql_matches_python_reference_and_rejects_invalid_records(self):
+        import psycopg
+        rows=[
+            row("exact","odds",p=.4),row("exact","scores"),
+            row("shift","odds"),row("shift","scores",start=START+timedelta(minutes=4)),
+            row("team","odds"),row("team","scores",home="Different"),
+            row("late","odds",start=START+timedelta(minutes=4),observed=START+timedelta(minutes=1)),
+            row("late","scores"),row("no-final","odds"),row("no-quote","scores"),
+            row("conflict","odds"),row("conflict","scores"),
+            row("conflict","scores",observed=START+timedelta(hours=4),score=(100,110)),
+            row("tie","odds"),row("tie","scores",score=(100,100)),
+            row("badjson","odds"),row("badjson","scores"),
+            row("bad-time","odds"),row("bad-time","scores"),
+            row("other","scores",league="epl"),
+            row("out-of-window","scores",start=NOW-timedelta(days=100)),
+            row("future","scores",start=NOW,observed=NOW+timedelta(hours=1))]
+        rows[-6]["payload"]="{not-json"
+        rows[-5]["observed_at"]="bad-time"
+        rows.append(row("","odds"))
+        expected=report(rows,NOW)
+        fields=("source","league","kind","external_id","start_time","observed_at","home_team","away_team","payload")
+        sql=(Path(__file__).resolve().parents[1]/"scripts"/"nba_market_owner_report.sql").read_text()
+        sql=sql.replace("statement_timestamp()","'2026-12-28T18:00:00+00:00'::timestamptz")
+        with psycopg.connect(os.environ["GTA_TEST_POSTGRES_URL"]) as conn:
+            conn.execute("CREATE TEMP TABLE golden_day_observations ("+",".join(f+" text" for f in fields)+")")
+            with conn.cursor() as cursor:
+                cursor.executemany("INSERT INTO golden_day_observations VALUES ("+",".join(["%s"]*len(fields))+")",
+                    [tuple(r[f] for f in fields) for r in rows])
+            actual=conn.execute(sql).fetchone()[0]
+        self.assertEqual(actual["counts"],expected["counts"])
+        self.assertEqual(actual["status"],expected["status"])
+        for k,v in expected["metrics"].items():
+            self.assertAlmostEqual(actual["metrics"][k],v,places=10)
+        self.assertEqual(validate_owner_snapshot(actual,actual["as_of"],NOW)["source_mode"],"owner_aggregate_cache")
 
 
 if __name__=="__main__":

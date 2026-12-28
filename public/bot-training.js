@@ -92,6 +92,11 @@ async function loadNbaAudit(){
         const r=await fetch("/signals/training/nba-market-audit",{credentials:"same-origin",cache:"no-store"});
         if(!r.ok)throw new Error("Auditoría NBA temporalmente no disponible.");
         const a=await r.json(),c=a.counts;
+        if(a.status==="pending"){
+            el("audit-status").textContent="No hay un informe agregado vigente. Se ocultaron las métricas hasta verificar una nueva lectura.";
+            el("audit-retry").hidden=false;
+            return;
+        }
         if(a.status==="limited"){
             el("audit-status").textContent="La ventana supera el límite de evaluación. No se muestran resultados parciales.";
             return;
@@ -107,6 +112,12 @@ async function loadNbaAudit(){
             el("audit-loss").textContent=decimal.format(a.metrics.log_loss);
         }
         el("audit-status").textContent=a.status==="evaluated"?"Referencia evaluada; no es una validación de Golden Bot.":"Muestra insuficiente: "+int.format(c.matched)+" / "+int.format(a.min_evaluation_samples)+" partidos.";
+        if(a.source_mode==="owner_aggregate_cache"){
+            const stamp=new Date(a.as_of);
+            if(Number.isFinite(stamp.getTime())){
+                el("audit-status").textContent+=" Informe agregado verificado: "+new Intl.DateTimeFormat("es-CO",{timeZone:"America/Bogota",dateStyle:"medium",timeStyle:"short"}).format(stamp)+" (Colombia).";
+            }
+        }
         el("audit-content").hidden=false;
     }catch(e){el("audit-status").textContent=e.message||"Auditoría NBA no disponible.";el("audit-retry").hidden=false;}
 }

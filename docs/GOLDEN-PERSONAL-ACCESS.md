@@ -201,4 +201,45 @@ captura autorizada real; no consumir créditos extra ni sembrar marcas falsas.
 Un comprobante parcial nunca se presenta como captura completa. Verificar
 por separado las revisiones y filas de `events` en su destino efectivo.
 
+### Auditoría NBA con un agregado de propietario
 
+Cuando el ledger canónico no existe en el destino configurado (SQLSTATE
+42P01) o el rol no tiene permiso de lectura (42501), el endpoint privado
+puede consultar **solo** el agregado almacenado bajo
+`gd-nba-market-owner-audit-v1` en el `model_cache` del destino explícito
+`GOLDEN_DAY_DATABASE_URL`. Esta alternativa no se usa para ocultar errores
+de conexión, consultas defectuosas u otros fallos. No se prueban credenciales
+ni se amplían privilegios del servicio. Si falta una instantánea vigente,
+la tarjeta anuncia que el informe está pendiente y no muestra cifras.
+
+`scripts/nba_market_owner_report.sql` es una consulta de lectura para el
+propietario previamente autorizado del ledger (PostgreSQL 16+). Calcula
+solo un agregado JSON en la base de datos: fuente, ventana UTC, conteos,
+clasificación y métricas. No extrae identidades, cuotas, marcadores,
+payloads individuales ni credenciales. Usa los mismos filtros conservadores
+del motor Python y no presenta métricas parciales al superar 10.000 filas.
+Los casos ambiguos se excluyen; el test PostgreSQL compara el resultado con
+el motor sobre registros sintéticos, incluidas fechas y datos inválidos.
+
+Procedimiento operativo, sin tareas nuevas ni llamadas a proveedores:
+
+1. Ejecutar la consulta **SELECT** exacta en el ledger autorizado bajo
+   control del propietario; verificar que responde un único informe.
+2. Validar ese agregado con `validate_owner_snapshot` (marca UTC, ventana
+   de 90 días, valores finitos, conteos coherentes y estructura cerrada).
+   Si no cumple, no publicarlo. Nunca guardar datos subyacentes en el caché
+   ni el repositorio.
+3. En el destino de caché ya autorizado publicar únicamente esa instantánea
+   con `name='gd-nba-market-owner-audit-v1'`, `updated=report.as_of` y
+   `data=JSON del informe`, usando INSERT con conflicto condicionado a que
+   la fecha no retroceda. No tocar los demás registros de `model_cache`.
+   Mantener el recurso privado; como máximo una renovación diaria en el
+   flujo operativo existente y solo si una consulta nueva la justifica.
+4. Confirmar la lectura por la ruta privada y comprobar que no hay métricas
+   al faltar, caducar (>36 h), adelantarse al reloj o alterarse el informe.
+   No falsear la marca de observación; un informe antiguo no demuestra
+   una captura nueva.
+
+La alternativa no sustituye a la auditoría directa cuando esta funciona,
+no cambia las condiciones de fuente o uso y no entrena un modelo. El
+consenso retrospectivo de NBA no es una señal predictiva de Golden Bot.

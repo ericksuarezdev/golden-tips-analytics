@@ -200,14 +200,27 @@ def training_status():
 @portal.get("/signals/training/nba-market-audit")
 def nba_market_audit():
     """Owner-only aggregate; no odds, game identities or scores returned."""
-    from golden_data.nba_market_audit import read_report
+    from golden_data.nba_market_audit import read_report, read_owner_snapshot
     target = os.getenv("DATABASE_URL","")
-    if not is_postgres(target):
+    cache_target = os.getenv("GOLDEN_DAY_DATABASE_URL","")
+    if is_postgres(target):
+        try:
+            result = read_report(target)
+            return jsonify({**result,"source_mode":"direct_ledger"})
+        except Exception as exc:
+            # Only missing ledger/insufficient SELECT permits a fallback.
+            # Network, malformed query and other failures stay visible.
+            if getattr(exc,"sqlstate",None) not in ("42P01","42501"):
+                return jsonify(error="Auditoría NBA temporalmente no disponible."),503
+    if not is_postgres(cache_target):
         return jsonify(error="Auditoría NBA persistente no disponible."),503
     try:
-        return jsonify(read_report(target))
+        result = read_owner_snapshot(cache_target)
     except Exception:
         return jsonify(error="Auditoría NBA temporalmente no disponible."),503
+    if result is None:
+        return jsonify(status="pending", source_mode="owner_aggregate_cache")
+    return jsonify(result)
 
 
 @portal.get("/signals/trends/")
