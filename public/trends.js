@@ -67,7 +67,7 @@
      catalog=data;search(entity);
      fill("opponent",data.opponents,"Cualquiera",opponent);
      fill("season",data.seasons.map(s=>({id:s,label:s})),"Todas");
-     fill("metric",Object.entries(data.metrics).map(([id,label])=>({id,label})),null);
+     fill("metric",Object.entries(data.metrics).map(([id,label])=>({id,label})),null,mode==="player"?(data.metrics.pts?"pts":"passing_yards"):"score");
      periods();setDefaultLine();
      $("credit").textContent=data.credit+(data.captured?" · Captura "+time(data.captured):"");
      for(const id of ["opponent","season","metric","period"])$(id).disabled=!$(id).options.length;
