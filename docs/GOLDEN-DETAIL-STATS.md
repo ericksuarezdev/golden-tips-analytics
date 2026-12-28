@@ -18,3 +18,5 @@ La carpeta debe contener los CSV del SHA inicial. Sin carpeta, CLI usa el últim
 
 ## Diagnóstico de sincronización NHL
 El proceso registra fase y código seguro de fallo sin respuestas brutas ni secretos; conserva las observaciones anteriores si la actualización falla. Si la revisión no cambia y la licencia coincide, registra `unchanged` sin descargar CSV. No repite la captura dentro del mismo ciclo diario.
+
+Desde el 28/12: como máximo un reintento interno de cada descarga pública ante timeout, conexión interrumpida o HTTP 500/502/503/504 sin Retry-After. No se reintentan 403/429, respuestas sobredimensionadas, errores TLS, identidad/esquema o licencia. Sigue habiendo un ciclo diario persistente por fuente/competición; no se reabre un ciclo terminado, ni se modifica el presupuesto de proveedores autenticados. El diagnóstico transitorio del SHA `033a8a2755041eb2a24b5eef21ae285d7391664b` confirmó el hash de LICENSE y encabezados esperados, 618 juegos y 1.309 registros de porteros compatibles en una comprobación preliminar; no son filas importadas ni una prueba de la causa del fallo. La próxima captura real debe volver a validar todo con el importador.

@@ -278,20 +278,43 @@ def api_daily(target,source,league,now):
 
 class OpenFetchError(ValueError):
     """Safe diagnostic code only, never include response content or secrets."""
-    def __init__(self, code):
+    def __init__(self, code, retryable=False):
         self.code=code
+        self.retryable=retryable
         super().__init__(code)
 
 
-def fetch_open(url,limit):
+def _fetch_open_once(url,limit):
     with requests.get(url,timeout=(4,15),allow_redirects=False,stream=True,
                       headers={"User-Agent":"GoldenTipsAnalytics/1.0 (licensed xG archive)"}) as r:
-        if r.status_code!=200: raise OpenFetchError(f"http-{r.status_code}")
+        if r.status_code!=200:
+            # Respect provider backoff; no retry on 403/429 or Retry-After.
+            retryable=r.status_code in (500,502,503,504) and not r.headers.get("Retry-After")
+            raise OpenFetchError(f"http-{r.status_code}",retryable=retryable)
         buf=bytearray()
         for b in r.iter_content(32768):
             buf.extend(b)
             if len(buf)>limit: raise OpenFetchError("size-limit")
         return bytes(buf)
+
+
+def fetch_open(url,limit):
+    """At most one retry for transient transport/5xx of this open archive.
+
+    No replay for licensing, rate limits, content/schema failures, TLS errors
+    or oversized responses. Authenticated providers use request_json instead.
+    """
+    for attempt in range(2):
+        try:
+            return _fetch_open_once(url,limit)
+        except OpenFetchError as exc:
+            if attempt or not exc.retryable: raise
+        except requests.exceptions.SSLError:
+            raise
+        except (requests.exceptions.Timeout,requests.exceptions.ConnectionError,
+                requests.exceptions.ChunkedEncodingError):
+            if attempt: raise
+        time.sleep(1)
 
 
 def latest_puck_revision():
