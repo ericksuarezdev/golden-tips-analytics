@@ -243,3 +243,7 @@ Procedimiento operativo, sin tareas nuevas ni llamadas a proveedores:
 La alternativa no sustituye a la auditoría directa cuando esta funciona,
 no cambia las condiciones de fuente o uso y no entrena un modelo. El
 consenso retrospectivo de NBA no es una señal predictiva de Golden Bot.
+
+### Arranque privado obligatorio en Render
+
+En Render (`RENDER=true`), `GOLDEN_PERSONAL_MODE=1` es obligatorio: si falta o no es `1`, el arranque HTTP falla antes de habilitar el archivo público. También se exige `APP_PASSWORD` conforme a la validación existente. El archivo local, fuera de Render, conserva su modo anterior. El servicio comprobado usa `run:app`; este control es compartido por los puntos de entrada Flask y WSGI. No aplicar automáticamente el Blueprint histórico `render.yaml` ni sustituir las conexiones de base de datos del servicio existente: su comando y configuración deben revisarse contra producción por separado.
