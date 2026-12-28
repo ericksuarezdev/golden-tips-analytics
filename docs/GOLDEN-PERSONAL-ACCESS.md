@@ -71,3 +71,29 @@ contraseña de propietario en GitHub ni hacer una excepción de acceso a Jornada
 Un 200 únicamente confirma disponibilidad HTTP, no finalización del lote.
 Confirmar por separado las fechas y filas en Neon; en el plan gratuito,
 la suspensión del servicio o un reinicio durante el lote pueden interrumpirlo.
+
+
+## Calendario privado desde Jornada
+
+El planificador de `run:app` no arranca el programador legado de Flask.
+Después de Jornada, el puente de calendario copia únicamente identidad,
+competición, equipos y hora de partidos próximos desde las observaciones
+persistidas correspondientes a la revisión de caché vigente. Utiliza la
+identidad existente `the_odds_api` (sin reconstruir IDs) en `events`;
+conserva `observed_at` como `updated_at`. Solo se ejecuta en Render y modo
+Personal; `GOLDEN_CALENDAR_BRIDGE=0` lo deshabilita. Utiliza `DATABASE_URL`,
+la misma base canónica PostgreSQL del diario, donde ya existen ambas tablas.
+La conexión especializada de captura tiene permiso de inserción, no lectura
+del histórico; no se amplían sus permisos. No se copia entre bases distintas.
+No crea tablas, no consulta proveedores ni adquiere cuotas. Si falta acceso,
+el resto de las etapas
+sigue funcionando y se registra únicamente el tipo de error.
+
+Solo se aceptan capturas de hasta 36 horas y partidos futuros de hasta siete
+días. Repeticiones, cambios de identidad, estados no programados y resultados
+ya existentes no se sobrescriben. Cada liga mantiene la identidad de proveedor;
+si se detectan conflictos de fecha/equipos se conservan para revisión. El
+diario muestra un conteo separado de calendario reciente sin habilitar
+pronósticos: todavía se debe verificar la correspondencia de resultados y,
+especialmente, el marcador a 90 minutos del fútbol. El puente no copia
+marcadores, cuotas ni payloads ni certifica predicciones.

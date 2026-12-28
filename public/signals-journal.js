@@ -39,6 +39,11 @@ async function loadEvents(){
             $("event").append(option(String(e.event_id),e.home_team+" vs "+e.away_team+" · "+date(e.event_start)));
         }
         $("event-status").textContent=result.events.length?result.events.length+" eventos aptos para registro"+(result.limited?" (vista limitada).":"."):"No hay eventos próximos con calendario reciente y fuente admitida. No se inventan datos.";
+        const calendar=result.calendar_only||{};
+        const only=(calendar.football||0)+(calendar.nba||0);
+        if(only){
+            $("event-status").textContent+=" Jornada: "+only+(result.calendar_only_limited?"+":"")+" partidos con calendario reciente ("+(calendar.football||0)+" fútbol, "+(calendar.nba||0)+" NBA). Solo calendario; liquidación de este proveedor aún no validada.";
+        }
         $("forecast-fields").disabled=!events.size;showEvent();
     }catch(e){$("event-status").textContent=e.message;}
 }
@@ -109,3 +114,4 @@ $("metrics-form").addEventListener("submit",async event=>{
     }catch(error){$("metrics-status").textContent=error.message;}
 });
 loadEvents();loadJournal();
+

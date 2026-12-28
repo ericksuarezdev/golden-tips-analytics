@@ -140,6 +140,26 @@ def available_events(target, *, now=None):
               WHERE sport IN ('football','nba') AND source IN ('api_football','espn_nba')
               AND start_time>=? AND start_time<=? ORDER BY start_time,id LIMIT 1000""",
               (now.isoformat(), (now + MAX_LOOKAHEAD).isoformat())).fetchall()
+        # Jornada's verified calendar is useful without weakening the existing
+        # source-specific settlement contract. Count these separately; never
+        # offer them as selectable fixtures or create forecasts from them.
+        bridge = con.execute("""SELECT sport,start_time,updated_at FROM events
+              WHERE source='the_odds_api' AND sport IN ('football','nba')
+              AND status='scheduled' AND home_score IS NULL AND away_score IS NULL
+              AND result_observed_at IS NULL AND external_id IS NOT NULL
+              AND external_id<>'' AND start_time>=? AND start_time<=?
+              ORDER BY start_time,id LIMIT 1001""",
+              (now.isoformat(), (now + MAX_LOOKAHEAD).isoformat())).fetchall()
+    calendar_only = {"football": 0, "nba": 0}
+    from golden_data.calendar_bridge import MAX_AGE as BRIDGE_AGE
+    for row in bridge[:1000]:
+        try:
+            start = _utc(row["start_time"], "event_start")
+            observed = _utc(row["updated_at"], "fixture_updated_at")
+            if now - BRIDGE_AGE <= observed <= now < start <= now + MAX_LOOKAHEAD:
+                calendar_only[row["sport"]] += 1
+        except ValueError:
+            continue
     eligible = []
     for raw in rows:
         event = dict(raw)
@@ -151,6 +171,7 @@ def available_events(target, *, now=None):
                              market=market, selections=list(selections), home_team=home,
                              away_team=away, event_start=start.isoformat()))
     return {"events": eligible[:100], "limited": len(rows) == 1000 or len(eligible) > 100,
+            "calendar_only": calendar_only, "calendar_only_limited": len(bridge)>1000,
             "warning": WARNING}
 
 
@@ -359,3 +380,4 @@ def journal_metrics(target, *, sport, model_version, now=None):
                 as_of=current.isoformat()) if history else None
     return dict(sport=sport,market=market,model_version=version,states=states,
                 metrics=metrics,qualification="not_certified",warning=WARNING)
+

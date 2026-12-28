@@ -1,0 +1,174 @@
+"""Calendar bridge contract using synthetic private observations, no network."""
+import os
+import tempfile
+import unittest
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest.mock import patch
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+from app.db import db_session, init_db
+from app.engine.signal_journal import available_events, record_forecast, JournalConflict
+from golden_data.calendar_bridge import read_candidates, reconcile, sync
+from golden_data.market_journal import SCHEMA
+
+NOW = datetime(2026, 12, 28, 18, tzinfo=timezone.utc)
+OBS = NOW - timedelta(hours=2)
+START = NOW + timedelta(days=1)
+
+
+class CalendarContract:
+    def setup_tables(self):
+        with db_session(self.target) as db:
+            db.execute(SCHEMA)
+            db.execute("CREATE TABLE model_cache (name TEXT PRIMARY KEY,updated TEXT,data TEXT)")
+
+    def observation(self, key, league="nba", observed=OBS, start=START,
+                    kind="odds", home="Home", away="Away", cache=True):
+        observed = observed.isoformat() if isinstance(observed, datetime) else observed
+        start = start.isoformat() if isinstance(start, datetime) else start
+        with db_session(self.target) as db:
+            db.execute("""INSERT INTO golden_day_observations
+                (source,league,kind,external_id,observed_at,start_time,home_team,away_team,payload)
+                VALUES ('the-odds-api',?,?,?,?,?,?,?,'{}')""",
+                (league, kind, key, observed, start, home, away))
+            if cache:
+                db.execute("""INSERT INTO model_cache VALUES (?,?, '{}')
+                     ON CONFLICT(name) DO UPDATE SET updated=excluded.updated""",
+                     ("golden-day-v1-"+league+"-odds",observed))
+
+    def events(self):
+        with db_session(self.target) as db:
+            return [dict(r) for r in db.execute("SELECT * FROM events ORDER BY external_id").fetchall()]
+
+    def test_current_source_scoped_calendar_and_idempotence(self):
+        self.observation("a")
+        self.observation("b", league="epl")
+        self.observation("c", league="laliga")
+        report = reconcile(self.target,self.target,NOW)
+        self.assertEqual(report["inserted"],3)
+        rows = self.events()
+        self.assertEqual([r["league"] for r in rows],["NBA","EPL","La Liga - Spain"])
+        for row in rows:
+            self.assertEqual(row["source"],"the_odds_api")
+            self.assertEqual(row["updated_at"],OBS.isoformat())
+            self.assertIsNone(row["home_score"])
+            self.assertIsNone(row["result_observed_at"])
+        self.assertEqual(reconcile(self.target,self.target,NOW)["unchanged"],3)
+        self.assertEqual(len(self.events()),3)
+        options=available_events(self.target,now=NOW)
+        self.assertEqual(options["events"],[])
+        self.assertEqual(options["calendar_only"],{"football":2,"nba":1})
+        with self.assertRaises(JournalConflict):
+            record_forecast(self.target,dict(event_id=rows[0]["id"],model_version="test",
+                trained_until=(NOW-timedelta(days=2)).isoformat(),selection="home",probability=.6,
+                quote_source="test",odds_observed_at=OBS.isoformat(),market_odds=[1.8,2.1],
+                authorized_use=True,authorization_ref="Synthetic test"),now=NOW)
+
+    def test_observation_freshness_and_cache_revision(self):
+        self.observation("stale-batch")
+        self.observation("current",observed=OBS+timedelta(minutes=1))
+        self.observation("already-started",observed=OBS+timedelta(minutes=1),start=NOW)
+        self.observation("future",observed=NOW+timedelta(minutes=1),league="epl")
+        self.observation("too-old",observed=NOW-timedelta(hours=37),league="laliga")
+        candidates,rejected=read_candidates(self.target,NOW)
+        self.assertEqual([r["external_id"] for r in candidates],["current"])
+        self.assertEqual(rejected,3)
+        # A newer cache with no eligible records must not revive older rows.
+        with db_session(self.target) as db:
+            db.execute("UPDATE model_cache SET updated=? WHERE name='golden-day-v1-nba-odds'",(NOW.isoformat(),))
+        self.assertEqual(read_candidates(self.target,NOW)[0],[])
+
+    def test_scores_invalid_dates_and_ambiguous_ids_not_copied(self):
+        self.observation("same",league="nba")
+        self.observation("same",league="epl")
+        self.observation("final",kind="scores",start=NOW-timedelta(hours=12))
+        self.observation("bad",start="2026-12-29T10:00:00")
+        self.observation("wrong-region",league="nhl")
+        candidates,rejected=read_candidates(self.target,NOW)
+        self.assertEqual(candidates,[])
+        self.assertEqual(rejected,3)
+        self.assertEqual(reconcile(self.target,self.target,NOW)["inserted"],0)
+
+    def test_never_change_results_or_conflicting_identity(self):
+        self.observation("a")
+        self.observation("b")
+        reconcile(self.target,self.target,NOW)
+        with db_session(self.target) as db:
+            db.execute("UPDATE events SET status='status_final',home_score=110,away_score=100,result_observed_at=? WHERE external_id='a'",(NOW.isoformat(),))
+            db.execute("UPDATE events SET home_team='Other' WHERE external_id='b'")
+        self.observation("a",observed=OBS+timedelta(minutes=5))
+        self.observation("b",observed=OBS+timedelta(minutes=5))
+        self.assertEqual(reconcile(self.target,self.target,NOW)["conflicts"],2)
+        a,b=self.events()
+        self.assertEqual((a["home_score"],a["away_score"],a["status"]),(110,100,"status_final"))
+        self.assertEqual(b["home_team"],"Other")
+        self.assertEqual(a["updated_at"],OBS.isoformat())
+
+    def test_existing_legacy_id_refreshed_only_with_real_later_timestamp(self):
+        self.observation("a")
+        reconcile(self.target,self.target,NOW)
+        with db_session(self.target) as db:
+            db.execute("UPDATE events SET updated_at=NULL WHERE external_id='a'")
+        self.assertEqual(reconcile(self.target,self.target,NOW)["refreshed"],1)
+        self.observation("a",observed=OBS+timedelta(minutes=10))
+        self.assertEqual(reconcile(self.target,self.target,NOW)["refreshed"],1)
+        self.assertEqual(self.events()[0]["updated_at"],(OBS+timedelta(minutes=10)).isoformat())
+        with db_session(self.target) as db:
+            db.execute("UPDATE model_cache SET updated=?",(OBS.isoformat(),))
+        self.assertEqual(reconcile(self.target,self.target,NOW)["unchanged"],1)
+
+    def test_private_production_guard(self):
+        with patch("golden_data.calendar_bridge.reconcile") as action:
+            for env in ({"RENDER":"false","GOLDEN_PERSONAL_MODE":"1","GOLDEN_CALENDAR_BRIDGE":"1"},
+                        {"RENDER":"true","GOLDEN_PERSONAL_MODE":"0","GOLDEN_CALENDAR_BRIDGE":"1"},
+                        {"RENDER":"true","GOLDEN_PERSONAL_MODE":"1","GOLDEN_CALENDAR_BRIDGE":"0"},
+                        {"RENDER":"true","GOLDEN_PERSONAL_MODE":"1","GOLDEN_CALENDAR_BRIDGE":"1",
+                         "DATABASE_URL":"","GOLDEN_DAY_DATABASE_URL":""}):
+                with patch.dict(os.environ,env,clear=True):
+                    self.assertIsNone(sync())
+            action.assert_not_called()
+
+    def test_private_sync_uses_existing_canonical_database_not_capture_role(self):
+        with patch("golden_data.calendar_bridge.reconcile") as action, patch.dict(os.environ,{
+                "RENDER":"true","GOLDEN_PERSONAL_MODE":"1","GOLDEN_CALENDAR_BRIDGE":"1",
+                "DATABASE_URL":"postgresql://synthetic/canonical",
+                "GOLDEN_DAY_DATABASE_URL":"postgresql://synthetic/insert_only"},clear=True):
+            action.return_value=dict(eligible=0,inserted=0,refreshed=0,unchanged=0,conflicts=0,rejected=0)
+            sync()
+            self.assertEqual(action.call_args.args[:2],("postgresql://synthetic/canonical","postgresql://synthetic/canonical"))
+
+
+class SQLiteCalendarTests(CalendarContract,unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.target=str(Path(self.temp.name)/"test.db")
+        init_db(self.target)
+        self.setup_tables()
+
+
+@unittest.skipUnless(os.getenv("GTA_TEST_POSTGRES_URL"),"Isolated PostgreSQL test URL required.")
+class PostgreSQLCalendarTests(CalendarContract,unittest.TestCase):
+    def setUp(self):
+        import psycopg
+        from psycopg import sql
+        url=os.environ["GTA_TEST_POSTGRES_URL"]
+        schema="calendar_test_"+uuid.uuid4().hex
+        with psycopg.connect(url,autocommit=True) as con:
+            con.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+        def cleanup():
+            with psycopg.connect(url,autocommit=True) as con:
+                con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
+        self.addCleanup(cleanup)
+        parts=urlsplit(url)
+        query=parse_qsl(parts.query,keep_blank_values=True)
+        query.append(("options","-csearch_path="+schema))
+        self.target=urlunsplit(parts._replace(query=urlencode(query)))
+        init_db(self.target)
+        self.setup_tables()
+
+
+if __name__=="__main__":
+    unittest.main()

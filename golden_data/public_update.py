@@ -89,6 +89,10 @@ def run(target):
         from golden_data.matchday import sync_current
         sync_current()
 
+    def calendar():
+        from golden_data.calendar_bridge import sync
+        sync()
+
     def supplements():
         from golden_data.multi_source import schedule_all
         schedule_all()
@@ -117,7 +121,7 @@ def run(target):
         from golden_data.bot_training import sync
         sync()
 
-    for name, task in (("supplements", supplements), ("jornada", jornada),
+    for name, task in (("supplements", supplements), ("jornada", jornada), ("calendar", calendar),
                        ("extended", extra), ("cups", cups), ("open_history", open_history),
                        ("openfootball", lambda: refresh(target() if callable(target) else target)),
                        ("reference", reference_history), ("detail-stats", detail_stats), ("bot-training", bot_training)):
@@ -186,5 +190,6 @@ def start_worker_scheduler():
         log.warning("Archive scheduler unavailable: %s", type(exc).__name__)
         return False
     return True
+
 
 
