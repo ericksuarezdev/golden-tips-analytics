@@ -81,9 +81,12 @@ competición, equipos y hora de partidos próximos desde las observaciones
 persistidas correspondientes a la revisión de caché vigente. Utiliza la
 identidad existente `the_odds_api` (sin reconstruir IDs) en `events`;
 conserva `observed_at` como `updated_at`. Solo se ejecuta en Render y modo
-Personal; `GOLDEN_CALENDAR_BRIDGE=0` lo deshabilita. Requiere las conexiones
-PostgreSQL existentes, no crea tablas, no consulta proveedores, no adquiere
-cuotas y no necesita ampliar permisos. Si falta acceso, el resto de las etapas
+Personal; `GOLDEN_CALENDAR_BRIDGE=0` lo deshabilita. Utiliza `DATABASE_URL`,
+la misma base canónica PostgreSQL del diario, donde ya existen ambas tablas.
+La conexión especializada de captura tiene permiso de inserción, no lectura
+del histórico; no se amplían sus permisos. No se copia entre bases distintas.
+No crea tablas, no consulta proveedores ni adquiere cuotas. Si falta acceso,
+el resto de las etapas
 sigue funcionando y se registra únicamente el tipo de error.
 
 Solo se aceptan capturas de hasta 36 horas y partidos futuros de hasta siete
