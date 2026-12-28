@@ -130,6 +130,15 @@ class CalendarContract:
                     self.assertIsNone(sync())
             action.assert_not_called()
 
+    def test_private_sync_uses_existing_canonical_database_not_capture_role(self):
+        with patch("golden_data.calendar_bridge.reconcile") as action, patch.dict(os.environ,{
+                "RENDER":"true","GOLDEN_PERSONAL_MODE":"1","GOLDEN_CALENDAR_BRIDGE":"1",
+                "DATABASE_URL":"postgresql://synthetic/canonical",
+                "GOLDEN_DAY_DATABASE_URL":"postgresql://synthetic/insert_only"},clear=True):
+            action.return_value=dict(eligible=0,inserted=0,refreshed=0,unchanged=0,conflicts=0,rejected=0)
+            sync()
+            self.assertEqual(action.call_args.args[:2],("postgresql://synthetic/canonical","postgresql://synthetic/canonical"))
+
 
 class SQLiteCalendarTests(CalendarContract,unittest.TestCase):
     def setUp(self):
