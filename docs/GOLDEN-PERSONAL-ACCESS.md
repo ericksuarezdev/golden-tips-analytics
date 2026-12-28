@@ -119,3 +119,36 @@ muestra conteos y Brier/log loss del consenso; con menos de 200 partidos, la
 referencia es insuficiente. No es el rendimiento ni el entrenamiento del bot,
 no habilita registros o liquidaciones y no autoriza señales. No se hacen
 llamadas a proveedores ni se devuelven equipos, IDs, cuotas o resultados brutos.
+
+## Verificación operativa del puente (sin gastar créditos)
+
+El puente deja un único registro privado `golden-calendar-bridge-status-v1`
+en la tabla existente `model_cache`, separado de las revisiones de Jornada.
+La marca de ejecución es UTC y el informe solo contiene estado, horas,
+conteos de filas y, si falla, la clase del error (sin mensaje, secretos ni
+datos deportivos). Un trabajador anterior no puede sobrescribir una
+ejecución más reciente. Se intenta usar el destino PostgreSQL ya configurado
+en `GOLDEN_DAY_DATABASE_URL` para informar incluso si falla `DATABASE_URL`;
+si no existe, se utiliza el destino canónico. Estos son metadatos
+operativos, no una réplica de datos entre bases. Sin DDL ni permisos nuevos.
+La telemetría no bloquea la reconciliación aunque no se pueda escribir.
+
+Ejecutar **en modo lectura** `scripts/check_calendar_bridge_status.sql`
+sobre la base del caché efectivo. Interpretación:
+
+- `absent`: no hay evidencia de ejecución; comprobar deploy, scheduler y
+  destino/privilegios del caché, sin asumir que el puente corrió.
+- `incomplete`: comenzó sin confirmar finalización; revisar interrupción.
+- `failed`: error de reconciliación o destino canónico ausente; consultar
+  el tipo de error y corregir la causa sin ampliar permisos automáticamente.
+- `stale`/`future`: edad o reloj anómalo.
+- `no_candidates`: ejecución finalizó pero no halló próximos elegibles.
+- `conflicts`: preservar y revisar discrepancias; no sobrescribir resultados.
+- `completed`: finalizó; comparar conteos y marcas de observación con
+  `events` y `scripts/check_jornada_batches.sql` antes de dar por verificada
+  la captura diaria. Ni un estado completo ni una marca reciente demuestran
+  cobertura integral, acceso del propietario ni preparación predictiva.
+
+La primera prueba real antes de integrar este cambio devuelve `absent`,
+como corresponde a una versión que aún no escribe esta clave. No insertar
+manualmente una marca de éxito: verificar la ejecución posterior al deploy.

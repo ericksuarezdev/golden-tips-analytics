@@ -4,6 +4,7 @@ No upstream calls, bookmaker payloads, scores, inferred results or new identitie
 The existing Odds API identity namespace in events is preserved. This is not a
 license to use fixtures from other sources or a change to journal eligibility.
 """
+import json
 import logging
 import os
 from datetime import datetime, timedelta, timezone
@@ -21,6 +22,8 @@ SCOPES = {
 MAX_AGE = timedelta(hours=36)
 MAX_LOOKAHEAD = timedelta(days=7)
 MAX_BATCH = 1000
+STATUS_KEY = "golden-calendar-bridge-status-v1"
+COUNT_KEYS = ("eligible", "inserted", "refreshed", "unchanged", "conflicts", "rejected")
 
 
 def _instant(value):
@@ -143,6 +146,39 @@ def reconcile(ledger_target, events_target, now):
     return counts
 
 
+def _record_status(target, started, state, counts=None, error_type=None):
+    """One bounded, private operational record, not a sports observation.
+
+    The cache already exists; never provision tables or request privileges.
+    Fixed-width UTC timestamps order runs reliably in its TEXT column.
+    A late-finishing older worker must not obscure a newer execution.
+    """
+    stamp = _instant(started).isoformat(timespec="microseconds")
+    record = {"version": 1, "state": state, "started_at": stamp}
+    if state != "started":
+        record["finished_at"] = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+    if counts is not None:
+        record["counts"] = {key: counts[key] for key in COUNT_KEYS
+                            if type(counts.get(key)) is int and counts[key] >= 0}
+    if error_type and error_type.isidentifier() and len(error_type) <= 80:
+        record["error_type"] = error_type
+    with db_session(target) as db:
+        db.execute("""INSERT INTO model_cache (name,updated,data) VALUES (?,?,?)
+            ON CONFLICT(name) DO UPDATE SET updated=excluded.updated,data=excluded.data
+            WHERE model_cache.updated<=excluded.updated""",
+            (STATUS_KEY, stamp, json.dumps(record, separators=(",", ":"))))
+
+
+def _report_status(target, started, state, counts=None, error_type=None):
+    """Telemetry is best-effort, never a prerequisite for reconciliation."""
+    if not is_postgres(target):
+        return
+    try:
+        _record_status(target, started, state, counts, error_type)
+    except Exception as exc:
+        log.warning("Calendar bridge status unavailable: %s", type(exc).__name__)
+
+
 def sync():
     """Only the private production entrypoint; opt out without changing code."""
     if (os.getenv("RENDER") != "true" or os.getenv("GOLDEN_PERSONAL_MODE") != "1"
@@ -153,10 +189,23 @@ def sync():
     # the private journal. Read only the normalized projection through that
     # same connection; do not expand the capture role or copy across databases.
     target = os.getenv("DATABASE_URL", "")
+    # Status is aggregate operational metadata only. Prefer the existing cache
+    # credential, which can report canonical-connection failures independently.
+    cache_target = os.getenv("GOLDEN_DAY_DATABASE_URL", "")
+    status_target = cache_target if is_postgres(cache_target) else target
+    started = datetime.now(timezone.utc)
+    _report_status(status_target, started, "started")
     if not is_postgres(target):
         log.warning("Calendar bridge requires the canonical persistent PostgreSQL target")
+        _report_status(status_target, started, "missing_canonical")
         return None
-    counts = reconcile(target, target, datetime.now(timezone.utc))
+    try:
+        counts = reconcile(target, target, started)
+    except Exception as exc:
+        _report_status(status_target, started, "error", error_type=type(exc).__name__)
+        raise
+    _report_status(status_target, started, "ok" if counts["eligible"] else "no_candidates", counts)
     log.info("Private calendar bridge eligible=%d inserted=%d refreshed=%d unchanged=%d conflicts=%d rejected=%d",
-             *(counts[key] for key in ("eligible","inserted","refreshed","unchanged","conflicts","rejected")))
+             *(counts[key] for key in COUNT_KEYS))
     return counts
+

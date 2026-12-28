@@ -1,4 +1,5 @@
 """Calendar bridge contract using synthetic private observations, no network."""
+import json
 import os
 import tempfile
 import unittest
@@ -10,7 +11,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from app.db import db_session, init_db
 from app.engine.signal_journal import available_events, record_forecast, JournalConflict
-from golden_data.calendar_bridge import read_candidates, reconcile, sync
+from golden_data.calendar_bridge import STATUS_KEY, _record_status, read_candidates, reconcile, sync
 from golden_data.market_journal import SCHEMA
 
 NOW = datetime(2026, 12, 28, 18, tzinfo=timezone.utc)
@@ -120,7 +121,8 @@ class CalendarContract:
         self.assertEqual(reconcile(self.target,self.target,NOW)["unchanged"],1)
 
     def test_private_production_guard(self):
-        with patch("golden_data.calendar_bridge.reconcile") as action:
+        with patch("golden_data.calendar_bridge.reconcile") as action, \
+                patch("golden_data.calendar_bridge._record_status") as recorder:
             for env in ({"RENDER":"false","GOLDEN_PERSONAL_MODE":"1","GOLDEN_CALENDAR_BRIDGE":"1"},
                         {"RENDER":"true","GOLDEN_PERSONAL_MODE":"0","GOLDEN_CALENDAR_BRIDGE":"1"},
                         {"RENDER":"true","GOLDEN_PERSONAL_MODE":"1","GOLDEN_CALENDAR_BRIDGE":"0"},
@@ -129,15 +131,64 @@ class CalendarContract:
                 with patch.dict(os.environ,env,clear=True):
                     self.assertIsNone(sync())
             action.assert_not_called()
+            recorder.assert_not_called()
 
     def test_private_sync_uses_existing_canonical_database_not_capture_role(self):
-        with patch("golden_data.calendar_bridge.reconcile") as action, patch.dict(os.environ,{
+        with patch("golden_data.calendar_bridge.reconcile") as action, \
+                patch("golden_data.calendar_bridge._record_status") as recorder, patch.dict(os.environ,{
                 "RENDER":"true","GOLDEN_PERSONAL_MODE":"1","GOLDEN_CALENDAR_BRIDGE":"1",
                 "DATABASE_URL":"postgresql://synthetic/canonical",
                 "GOLDEN_DAY_DATABASE_URL":"postgresql://synthetic/insert_only"},clear=True):
             action.return_value=dict(eligible=0,inserted=0,refreshed=0,unchanged=0,conflicts=0,rejected=0)
             sync()
             self.assertEqual(action.call_args.args[:2],("postgresql://synthetic/canonical","postgresql://synthetic/canonical"))
+            self.assertEqual([call.args[2] for call in recorder.call_args_list], ["started", "no_candidates"])
+            self.assertTrue(all(call.args[0] == "postgresql://synthetic/insert_only" for call in recorder.call_args_list))
+            self.assertEqual(recorder.call_args_list[0].args[1], recorder.call_args_list[1].args[1])
+
+    def test_status_preserves_newer_execution_and_contains_only_aggregates(self):
+        _record_status(self.target, NOW, "started")
+        counts = dict(eligible=2, inserted=1, refreshed=1, unchanged=0,
+                      conflicts=0, rejected=0, private_payload="must not persist")
+        _record_status(self.target, NOW, "ok", counts)
+        _record_status(self.target, NOW-timedelta(seconds=1), "error", error_type="RuntimeError")
+        with db_session(self.target) as db:
+            row = db.execute("SELECT updated,data FROM model_cache WHERE name=?", (STATUS_KEY,)).fetchone()
+        report = json.loads(row["data"])
+        self.assertEqual(report["state"], "ok")
+        self.assertEqual(report["counts"], {key:value for key,value in counts.items() if key!="private_payload"})
+        self.assertEqual(row["updated"], NOW.isoformat(timespec="microseconds"))
+        self.assertNotIn("private_payload", row["data"])
+        self.assertNotIn("error_type", report)
+        self.assertIn("finished_at", report)
+
+    def test_status_distinguishes_missing_canonical_and_reconcile_error(self):
+        env = {"RENDER":"true", "GOLDEN_PERSONAL_MODE":"1",
+               "GOLDEN_DAY_DATABASE_URL":"postgresql://synthetic/cache", "DATABASE_URL":""}
+        with patch("golden_data.calendar_bridge._record_status") as recorder, \
+                patch("golden_data.calendar_bridge.reconcile") as action, patch.dict(os.environ,env,clear=True):
+            self.assertIsNone(sync())
+            self.assertEqual(recorder.call_args_list[-1].args[2], "missing_canonical")
+            action.assert_not_called()
+        env["DATABASE_URL"]="postgresql://synthetic/canonical"
+        with patch("golden_data.calendar_bridge._record_status") as recorder, \
+                patch("golden_data.calendar_bridge.reconcile", side_effect=RuntimeError("private DSN")), \
+                patch.dict(os.environ,env,clear=True):
+            with self.assertRaises(RuntimeError):
+                sync()
+            self.assertEqual(recorder.call_args_list[-1].args[2:5], ("error", None, "RuntimeError"))
+            self.assertNotIn("private DSN", str(recorder.call_args_list))
+
+    def test_status_failure_does_not_block_reconciliation(self):
+        env = {"RENDER":"true", "GOLDEN_PERSONAL_MODE":"1",
+               "DATABASE_URL":"postgresql://synthetic/canonical"}
+        counts = dict(eligible=1, inserted=1, refreshed=0, unchanged=0, conflicts=0, rejected=0)
+        with patch("golden_data.calendar_bridge._record_status", side_effect=RuntimeError("private DSN")), \
+                patch("golden_data.calendar_bridge.reconcile", return_value=counts) as action, \
+                patch.dict(os.environ,env,clear=True), self.assertLogs("golden_data.calendar_bridge") as logs:
+            self.assertEqual(sync(), counts)
+            action.assert_called_once()
+            self.assertNotIn("private DSN", " ".join(logs.output))
 
 
 class SQLiteCalendarTests(CalendarContract,unittest.TestCase):
@@ -172,3 +223,4 @@ class PostgreSQLCalendarTests(CalendarContract,unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
