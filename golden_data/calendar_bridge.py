@@ -1,0 +1,159 @@
+"""Private calendar-only bridge from the persisted, normalized Jornada ledger.
+
+No upstream calls, bookmaker payloads, scores, inferred results or new identities.
+The existing Odds API identity namespace in events is preserved. This is not a
+license to use fixtures from other sources or a change to journal eligibility.
+"""
+import logging
+import os
+from datetime import datetime, timedelta, timezone
+
+from app.db import db_session, is_postgres
+
+log = logging.getLogger(__name__)
+LEDGER_SOURCE = "the-odds-api"
+EVENT_SOURCE = "the_odds_api"
+SCOPES = {
+    "epl": ("football", "EPL"),
+    "laliga": ("football", "La Liga - Spain"),
+    "nba": ("nba", "NBA"),
+}
+MAX_AGE = timedelta(hours=36)
+MAX_LOOKAHEAD = timedelta(days=7)
+MAX_BATCH = 1000
+
+
+def _instant(value):
+    if isinstance(value, str):
+        value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if not isinstance(value, datetime) or value.utcoffset() is None:
+        raise ValueError("Timestamp must have a timezone")
+    return value.astimezone(timezone.utc)
+
+
+def _text(value, limit):
+    return (isinstance(value, str) and 0 < len(value) <= limit
+            and value == value.strip() and all(c.isprintable() for c in value))
+
+
+def _candidate(raw, now):
+    if raw["source"] != LEDGER_SOURCE or raw["league"] not in SCOPES:
+        raise ValueError("Scope not admitted")
+    if not _text(raw["external_id"], 128) or not all(
+            _text(raw[k], 100) for k in ("home_team", "away_team")):
+        raise ValueError("Invalid identity")
+    if raw["home_team"].casefold() == raw["away_team"].casefold():
+        raise ValueError("Invalid teams")
+    observed, start = _instant(raw["observed_at"]), _instant(raw["start_time"])
+    if not now - MAX_AGE <= observed <= now < start <= now + MAX_LOOKAHEAD:
+        raise ValueError("Stale, future-observed or non-upcoming fixture")
+    sport, league = SCOPES[raw["league"]]
+    return dict(external_id=raw["external_id"], sport=sport, league=league,
+                home_team=raw["home_team"], away_team=raw["away_team"],
+                start_time=start.isoformat(), updated_at=observed.isoformat())
+
+
+def read_candidates(ledger_target, now):
+    """Only current persisted batches, no payload or even market columns.
+
+    Match the exact cache revision so an empty/newer batch cannot refresh an
+    obsolete fixture. The timestamp must come from the capture, not this job.
+    """
+    now = _instant(now)
+    with db_session(ledger_target) as db:
+        rows = db.execute("""SELECT j.source,j.league,j.external_id,j.observed_at,
+                                    j.start_time,j.home_team,j.away_team
+            FROM golden_day_observations j
+            JOIN model_cache c ON c.name='golden-day-v1-'||j.league||'-odds'
+                              AND c.updated=j.observed_at
+            WHERE j.source=? AND j.kind='odds' AND j.league IN ('nba','epl','laliga')
+            ORDER BY j.league,j.external_id LIMIT 1001""", (LEDGER_SOURCE,)).fetchall()
+    if len(rows) > MAX_BATCH:
+        raise ValueError("Calendar batch exceeds safe limit")
+    result, rejected = {}, 0
+    ambiguous = set()
+    for row in rows:
+        try:
+            entry = _candidate(row, now)
+        except (ValueError, TypeError, OverflowError):
+            rejected += 1
+            continue
+        key = entry["external_id"]
+        if key in ambiguous:
+            rejected += 1
+        elif key in result:
+            # An external ID shared by two scopes is ambiguous; do not guess.
+            result.pop(key)
+            ambiguous.add(key)
+            rejected += 2
+        else:
+            result[key] = entry
+    return list(result.values()), rejected
+
+
+def reconcile(ledger_target, events_target, now):
+    """Insert/update only exact source-scoped, upcoming, scoreless fixtures."""
+    entries, rejected = read_candidates(ledger_target, now)
+    counts = dict(eligible=len(entries), rejected=rejected, inserted=0,
+                  refreshed=0, unchanged=0, conflicts=0)
+    if not entries:
+        return counts
+    with db_session(events_target) as db:
+        if not is_postgres(events_target):
+            db.execute("BEGIN IMMEDIATE")
+        suffix = " FOR UPDATE" if is_postgres(events_target) else ""
+        for e in entries:
+            values = (e["sport"], e["league"], e["home_team"], e["away_team"],
+                      e["start_time"], EVENT_SOURCE, e["external_id"], e["updated_at"])
+            inserted = db.execute("""INSERT INTO events
+                (sport,league,home_team,away_team,start_time,status,source,external_id,updated_at)
+                VALUES (?,?,?,?,?,'scheduled',?,?,?)
+                ON CONFLICT(source,external_id)
+                    WHERE external_id IS NOT NULL AND external_id<>'' DO NOTHING
+                RETURNING id""", values).fetchone()
+            if inserted:
+                counts["inserted"] += 1
+                continue
+            old = db.execute("""SELECT id,sport,league,home_team,away_team,start_time,
+                        status,home_score,away_score,result_observed_at,updated_at
+                        FROM events WHERE source=? AND external_id=?""" + suffix,
+                        (EVENT_SOURCE, e["external_id"])).fetchone()
+            if old is None:
+                counts["conflicts"] += 1
+                continue
+            try:
+                exact = (all(old[k] == e[k] for k in ("sport", "league", "home_team", "away_team"))
+                         and _instant(old["start_time"]) == _instant(e["start_time"]))
+                previous = _instant(old["updated_at"]) if old["updated_at"] is not None else None
+            except (ValueError, TypeError, OverflowError):
+                counts["conflicts"] += 1
+                continue
+            if (not exact or old["status"] != "scheduled"
+                    or any(old[k] is not None for k in ("home_score", "away_score", "result_observed_at"))):
+                counts["conflicts"] += 1
+                continue
+            if previous is not None and previous >= _instant(e["updated_at"]):
+                counts["unchanged"] += 1
+                continue
+            # The row lock (or SQLite write transaction) protects against
+            # concurrent result writes. No result/status field is overwritten.
+            db.execute("UPDATE events SET updated_at=? WHERE id=?",
+                       (e["updated_at"], old["id"]))
+            counts["refreshed"] += 1
+    return counts
+
+
+def sync():
+    """Only the private production entrypoint; opt out without changing code."""
+    if (os.getenv("RENDER") != "true" or os.getenv("GOLDEN_PERSONAL_MODE") != "1"
+            or os.getenv("GOLDEN_CALENDAR_BRIDGE", "1") != "1"):
+        return None
+    ledger = os.getenv("GOLDEN_DAY_DATABASE_URL") or os.getenv("DATABASE_URL", "")
+    events = os.getenv("DATABASE_URL", "")
+    if not is_postgres(ledger) or not is_postgres(events):
+        log.warning("Calendar bridge requires both persistent PostgreSQL targets")
+        return None
+    counts = reconcile(ledger, events, datetime.now(timezone.utc))
+    log.info("Private calendar bridge eligible=%d inserted=%d refreshed=%d unchanged=%d conflicts=%d rejected=%d",
+             *(counts[key] for key in ("eligible","inserted","refreshed","unchanged","conflicts","rejected")))
+    return counts
