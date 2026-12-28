@@ -4,20 +4,25 @@ observation timestamps; regrouping by match day prevents same-day leakage,
 but cannot prove the source was available in real time.
 """
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from itertools import groupby
-from math import exp, log
+from math import exp, log, isclose, isfinite
 from pathlib import Path
 import hashlib
 import json
 import os
 import logging
-from golden_data.reference_history import cutoff,today_local
+import re
+from golden_data.reference_history import cutoff,today_local,LEAGUES
 
 VERSION = "score-elo-logistic-v1"
 CACHE_KEY = "gd-bot-training-v1"
 MIN_TRAIN = 100
 MIN_TEST = 200
+REPORT_AGE_WARNING_HOURS = 48
+REPORT_TARGET = "gana el local vs. no gana el local (empates incluidos en no gana)"
+REPORT_METHOD = "Elo + regresión logística incremental; 80% días para ajuste, 20% posteriores para evaluación. El estado Elo avanza después de cada día; los coeficientes y el baseline quedan congelados en evaluación."
+REPORT_WARNING = "Evaluación retrospectiva de marcadores. No prueba disponibilidad histórica en tiempo real ni rentabilidad; no utiliza cuotas, lesiones o estadísticas individuales. No emite stakazos."
 LOG = logging.getLogger(__name__)
 SOURCES={("openfootball-json","football"),("wiki-nba","nba"),("nflverse","nfl"),("retrosheet","mlb")}
 
@@ -134,9 +139,9 @@ def train(records,now):
     digest=hashlib.sha256(json.dumps(sorted(seen.values()),ensure_ascii=False,separators=(",",":")).encode()).hexdigest()
     return {"version":VERSION,"trained_at":now.astimezone(timezone.utc).isoformat(),
             "data_digest":digest,"window_start":lo,"window_end":hi,
-            "status":"experimental","target":"gana el local vs. no gana el local (empates incluidos en no gana)",
-            "method":"Elo + regresión logística incremental; 80% días para ajuste, 20% posteriores para evaluación. El estado Elo avanza después de cada día; los coeficientes y el baseline quedan congelados en evaluación.",
-            "warning":"Evaluación retrospectiva de marcadores. No prueba disponibilidad histórica en tiempo real ni rentabilidad; no utiliza cuotas, lesiones o estadísticas individuales. No emite stakazos.",
+            "status":"experimental","target":REPORT_TARGET,
+            "method":REPORT_METHOD,
+            "warning":REPORT_WARNING,
             "min_validation_samples":MIN_TEST,
             "games":len(seen),"training_samples":sum(x["training_samples"] for x in results),
             "validation_samples":sum(x["validation_samples"] for x in results),"scopes":results}
@@ -170,17 +175,141 @@ def save_report(target, report):
            (CACHE_KEY,report["trained_at"],json.dumps(report,ensure_ascii=False,allow_nan=False,separators=(",",":"))))
 
 
-def read_report(target):
+def _report_date(value):
+    if not isinstance(value,str):
+        raise ValueError("invalid training date")
+    parsed=date.fromisoformat(value)
+    if value!=parsed.isoformat():
+        raise ValueError("invalid training date")
+    return parsed
+
+
+def _report_time(value):
+    if not isinstance(value,str):
+        raise ValueError("invalid training timestamp")
+    parsed=datetime.fromisoformat(value)
+    if parsed.tzinfo is None:
+        raise ValueError("invalid training timestamp")
+    return parsed.astimezone(timezone.utc)
+
+
+def _report_count(value):
+    if type(value) is not int or value<0:
+        raise ValueError("invalid sample count")
+    return value
+
+
+def _report_number(value,low=0.,high=1.):
+    if type(value) not in (int,float) or not isfinite(value) or not low<=value<=high:
+        raise ValueError("invalid training metric")
+    return value
+
+
+def _project_metrics(raw,n):
+    if n==0:
+        if raw is not None: raise ValueError("metrics without sample")
+        return None
+    if not isinstance(raw,dict): raise ValueError("missing evaluation metrics")
+    result={k:_report_number(raw[k]) for k in ("brier","baseline_brier","accuracy")}
+    result.update({k:_report_number(raw[k],0.,30.) for k in ("log_loss","baseline_log_loss")})
+    delta=_report_number(raw["brier_improvement"],-1.,1.)
+    if not isclose(delta,result["baseline_brier"]-result["brier"],abs_tol=1e-9,rel_tol=0.):
+        raise ValueError("inconsistent Brier comparison")
+    result["brier_improvement"]=delta
+    buckets=raw["calibration"]
+    if not isinstance(buckets,list) or not 1<=len(buckets)<=5:
+        raise ValueError("invalid calibration buckets")
+    clean=[];seen=set();total=0
+    for bucket in buckets:
+        low,high=(_report_number(bucket[k]) for k in ("low","high"))
+        index=round(low*5)
+        count=_report_count(bucket["n"])
+        pred=_report_number(bucket["prediction"]); freq=_report_number(bucket["frequency"])
+        if (index not in range(5) or index in seen or not count
+            or not isclose(low,index/5,abs_tol=1e-9,rel_tol=0.)
+            or not isclose(high,(index+1)/5,abs_tol=1e-9,rel_tol=0.)
+            or not low-1e-9<=pred<=high+1e-9):
+            raise ValueError("invalid calibration interval")
+        seen.add(index);total+=count
+        clean.append({"low":low,"high":high,"n":count,"prediction":pred,"frequency":freq})
+    if total!=n:
+        raise ValueError("calibration sample mismatch")
+    result["calibration"]=sorted(clean,key=lambda b:b["low"])
+    return result
+
+
+def project_report(report,now,updated=None):
+    """Allowlist private evaluation metadata; reject incoherent cache reports.
+
+    Training age is separate from the source's latest completed match date.
+    Neither makes a retrospective evaluation a live forecast.
+    """
+    if (not isinstance(report,dict) or report.get("version")!=VERSION
+        or report.get("status")!="experimental" or report.get("min_validation_samples")!=MIN_TEST):
+        raise ValueError("unsupported training report")
+    trained=_report_time(report["trained_at"])
+    if now.tzinfo is None or trained>now.astimezone(timezone.utc) or (updated is not None and trained!=_report_time(updated)):
+        raise ValueError("inconsistent training timestamp")
+    lo,hi=(_report_date(report[k]) for k in ("window_start","window_end"))
+    if hi!=today_local(trained) or lo!=cutoff(hi):
+        raise ValueError("inconsistent training window")
+    digest=report["data_digest"]
+    if not isinstance(digest,str) or not re.fullmatch(r"[0-9a-f]{64}",digest):
+        raise ValueError("invalid training digest")
+    totals={k:_report_count(report[k]) for k in ("games","training_samples","validation_samples")}
+    scopes=report["scopes"]
+    expected={("openfootball-json","football"):set(LEAGUES),("wiki-nba","nba"):{"nba","nba-playoffs"},
+              ("nflverse","nfl"):{"nfl"},("retrosheet","mlb"):{"mlb"}}
+    if not isinstance(scopes,list) or len(scopes)>sum(map(len,expected.values())):
+        raise ValueError("invalid training scopes")
+    projected=[];seen=set()
+    current_day=today_local(now)
+    for s in scopes:
+        source,sport,competition=(s[k] for k in ("source","sport","competition"))
+        key=(source,sport,competition)
+        if competition not in expected.get(key[:2],set()) or key in seen:
+            raise ValueError("unapproved or duplicate training scope")
+        seen.add(key)
+        counts={k:_report_count(s[k]) for k in totals}
+        fit,n=counts["training_samples"],counts["validation_samples"]
+        if not counts["games"] or fit+n>counts["games"] or (n and fit<MIN_TRAIN):
+            raise ValueError("inconsistent training samples")
+        metrics=_project_metrics(s.get("metrics"),n)
+        status="evaluated" if n>=MIN_TEST else "insufficient"
+        if s["status"]!=status:
+            raise ValueError("inconsistent evaluation status")
+        dates={}
+        date_keys=("first_day","fitted_until","validation_from","last_day")
+        if any(k in s for k in date_keys):
+            first,fitted,start,last=(_report_date(s[k]) for k in date_keys)
+            if not lo<=first<=fitted<start<=last<=hi:
+                raise ValueError("inconsistent temporal split")
+            dates={k:s[k] for k in date_keys}
+            age=(current_day-last).days
+        elif fit or n:
+            raise ValueError("missing temporal split")
+        else:
+            age=None
+        projected.append({"source":source,"sport":sport,"competition":competition,"status":status,
+                          **counts,**dates,"metrics":metrics,"coverage_age_days":age})
+    if any(sum(s[k] for s in projected)!=v for k,v in totals.items()):
+        raise ValueError("training total mismatch")
+    age_hours=int((now.astimezone(timezone.utc)-trained).total_seconds()//3600)
+    return {"version":VERSION,"status":"experimental","trained_at":trained.isoformat(),
+            "data_digest":digest,"window_start":lo.isoformat(),"window_end":hi.isoformat(),
+            "target":REPORT_TARGET,"method":REPORT_METHOD,"warning":REPORT_WARNING,
+            "min_validation_samples":MIN_TEST,"report_age_hours":age_hours,
+            "report_age_warning":age_hours>=REPORT_AGE_WARNING_HOURS,
+            **totals,"scopes":projected}
+
+
+def read_report(target,now=None):
     from app.db import db_session
     with db_session(target) as db:
-        row=db.execute("SELECT data FROM model_cache WHERE name=?",(CACHE_KEY,)).fetchone()
+        row=db.execute("SELECT updated,data FROM model_cache WHERE name=?",(CACHE_KEY,)).fetchone()
     if not row:
         return None
-    report=json.loads(row["data"])
-    # The private dashboard needs evaluation metadata only.
-    for scope in report.get("scopes",[]):
-        scope.pop("model",None)
-    return report
+    return project_report(json.loads(row["data"]),now or datetime.now(timezone.utc),row["updated"])
 
 
 def sync():
