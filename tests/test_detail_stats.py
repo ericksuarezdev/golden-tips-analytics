@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from datetime import datetime,timezone
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import patch, MagicMock
 from golden_data import detail_stats as d, trends as t
 from app.db import db_session
 
@@ -62,3 +62,63 @@ class DetailTests(unittest.TestCase):
     def test_puck_without_boxscore_not_used(self):
         payload={"game":{"id":"g","gameState":"FINAL","gameDate":"2026-12-20","homeTeam":"A","awayTeam":"B","homeScore":2,"awayScore":1}}
         with self.assertRaises(ValueError):d.normalize_api("puckapi","nhl",payload,NOW)
+
+
+LICENSE=b"Creative Commons Attribution 4.0 International (CC BY 4.0)\nhttps://creativecommons.org/licenses/by/4.0/\n\nAttribution: Puck Nightly, https://pucknightly.com\n"
+
+class OpenSyncTests(unittest.TestCase):
+    setUp=DetailTests.setUp
+    tearDown=DetailTests.tearDown
+    # Use the same real SQLite schema and fixture, no remote calls.
+    def test_ref_is_compact_validated_and_unchanged(self):
+        g,p=d.puck_nightly(G,P,d.PIN,NOW)
+        d.save(self.db,g,p)
+        ref=json.dumps({"ref":"refs/heads/main","object":{"type":"commit","sha":d.PIN}}).encode()
+        with patch.object(d,"fetch_open",side_effect=[ref,LICENSE]) as fetch:
+            self.assertEqual(d.open_sync(self.db,NOW),"unchanged")
+            self.assertEqual(fetch.call_count,2)
+            self.assertTrue(fetch.call_args_list[0].args[0].endswith("/git/ref/heads/main"))
+            self.assertEqual(fetch.call_args_list[0].args[1],10000)
+        with db_session(self.db) as db:
+            self.assertEqual(db.execute("SELECT state FROM golden_detail_runs").fetchone()[0],"unchanged")
+            self.assertEqual(db.execute("SELECT count(*) FROM golden_detail_games").fetchone()[0],1)
+
+    def test_changed_license_keeps_previous(self):
+        g,p=d.puck_nightly(G,P,d.PIN,NOW)
+        d.save(self.db,g,p)
+        ref=json.dumps({"ref":"refs/heads/main","object":{"type":"commit","sha":"a"*40}}).encode()
+        with patch.object(d,"fetch_open",side_effect=[ref,b"unreviewed"]) as fetch:
+            with self.assertLogs(d.LOG,level="WARNING") as logs:
+                self.assertEqual(d.open_sync(self.db,NOW),"failed")
+            self.assertIn("stage=license reason=license-changed",logs.output[0])
+            self.assertEqual(fetch.call_count,2)
+        with db_session(self.db) as db:
+            self.assertEqual(db.execute("SELECT revision FROM golden_detail_games").fetchone()[0],d.PIN)
+
+    def test_new_snapshot_uses_one_revision(self):
+        rev="a"*40
+        ref=json.dumps({"ref":"refs/heads/main","object":{"type":"commit","sha":rev}}).encode()
+        with patch.object(d,"fetch_open",side_effect=[ref,LICENSE,G,P]) as fetch:
+            self.assertEqual(d.open_sync(self.db,NOW),"complete")
+            self.assertEqual(fetch.call_count,4)
+            self.assertTrue(all(rev in c.args[0] for c in fetch.call_args_list[1:]))
+        with db_session(self.db) as db:
+            self.assertEqual(db.execute("SELECT revision FROM golden_detail_games").fetchone()[0],rev)
+            self.assertEqual(db.execute("SELECT game_count,player_count FROM golden_detail_runs").fetchone()[:],(1,1))
+
+    def test_invalid_ref_and_http_diagnostics(self):
+        ref=json.dumps({"ref":"refs/heads/other","object":{"type":"commit","sha":d.PIN}}).encode()
+        with patch.object(d,"fetch_open",return_value=ref):
+            with self.assertRaisesRegex(d.OpenFetchError,"invalid-ref"):
+                d.latest_puck_revision()
+        response=MagicMock()
+        response.__enter__.return_value=response
+        response.status_code=429
+        with patch.object(d.requests,"get",return_value=response):
+            with self.assertRaisesRegex(d.OpenFetchError,"http-429"):
+                d.fetch_open("https://example.invalid",10)
+        response.status_code=200
+        response.iter_content.return_value=[b"12345",b"678901"]
+        with patch.object(d.requests,"get",return_value=response):
+            with self.assertRaisesRegex(d.OpenFetchError,"size-limit"):
+                d.fetch_open("https://example.invalid",10)

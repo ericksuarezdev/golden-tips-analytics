@@ -25,6 +25,8 @@ PIN = "8e703cc56bcd7fdc2c31c1110e625bbec69d2482"
 PUCK_REPO = "nightlydata-official/nhl-analytics-open-data"
 PUCK_BASE = "https://raw.githubusercontent.com/" + PUCK_REPO + "/"
 PUCK_LICENSE = "https://pucknightly.com/data-license"
+# SHA-256 of LICENSE at the independently reviewed immutable PIN.
+PUCK_LICENSE_SHA256 = "70ce44df7185230582c1c3a5e704eb9ea0f5018ab128d922dc8dba11f70a31da"
 PROVIDERS = {
     "dunkapi": ("DUNKAPI_API_KEY", "nba", "list_games", "get_game", 2, 5),
     "strikerapi": ("STRIKERAPI_API_KEY", "football", "list_games", "get_game", 2, 5),
@@ -274,34 +276,66 @@ def api_daily(target,source,league,now):
     finally: finish(target,source,league,now,state,count,pc)
     return state
 
+class OpenFetchError(ValueError):
+    """Safe diagnostic code only, never include response content or secrets."""
+    def __init__(self, code):
+        self.code=code
+        super().__init__(code)
+
+
 def fetch_open(url,limit):
     with requests.get(url,timeout=(4,15),allow_redirects=False,stream=True,
                       headers={"User-Agent":"GoldenTipsAnalytics/1.0 (licensed xG archive)"}) as r:
-        if r.status_code!=200: raise ValueError("release unavailable")
+        if r.status_code!=200: raise OpenFetchError(f"http-{r.status_code}")
         buf=bytearray()
         for b in r.iter_content(32768):
             buf.extend(b)
-            if len(buf)>limit: raise ValueError("release too large")
+            if len(buf)>limit: raise OpenFetchError("size-limit")
         return bytes(buf)
+
+
+def latest_puck_revision():
+    # A commit-detail response includes potentially huge CSV patches.
+    # A single Git ref has the same immutable SHA without any patch bodies.
+    ref=json.loads(fetch_open(f"https://api.github.com/repos/{PUCK_REPO}/git/ref/heads/main",10000))
+    if not isinstance(ref,dict) or ref.get("ref")!="refs/heads/main":
+        raise OpenFetchError("invalid-ref")
+    obj=ref.get("object")
+    if not isinstance(obj,dict) or obj.get("type")!="commit":
+        raise OpenFetchError("invalid-ref-object")
+    rev=obj.get("sha")
+    if not isinstance(rev,str) or not re.fullmatch(r"[0-9a-f]{40}",rev):
+        raise OpenFetchError("invalid-revision")
+    return rev
+
+
 def open_sync(target,now):
     if not claim(target,"puck-nightly","nhl",now): return "already-attempted"
     state="failed";gcount=pcount=0
+    stage="revision"
     try:
-        # Latest Git SHA is pinned for the two objects. Refuse a changed LICENSE file;
-        # provider terms on the data-license page must also be periodically re-reviewed.
-        rev=json.loads(fetch_open(f"https://api.github.com/repos/{PUCK_REPO}/commits/main",100000))["sha"]
-        if not re.fullmatch(r"[0-9a-f]{40}",rev): raise ValueError("bad revision")
-        if fetch_open(PUCK_BASE+rev+"/LICENSE",2000)!=fetch_open(PUCK_BASE+PIN+"/LICENSE",2000):
-            raise ValueError("license changed")
+        rev=latest_puck_revision()
+        # The data-license page still requires periodic independent review.
+        # Check the current immutable LICENSE against the reviewed PIN's hash.
+        stage="license"
+        if hashlib.sha256(fetch_open(PUCK_BASE+rev+"/LICENSE",2000)).hexdigest()!=PUCK_LICENSE_SHA256:
+            raise OpenFetchError("license-changed")
+        stage="stored-revision"
         with db_session(target) as db:
             prev=db.execute("""SELECT revision FROM golden_detail_games WHERE source='puck-nightly' AND competition='nhl'
                    ORDER BY observed_at DESC LIMIT 1""").fetchone()
         if prev and prev["revision"]==rev: state="unchanged"; return state
-        games,players=puck_nightly(fetch_open(PUCK_BASE+rev+"/data/games.csv",500000),
-             fetch_open(PUCK_BASE+rev+"/data/goalie-game-gsax.csv",2000000),rev,now)
+        stage="games-csv"
+        raw_games=fetch_open(PUCK_BASE+rev+"/data/games.csv",500000)
+        stage="goalies-csv"
+        raw_players=fetch_open(PUCK_BASE+rev+"/data/goalie-game-gsax.csv",2000000)
+        stage="validation"
+        games,players=puck_nightly(raw_games,raw_players,rev,now)
+        stage="persist"
         save(target,games,players);gcount=len(games);pcount=len(players);state="complete"
     except Exception as exc:
-        LOG.warning("Puck Nightly kept previous: %s",type(exc).__name__)
+        reason=exc.code if isinstance(exc,OpenFetchError) else type(exc).__name__
+        LOG.warning("Puck Nightly kept previous: stage=%s reason=%s",stage,reason)
     finally: finish(target,"puck-nightly","nhl",now,state,gcount,pcount)
     return state
 def sync():
