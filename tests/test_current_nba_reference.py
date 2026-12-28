@@ -38,6 +38,7 @@ class CurrentNbaTests(unittest.TestCase):
 
     def test_fail_closed_for_invalid_or_partial_logs(self):
         for change in (
+            lambda s:s.pop("license"),
             lambda s:s["revisions"].pop("Atlanta Hawks"),
             lambda s:s["logs"]["Atlanta Hawks"]["rows"].pop(),
             lambda s:s["logs"]["Atlanta Hawks"]["rows"].__setitem__(0,s["logs"]["Atlanta Hawks"]["rows"][1]),
