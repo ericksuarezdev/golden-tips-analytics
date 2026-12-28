@@ -129,6 +129,10 @@ def current_nba_matches(snapshot):
     """Reconcile the reviewed 2026–27 regular-season team logs, not their standings.
     One exact reciprocal observation from each team is required; do not impute.
     """
+    if (snapshot.get("license") != CCBYSA or
+        snapshot.get("revision_url_prefix") != "https://en.wikipedia.org/w/index.php?oldid=" or
+        snapshot.get("attribution") != "English Wikipedia contributors; changes: game dates, team names, final scores and home/away normalized"):
+        raise ValueError("missing current NBA licensing or attribution")
     if snapshot.get("season") != "2026-27":
         raise ValueError("invalid current NBA season")
     end = date.fromisoformat(snapshot["as_of"])
