@@ -116,6 +116,7 @@ class BotTests(unittest.TestCase):
             lambda x:x["scopes"][0]["metrics"].update(brier=float("nan")),
             lambda x:x["scopes"][0]["metrics"].update(brier_improvement=.99),
             lambda x:x["scopes"][0]["metrics"]["calibration"][0].update(n=1),
+            lambda x:x["scopes"][0]["metrics"]["calibration"][0].update(frequency=0.000001),
             lambda x:x["scopes"][0].update(validation_from=x["scopes"][0]["fitted_until"]),
             lambda x:x["scopes"][0].update(source="unreviewed"),
             lambda x:x["scopes"].append(deepcopy(x["scopes"][0])),
@@ -124,6 +125,19 @@ class BotTests(unittest.TestCase):
             with self.assertRaises(ValueError):bot.project_report(bad,NOW)
         with self.assertRaises(ValueError):bot.project_report(raw,NOW-timedelta(seconds=1))
         with self.assertRaises(ValueError):bot.project_report(raw,NOW,updated=(NOW-timedelta(seconds=1)).isoformat())
+
+    def test_calibration_diagnostics_from_existing_aggregate(self):
+        raw=bot.measure([(0.1,0.5,0),(0.1,0.5,1),(0.6,0.5,1),(0.9,0.5,1)])
+        metrics=bot._project_metrics(raw,4)
+        self.assertEqual(len(metrics["calibration"]),3)
+        self.assertAlmostEqual(metrics["calibration_error"],.325)
+        self.assertAlmostEqual(metrics["calibration_bias"],-.325)
+        self.assertAlmostEqual(metrics["brier_skill"],(raw["baseline_brier"]-raw["brier"])/raw["baseline_brier"])
+        self.assertAlmostEqual(metrics["calibration"][0]["gap"],-.4)
+        self.assertNotIn("calibration_error",raw)
+        perfect=bot._project_metrics(bot.measure([(1.,1.,1)]),1)
+        self.assertEqual(perfect["calibration_error"],0.)
+        self.assertIsNone(perfect["brier_skill"])
 
     def test_projection_keeps_insufficient_scope_without_claiming_evaluation(self):
         raw=bot.train(records()[:8],NOW)
