@@ -23,6 +23,15 @@
 .label,.trendcard>div,.stat,.window,.result-top>div,.sample .meta{min-width:0;overflow-wrap:anywhere}
 @media(max-width:850px){.workspace,main,.panel{width:100%;max-width:100%;min-width:0}.topbar{max-width:100%}.board-tools,.primary-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.metric-toolbar,.workgrid,.secondary-grid,.analysis-filters,.context-filters{grid-template-columns:minmax(0,1fr)}.topbar .brand{min-width:0}.board-tools .group button{white-space:normal}.chart-wrap{max-width:100%}.trendcard .big{overflow-wrap:anywhere}.metric-chips{scrollbar-width:none}}
 @media(max-width:370px){.primary-filters{grid-template-columns:minmax(0,1fr)}.listrow{grid-template-columns:57px minmax(0,1fr) 38px 61px;gap:4px}}
+
+@media(max-width:850px){
+  /* The compact header controls wrap independently, while chart and metric strips scroll locally. */
+  .result-top{flex-wrap:wrap}.subject-group{flex:1 1 185px}.result-top #copy{flex:none;max-width:100%;white-space:normal}
+  .group button,.filter-grid button,.quick-jump a,.link-button{white-space:normal;overflow-wrap:anywhere}
+  main{overflow-x:clip}
+  .sport-strip,.metric-chips,.chart-wrap{contain:inline-size paint}
+  .topbar .more-mobile{flex:none}
+}
 </style></head><body>
 <header class="topbar"><a class="brand" href="/"><b aria-hidden="true">♣</b><span>GOLDEN TIPS <small>ANALYTICS</small></span></a><div class="topbar-title">Análisis deportivo</div><a href="/signals/training/" class="private-tag">Golden Personal <span aria-hidden="true">●</span></a><details class="more-mobile"><summary aria-label="Más secciones">Más ▾</summary><nav aria-label="Secciones adicionales"><a id="mobile-data" href="/datos/?liga=nba">Golden Data</a><a href="/signals/journal/">Seguimiento</a><a href="/signals/">Laboratorio</a><a href="#props-panel">Cuotas observadas</a><a href="/copas/">Copas</a></nav></details></header>
 <div class="workspace">
