@@ -3,6 +3,7 @@ import os
 import sys
 from datetime import datetime,timedelta,timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from tempfile import TemporaryDirectory
 from threading import Thread
 from unittest.mock import patch
@@ -22,12 +23,14 @@ def main():
         now=datetime.now(timezone.utc)
         games=[]
         for i in range(12):
-            players=[{"name":"Player "+str(j),"team":"Alpha","team_key":"a","pts":20,"reb":5,"ast":4,"minutes":32} for j in range(5)]
+            players=[{"name":"Player "+str(j),"team":"Alpha","team_key":"a","pts":20,"reb":5,"ast":4,"minutes":32,"fgm":7,"fga":14,"tpm":2,"tpa":5,"ftm":4,"fta":5} for j in range(5)]
             players += [{"name":"Player "+str(j),"team":"Beta","team_key":"b","pts":18,"reb":4,"ast":3,"minutes":30} for j in range(5)]
             home=25 if i%2==0 else 29
             games.append({"id":str(i),"home":"Alpha","away":"Beta","home_key":"a","away_key":"b",
                           "start":(now-timedelta(days=i+1)).isoformat(),"status":"finished","score":[100,90],
                           "box":{"players":players,"periods":[{"label":"Q1","home":home,"away":20}]}})
+        tomorrow=(now.astimezone(ZoneInfo("America/Bogota"))+timedelta(days=1)).replace(hour=20,minute=0,second=0,microsecond=0)
+        games.append({"id":"fixture-tomorrow","home":"Alpha","away":"Beta","home_key":"a","away_key":"b","start":tomorrow.isoformat(),"status":"upcoming"})
         with db_session(target) as db:
             db.execute("CREATE TABLE model_cache(name TEXT PRIMARY KEY,updated TEXT,data TEXT)")
             db.execute("INSERT INTO model_cache VALUES (?,?,?)",("gd-supplemental-v1-sportscore-nba-data",now.isoformat(),json.dumps({"games":games,"partial":False})))
@@ -58,6 +61,13 @@ def main():
                                 page.goto(url)
                                 expect(page.locator("#subject")).to_have_text("Alpha")
                                 expect(page.locator("#chart .sample")).to_have_count(10)
+                                page.locator('#board-days button[data-value="1"]').click()
+                                expect(page.locator("#board .fixture")).to_have_count(1)
+                                expect(page.locator("#board .fixture>h3")).to_contain_text("Alpha — Beta")
+                                page.select_option("#board-streak","5")
+                                expect(page.locator("#board .trendcard")).to_have_count(0)
+                                page.select_option("#board-streak","all")
+                                expect(page.locator("#board .trendcard")).to_have_count(2)
                                 page.select_option("#period","q1")
                                 page.locator("#line").fill("26.5")
                                 expect(page.locator("#summary .primary strong")).to_have_text("50%")
@@ -72,6 +82,11 @@ def main():
                                 page.locator("#line").fill("28.5")
                                 expect(page.locator("#summary .primary strong")).to_have_text("100%")
                                 expect(page.locator("#chart .sample")).to_have_count(10)
+                                expect(page.locator("#streak-strip")).to_contain_text("10 seguidos")
+                                expect(page.locator("#shotmix")).to_be_visible()
+                                expect(page.locator("#mix-coverage")).to_contain_text("10 de 10 partidos")
+                                expect(page.locator("#mix-rows tr")).to_have_count(3)
+                                expect(page.locator("#mix-rows tr").first).to_contain_text("10 pts")
                                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                                 assert not errors,errors
                                 print(f"Golden Trends {width}px: OK",flush=True)
@@ -79,3 +94,4 @@ def main():
                         finally:browser.close()
                 finally:server.shutdown();thread.join(timeout=5);server.server_close()
 if __name__=="__main__":main()
+
