@@ -27,6 +27,24 @@ class PlayerProfilesTests(unittest.TestCase):
             self.assertEqual(result["events"]["shot_games"],0)
             result=p.profile("unused","nba-recent",t.player_key(a),"pts","10","all","","",31,"",19.5,"over",NOW)
             self.assertEqual(result["all"]["games"],0)
+    def test_two_teammates_and_portrait_licenses(self):
+        from pathlib import Path
+        a={"name":"Saddiq Bey","team":"A","team_key":"a","minutes":28,"pts":15}
+        b=dict(a,name="B")
+        c=dict(a,name="C")
+        def row(i,players,dnp):
+            return ({"id":str(i),"day":f"2026-12-2{i}","season":"2026-27","home":"A","away":"B","home_key":"a","away_key":"b","score":[100,90],"box":{"players":players,"zero_minutes":dnp}},"a",a)
+        rows=[row(1,[a,b,c],[]),row(2,[a,b],[c]),row(3,[a,b],[])]
+        with patch.object(t,"base_rows",return_value=rows):
+            r=p.profile("unused","nba-recent",t.player_key(a),"pts","10","all","","",17,t.player_key(b),9.5,"over",NOW,t.player_key(c))
+            self.assertEqual([r["groups"][k]["games"] for k in ("with","without","unknown")],[1,1,1])
+            with self.assertRaises(ValueError):p.profile("unused","nba-recent",t.player_key(a),"pts","10","all","","",17,t.player_key(b),9.5,"over",NOW,t.player_key(b))
+        self.assertEqual(p.portrait("Luka Dončić")["license_url"],"https://creativecommons.org/licenses/by/4.0/")
+        self.assertEqual(p.portrait("Cooper Flagg")["license_url"],"https://creativecommons.org/publicdomain/zero/1.0/")
+        self.assertIsNone(p.portrait("Unknown Player"))
+        self.assertGreaterEqual(len(p.PORTRAITS),30)
+        for entry in p.PORTRAITS.values():
+            self.assertTrue((Path(__file__).parents[1]/"public/portraits"/entry[0]).is_file())
     def test_plays_aggregate_and_incomplete(self):
         def roster(ident,stats):return {"player_id":ident,"team":"A","metrics":json.dumps(stats)}
         players=[roster("a",{"fga":1,"fgm":1,"tpa":1,"tpm":1,"ast":0,"reb":0}),

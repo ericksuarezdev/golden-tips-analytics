@@ -11,6 +11,35 @@ PORTRAITS = {
     "saddiq bey": ("bey.jpg", "Zafer Batık", "CC BY-SA 4.0", "Saddiq_Bey_20260826.JPG"),
     "stephen curry": ("curry.jpg", "Clément Bardot", "CC BY-SA 4.0", "Stephen_Curry,_Olympic_Games_2024.jpg"),
     "nikola jokic": ("jokic.jpg", "Erik Drost", "CC BY 2.0", "Nikola_Joki%C4%87_(2022).jpg"),
+    'dillon brooks': ('dillon-brooks.jpg', 'Sandro Halank, Wikimedia Commons', 'CC BY-SA 4.0', '2023-08-09_Deutschland_gegen_Kanada_(Basketball-L%C3%A4nderspiel)_by_Sandro_Halank%E2%80%93091.jpg'),
+    'alperen sengun': ('alperen-sengun.jpg', 'Zafer', 'CC BY 4.0', 'Alperen_%C5%9Eeng%C3%BCn_23_T%C3%BCrkiye_20250823_(12).jpg'),
+    'anthony davis': ('anthony-davis.jpg', 'Erik Drost', 'CC BY 2.0', 'Anthony_Davis_-_53368614509.jpg'),
+    'austin reaves': ('austin-reaves.jpg', 'Erik Drost', 'CC BY 2.0', 'Austin_Reaves_drives.jpg'),
+    'bam adebayo': ('bam-adebayo.jpg', 'File:Bam Adebayo.jpg : Joe Glorioso derivative work: Shakeydeal33', 'CC BY-SA 2.0', 'Bam_Adebayo_(cropped).jpg'),
+    'devin booker': ('devin-booker.jpg', 'Clément Bardot', 'CC BY-SA 4.0', 'Devin_Booker,_Olympic_Games_2024_(cropped).jpg'),
+    'cooper flagg': ('cooper-flagg.jpg', 'Hameltion', 'CC0', 'Duke_at_UNC,_Mar_2025,_Flagg.jpg'),
+    'donovan mitchell': ('donovan-mitchell.jpg', 'Erik Drost', 'CC BY 2.0', 'Donovan_Mitchell_Pregame.jpg'),
+    'giannis antetokounmpo': ('giannis-antetokounmpo.jpg', 'Erik Drost', 'CC BY 2.0', 'Giannis_Antetokounmpo_(51915153421)_(cropped).jpg'),
+    'james harden': ('james-harden.jpg', 'Erik Drost', 'CC BY 2.0', 'Harden_dribbling_midcourt,_Cavaliers_vs_Nets_on_January_17,_2022_(cropped).jpg'),
+    'ja morant': ('ja-morant.jpg', 'Rh723', 'CC BY 4.0', 'Ja_Morant_Blazers_2026_(cropped).jpg'),
+    'jalen brunson': ('jalen-brunson.jpg', 'Erik Drost', 'CC BY 2.0', 'Jalen_Brunson_2023_(cropped).jpg'),
+    'jamal murray': ('jamal-murray.jpg', 'All-Pro Reels', 'CC BY-SA 2.0', 'Jamal_Murray_free_throw_(cropped).jpg'),
+    'jayson tatum': ('jayson-tatum.jpg', 'Clément Bardot', 'CC BY-SA 4.0', 'Jayson_Tatum,_Olympic_Games_2024.jpg'),
+    'joel embiid': ('joel-embiid.jpg', 'All-Pro Reels', 'CC BY-SA 2.0', 'Joel_Embiid_2019.jpg'),
+    'pascal siakam': ('pascal-siakam.jpg', 'Chensiyuan', 'CC BY-SA 4.0', '1_pascal_siakam_2025_(cropped).jpg'),
+    'julius randle': ('julius-randle.jpg', 'Erik Drost', 'CC BY 2.0', 'Jalen_Brunson_-_52977333593_(cropped).jpg'),
+    'karl-anthony towns': ('karl-anthony-towns.jpg', 'Erik Drost', 'CC BY 2.0', 'Karl-Anthony_Towns_(51914283512)_(cropped)_(cropped).jpg'),
+    'kevin durant': ('kevin-durant.jpg', 'Clément Bardot', 'CC BY-SA 4.0', 'Kevin_Durant,_Paris_2024_(cropped).jpg'),
+    'lamelo ball': ('lamelo-ball.jpg', 'Erik Drost', 'CC BY 2.0', 'LaMelo_Ball_(cropped).jpg'),
+    'lebron james': ('lebron-james.jpg', 'Erik Drost', 'CC BY 2.0', 'LeBron_James_(51959977144)_(cropped2).jpg'),
+    'luka doncic': ('luka-doncic.jpg', 'Erik Drost', 'CC BY 4.0', 'Luka_Doncic_(55095317361)_(cropped).jpg'),
+    'michael porter jr.': ('michael-porter-jr.jpg', 'All-Pro Reels', 'CC BY-SA 2.0', 'Michael_Porter_Nuggets_(cropped).jpg'),
+    'tyrese haliburton': ('tyrese-haliburton.jpg', 'Chensiyuan', 'CC BY-SA 4.0', '1_tyrese_haliburton_2025_(cropped_2).jpg'),
+    'tyrese maxey': ('tyrese-maxey.jpg', 'Chensiyuan', 'CC BY-SA 4.0', '1_tyrese_maxey_2026.jpg'),
+    'shai gilgeous-alexander': ('shai-gilgeous-alexander.jpg', 'Sandro Halank, Wikimedia Commons', 'CC BY-SA 4.0', '2023-08-09_Deutschland_gegen_Kanada_(Basketball-L%C3%A4nderspiel)_by_Sandro_Halank%E2%80%93109.jpg'),
+    'scottie barnes': ('scottie-barnes.jpg', 'All-Pro Reels from District of Columbia, USA', 'CC BY-SA 2.0', 'Scottie_Barnes,_Wizards_vs_Raptors_on_October_12,_2021.jpg'),
+    'victor wembanyama': ('victor-wembanyama.jpg', 'Frenchieinportland', 'CC BY 4.0', 'Victor_Wembanyama_San_Antonio_Spurs_2024.jpg'),
+    'zion williamson': ('zion-williamson.jpg', 'Erik Drost', 'CC BY 2.0', 'Zion_Williamson_2020_(cropped).jpg'),
 }
 ZONES = ("restricted_area","paint","midrange","corner_3","above_break_3")
 PROFILE_METRICS = ("pts","reb","ast","tpm","oreb","dreb","minutes","pra")
@@ -22,7 +51,8 @@ def portrait(name):
     file,author,lic,source=entry
     return {"url":"/signals/portraits/"+file,"author":author,"license":lic,
             "source":"https://commons.wikimedia.org/wiki/File:"+source,
-            "license_url":"https://creativecommons.org/licenses/"+("by-sa/4.0/" if "SA" in lic else "by/2.0/")}
+            "license_url":("https://creativecommons.org/publicdomain/zero/1.0/" if lic=="CC0" else
+                "https://creativecommons.org/licenses/"+("by-sa/" if "SA" in lic else "by/")+lic.split()[-1]+"/")}
 
 def group(rows,metric,line,direction):
     vals={k:[t.val(p,k) for g,team,p in rows if t.val(p,k) is not None] for k in PROFILE_METRICS}
@@ -30,14 +60,16 @@ def group(rows,metric,line,direction):
     return {"games":len(rows),"stats":{k:{"mean":mean(v) if v else None,"n":len(v)} for k,v in vals.items()},
             "summary":t.summary(series,line,direction),"series":[{k:r[k] for k in ("day","opponent","minutes","value")} for r in series[:40]]}
 
-def profile(target,scope,entity,metric,window,venue,opponent,season,min_minutes,teammate,line,direction,now):
+def profile(target,scope,entity,metric,window,venue,opponent,season,min_minutes,teammate,line,direction,now,teammate2=""):
     if scope not in ("nba-recent","nba-dunk") or metric not in t.metrics(scope,"player"):
         raise ValueError("Perfil NBA sin cobertura")
-    if not entity or max(map(len,(entity,opponent,teammate)))>160 or len(season)>16:
+    if not entity or max(map(len,(entity,opponent,teammate,teammate2)))>160 or len(season)>16:
         raise ValueError("Identidad inválida")
     if window not in ("5","10","20","all","h2h") or venue not in ("all","home","away") or not 0<=min_minutes<=80 or direction not in ("over","under") or t.num(line) is None or abs(line)>10000:
         raise ValueError("Filtros inválidos")
     if window=="h2h" and not opponent: raise ValueError("Selecciona rival")
+    if teammate==entity or teammate2==entity or (teammate2 and (not teammate or teammate2==teammate)):
+        raise ValueError("Selecciona compañeros distintos")
     raw=t.base_rows(target,scope,"player",entity,now)
     eligible=[]; seen=set()
     for g,team,p in sorted(raw,key=lambda r:(r[0]["day"],r[0]["id"]),reverse=True):
@@ -87,7 +119,8 @@ def profile(target,scope,entity,metric,window,venue,opponent,season,min_minutes,
     if teammate:
         for row in raw:
             gid=row[0]["id"]
-            category="with" if teammate in participants[gid] else "without" if teammate in dnp[gid] else "unknown"
+            selected={x for x in (teammate,teammate2) if x}
+            category="with" if selected <= participants[gid] else "without" if selected & dnp[gid] else "unknown"
             groups[category].append(row)
     events={"shot_games":0,"assist_games":0,"rebound_games":0,"zones":{},"recipients":{},"rebound_context":{}}
     if scope=="nba-dunk":
@@ -110,6 +143,6 @@ def profile(target,scope,entity,metric,window,venue,opponent,season,min_minutes,
                 for zone,n in e["rebound_context"].items():
                     events["rebound_context"][zone]=events["rebound_context"].get(zone,0)+n
     return {"name":player_name,"teams":sorted(teams),"portrait":portrait(player_name) if player_name else None,
-            "all":group(raw,metric,line,direction),"teammates":options,"selected":teammate,
+            "all":group(raw,metric,line,direction),"teammates":options,"selected":teammate,"selected2":teammate2,
             "groups":{key:group(rows,metric,line,direction) for key,rows in groups.items()} if teammate else None,
             "events":events,"credit":t.CREDITS[t.SOURCES[scope][1]],"min_minutes":min_minutes}

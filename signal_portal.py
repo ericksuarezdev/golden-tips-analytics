@@ -305,4 +305,4 @@ def trends_player_profile():
         target,args.get("scope","nba-recent"),args.get("entity",""),args.get("metric","pts"),
         args.get("window","10"),args.get("venue","all"),args.get("opponent",""),args.get("season",""),
         float(args.get("min_minutes","0")),args.get("teammate",""),float(args.get("line","0.5")),
-        args.get("direction","over"),now))
+        args.get("direction","over"),now,args.get("teammate2","")))
