@@ -1,0 +1,20 @@
+name: Retrosheet annual archive probe
+on:
+  pull_request:
+    paths:
+      - 'scripts/probe_retrosheet_csv.py'
+      - 'tests/test_retrosheet_probe.py'
+      - '.github/workflows/retrosheet-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline validation
+        run: python3 -m unittest discover -s tests -p 'test_retrosheet_probe.py' -v
+      - name: Inspect official 2026 archive without database or artifacts
+        run: python3 scripts/probe_retrosheet_csv.py --year 2026
