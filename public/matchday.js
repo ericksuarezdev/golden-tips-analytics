@@ -251,6 +251,101 @@ const goldenTracker = (() => {
     draw();
     return panel;
   }
+  // Elo experimental, relativo exclusivamente a los resultados observados de esta liga.
+  // Todos los partidos del mismo día utilizan el rating al inicio de ese día.
+  function powerHistory(games,ids,day){
+    const ratings=new Map(),counts=new Map(),last=new Map(),series=[];
+    const rating=t=>ratings.get(t)??1500;
+    const count=t=>counts.get(t)??0;
+    const ordered=games.filter(m=>m.day<day).slice().sort((a,b)=>
+      a.day.localeCompare(b.day)||a.h.localeCompare(b.h)||a.a.localeCompare(b.a));
+    for(let i=0;i<ordered.length;){
+      const d=ordered[i].day,delta=new Map();
+      do{
+        const m=ordered[i++];
+        const expect=1/(1+10**((rating(m.a)-rating(m.h))/400));
+        const actual=m.hg>m.ag?1:m.hg<m.ag?0:0.5;
+        const change=20*(actual-expect);
+        delta.set(m.h,(delta.get(m.h)??0)+change);
+        delta.set(m.a,(delta.get(m.a)??0)-change);
+        for(const t of [m.h,m.a]){
+          counts.set(t,count(t)+1);
+          last.set(t,d);
+        }
+      }while(i<ordered.length&&ordered[i].day===d);
+      for(const [t,v] of delta)ratings.set(t,rating(t)+v);
+      if(ids.some(t=>delta.has(t))&&ids.every(t=>count(t)>=10))
+        series.push({day:d,values:ids.map(rating)});
+    }
+    return {ratings:ids.map(rating),counts:ids.map(count),last:ids.map(t=>last.get(t)),series:series.slice(-10)};
+  }
+  function powerPanel(box,data,teams,ids,day){
+    const panel=node(box,"section","","powerPanel");
+    node(panel,"h3","Golden Power · Fuerza histórica");
+    const power=powerHistory(data.games,ids,day);
+    node(panel,"small","Elo experimental · "+(data.loaded.join(" · ")||"Sin temporadas disponibles"));
+    const fresh=power.last.every(d=>d&&Date.parse(day)-Date.parse(d)<=45*86400000);
+    if(data.partial)node(panel,"small","Archivo parcial: el indicador puede cambiar al recuperar temporadas.","draw");
+    if(ids[0]===ids[1]||power.counts.some(n=>n<10)||!fresh){
+      node(panel,"p","Fuerza no disponible: se necesitan al menos 10 partidos por equipo y un resultado en los 45 días previos.");
+      power.counts.forEach((n,i)=>node(panel,"small",teams[i]+" · "+n+" PJ"+(power.last[i]?" · "+date(power.last[i]):"")));
+      return panel;
+    }
+    const cards=node(panel,"div","","powerCards");
+    power.ratings.forEach((r,i)=>{
+      const card=node(cards,"div",teams[i]);
+      node(card,"strong",String(Math.round(r)));
+      node(card,"small",power.counts[i]+" PJ · "+date(power.last[i]));
+    });
+    const diff=Math.round(Math.abs(power.ratings[0]-power.ratings[1]));
+    node(panel,"p",diff===0?"Fuerza similar en este archivo.":teams[power.ratings[0]>power.ratings[1]?0:1]+" · diferencia de "+diff+" puntos Elo.");
+    node(panel,"small","Evolución en los últimos "+power.series.length+" días con partido de alguno de los equipos.");
+    const plot=node(panel,"canvas","","powerChart");
+    plot.width=440;plot.height=196;
+    plot.setAttribute("aria-hidden","true");
+    const values=power.series.flatMap(s=>s.values);
+    const min=Math.floor(Math.min(1500,...values)/50)*50-50;
+    const max=Math.ceil(Math.max(1500,...values)/50)*50+50;
+    if(typeof plot.getContext==="function"){
+      const ctx=plot.getContext("2d");
+      if(ctx){
+        const left=45,right=425,top=15,bottom=158;
+        const x=i=>power.series.length===1?(left+right)/2:left+i*(right-left)/(power.series.length-1);
+        const y=r=>bottom-(r-min)/(max-min)*(bottom-top);
+        ctx.font="12px system-ui";ctx.textAlign="right";ctx.textBaseline="middle";
+        for(const r of [min,1500,max]){
+          ctx.strokeStyle=r===1500?"#617182":"#344455";
+          ctx.beginPath();ctx.moveTo(left,y(r));ctx.lineTo(right,y(r));ctx.stroke();
+          ctx.fillStyle="#c2cfdd";ctx.fillText(String(r),left-5,y(r));
+        }
+        ["#f5cc68","#82e5c9"].forEach((color,j)=>{
+          ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=2.5;ctx.beginPath();
+          power.series.forEach((s,i)=>i?ctx.lineTo(x(i),y(s.values[j])):ctx.moveTo(x(i),y(s.values[j])));
+          ctx.stroke();
+          power.series.forEach((s,i)=>{ctx.beginPath();ctx.arc(x(i),y(s.values[j]),3,0,Math.PI*2);ctx.fill()});
+        });
+        ctx.textAlign="left";ctx.fillStyle="#c2cfdd";
+        ctx.fillText(date(power.series[0].day).slice(0,5),left,180);
+        if(power.series.length>1){
+          ctx.textAlign="right";ctx.fillText(date(power.series.at(-1).day).slice(0,5),right,180);
+        }
+      }
+    }
+    const details=node(panel,"details");
+    node(details,"summary","Ver valores y método");
+    const table=node(details,"table");
+    const headers=node(node(table,"thead"),"tr");
+    ["Fecha",...teams].forEach(t=>node(headers,"th",t).setAttribute("scope","col"));
+    const body=node(table,"tbody");
+    power.series.forEach(s=>{
+      const row=node(body,"tr");
+      node(row,"td",date(s.day));
+      s.values.forEach(v=>node(row,"td",String(Math.round(v))));
+    });
+    node(details,"p","Base 1.500 para cada equipo, K=20; actualiza por victoria, empate (0,5) o derrota según la fuerza previa del rival. Sin ventaja local ni margen del marcador. Usa todos los resultados de la liga cargados antes de la fecha del encuentro; los resultados del mismo día se procesan juntos. La muestra mínima es un criterio experimental, no garantía de precisión.");
+    node(panel,"small","No es una probabilidad de victoria ni una señal de apuesta. Depende de la cobertura del archivo; no compara distintas ligas.");
+    return panel;
+  }
   function display(box,data,teams,nba,odds,day){
     const {games,loaded,partial,credits}=data;
     const [a,b]=teams.map(key);
@@ -280,6 +375,7 @@ const goldenTracker = (() => {
     if(partial)node(score,"p","Faltan temporadas. La cobertura puede cambiar al recuperar el archivo.");
     if(!fresh[0].length || !fresh[1].length)
       node(score,"p","Sin partidos recientes en el archivo para "+teams.filter((_,i)=>!fresh[i].length).join(" y ")+".");
+    const power=powerPanel(box,data,teams,[a,b],day);
     node(box,"h3","Enfrentamientos directos · H2H");
     node(box,"small",(nba?"NBA · Fase regular":"Liga seleccionada")+" · "+(loaded.join(" · ")||"Sin temporadas disponibles"));
     if(partial)node(box,"small","Carga parcial. Faltan temporadas por consultar.");
@@ -342,7 +438,7 @@ const goldenTracker = (() => {
     });
     const links=document.createElement("div");
     links.className="jumpLinks";
-    for(const [label,target] of [["Comparar",compare],["Recomendaciones",note],...(leaders?[["Jugadores",leaders]]:[]),["Forma",formTitle],["Cuotas",box.nextElementSibling]]){
+    for(const [label,target] of [["Comparar",compare],["Fuerza",power],["Recomendaciones",note],...(leaders?[["Jugadores",leaders]]:[]),["Forma",formTitle],["Cuotas",box.nextElementSibling]]){
       const jump=node(links,"button",label);
       jump.onclick=()=>{
         target.tabIndex=-1;

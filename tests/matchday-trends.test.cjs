@@ -11,7 +11,7 @@ class El{
   replaceChildren(){this.children=[]}
   all(){return [this,...this.children.flatMap(c=>c.all())]}
 }
-async function setup(league){
+async function setup(league,transform=rows=>rows){
   const box=new El(),vote=new El(),undo=new El(),callbacks=[];
   const teamNodes=[{textContent:'Uno'},{textContent:'Dos'}];
   const game={dataset:{day:'20/12/2026',kickoff:'2026-12-20T18:00:00Z'},querySelectorAll:q=>q==='.fixture span'?teamNodes:[]};
@@ -24,17 +24,19 @@ async function setup(league){
     home:i%2?'Dos':'Uno',away:i%2?'Uno':'Dos',hg:2,ag:1,status:'finished'}));
   rows.push(rows[0],{...rows[0],day:'2026-12-20'},{...rows[0],day:'2026-12-21'},
     {...rows[0],day:'2026-12-18',status:'scheduled'});
+  const matches=transform(rows);
   const document={querySelector:()=>null,querySelectorAll:q=>q==='.gameCard[data-league]'?[card]:[],createElement:()=>new El()};
   const requests=[];
   const fetch=async path=>{requests.push(path);return {ok:true,json:async()=>path.endsWith('seasons')?
     {nba_window:{start:'2024-07-01',seasons:['2026-27','2025-26','2024-25']},
      seasons:(league==='nba'?['2026-27','2025-26','2023-24']:['2026','2025']).map(season=>({competition_id:league,season}))}:
-    {matches:path.endsWith('2026')||path.endsWith('2026-27')?rows:[{...rows[0],day:'2025-12-01'},{...rows[0],day:'2024-06-30'}].filter(m=>league==='nba'||m.day==='2025-12-01')}}};
+    {matches:path.endsWith('2026')||path.endsWith('2026-27')?matches:[{...rows[0],day:'2025-12-01'},{...rows[0],day:'2024-06-30'}].filter(m=>league==='nba'||m.day==='2025-12-01')}}};
   vm.runInNewContext(code,{window:{},document,fetch,AbortController,setTimeout,clearTimeout,URLSearchParams});
   card.toggle();
   await new Promise(resolve=>setImmediate(resolve));
   const panel=box.all().find(e=>e.className==='trends');
   panel.requests=requests;
+  panel.power=box.all().find(e=>e.className==='powerPanel');
   return panel;
 }
 test('Forma, sede, fechas, duplicados y temporada',async()=>{
@@ -60,4 +62,47 @@ test('NBA usa puntos y omite goles',async()=>{
   assert.ok(panel.all().some(e=>e.textContent==='13 PJ · 12/12/2026'));
   assert.ok(texts.includes('Puntos a favor'));
   assert.ok(!texts.includes('Ambos marcaron'));
+});
+
+test('Golden Power excluye resultados futuros, programados y duplicados, y usa Elo cronológico',async()=>{
+  const panel=await setup('football',rows=>rows.map(m=>({...m,home:'Uno',away:'Dos'})));
+  const cards=panel.power.all().find(e=>e.className==='powerCards');
+  assert.ok(cards);
+  const [home,away]=cards.children.map(c=>Number(c.children[0].textContent));
+  assert.ok(home>1500&&away<1500);
+  assert.equal(home+away,3000);
+  assert.equal(cards.children[0].children[1].textContent,'13 PJ · 12/12/2026');
+  assert.ok(panel.power.all().some(e=>e.textContent==='Ver valores y método'));
+  assert.ok(panel.power.all().some(e=>e.textContent.includes('No es una probabilidad')));
+  const reversed=await setup('football',rows=>rows.map(m=>({...m,home:'Uno',away:'Dos'})).reverse());
+  assert.deepEqual(reversed.power.all().map(e=>e.textContent),panel.power.all().map(e=>e.textContent));
+});
+test('Golden Power omite fuerza con muestra insuficiente',async()=>{
+  const panel=await setup('football',rows=>rows.slice(0,2));
+  assert.ok(panel.power.all().some(e=>e.textContent?.includes('Fuerza no disponible')));
+  assert.ok(!panel.power.all().some(e=>e.className==='powerCards'));
+});
+
+test('Golden Power usa fuerza al comienzo del día para partidos con rivales diferentes',async()=>{
+  const panel=await setup('football',rows=>[
+    ...rows.slice(0,12).map(m=>({...m,home:'Uno',away:'Dos',hg:1,ag:1})),
+    {...rows[0],day:'2026-12-14',home:'Uno',away:'Dos',hg:2,ag:1},
+    {...rows[0],day:'2026-12-14',home:'Uno',away:'Tres',hg:2,ag:1},
+  ]);
+  const cards=panel.power.all().find(e=>e.className==='powerCards');
+  // Twelve ties at 1500 except one older win; calculate the expected daily update independently.
+  let a=1510,b=1490;
+  for(let i=0;i<12;i++){
+    const change=20*(0.5-1/(1+10**((b-a)/400)));
+    a+=change;b-=change;
+  }
+  const x=20*(1-1/(1+10**((b-a)/400)));
+  const y=20*(1-1/(1+10**((1500-a)/400)));
+  assert.equal(Number(cards.children[0].children[0].textContent),Math.round(a+x+y));
+  assert.equal(Number(cards.children[1].children[0].textContent),Math.round(b-x));
+});
+test('Golden Power NBA respeta la ventana activa y no publica ratings antiguos',async()=>{
+  const panel=await setup('nba',rows=>rows.map(m=>({...m,day:m.day.replace('2026-12','2026-09')})));
+  assert.ok(panel.power.all().some(e=>e.textContent?.includes('Fuerza no disponible')));
+  assert.ok(!panel.power.all().some(e=>e.className==='powerCards'));
 });
