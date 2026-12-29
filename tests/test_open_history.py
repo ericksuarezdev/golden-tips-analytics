@@ -74,3 +74,36 @@ class OpenHistoryTests(unittest.TestCase):
                 self.verify(target)
             finally:
                 root.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
+
+
+class DetailCoverageTests(unittest.TestCase):
+    def test_source_scoped_window_and_counts(self):
+        with tempfile.TemporaryDirectory() as d:
+            target=str(Path(d)/"coverage.db")
+            schema=(Path(__file__).parents[1]/"scripts/provision_detail_stats.sql").read_text()
+            with db_session(target) as db:
+                for stmt in schema.split(";"):
+                    if stmt.strip(): db.execute(stmt)
+                for source,competition,gid,day,home,away in [
+                    ("dunkapi","nba","1","2026-12-27",101,90),
+                    ("dunkapi","nba","2","2026-12-26",None,None),
+                    ("dunkapi","nba","old","2024-06-30",90,91),
+                    ("dunkapi","nba","future","2026-12-28",90,91),
+                    ("puck-nightly","nhl","1","2023-10-12",None,None),
+                    ("puckapi","nhl","1","2023-10-12",None,None),
+                ]:
+                    db.execute("INSERT INTO golden_detail_games VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (source,competition,gid,day,"2026","H","A",home,away,"{}","https://example.org","https://example.org","r1",NOW.isoformat()))
+                for source,competition,gid,pid in [
+                    ("dunkapi","nba","1","a"),("dunkapi","nba","1","b"),
+                    ("dunkapi","nba","old","a"),("dunkapi","nba","future","a"),
+                    ("puck-nightly","nhl","1","a"),
+                ]:
+                    db.execute("INSERT INTO golden_detail_players VALUES(?,?,?,?,?,?,?,?)",
+                        (source,competition,gid,pid,pid,"H","{}",NOW.isoformat()))
+            rows={r["source"]:r for r in h.detail_coverage(target,NOW.date())}
+            self.assertEqual((rows["dunkapi"]["games"],rows["dunkapi"]["finals"],rows["dunkapi"]["games_with_players"],rows["dunkapi"]["player_rows"]),(2,1,1,2))
+            self.assertEqual(rows["dunkapi"]["first_day"],"2026-12-26")
+            self.assertEqual((rows["puck-nightly"]["games"],rows["puck-nightly"]["finals"],rows["puck-nightly"]["player_rows"]),(1,0,1))
+            self.assertEqual(rows["puckapi"]["games_with_players"],0)
+            self.assertEqual(rows["puckapi"]["player_rows"],0)
