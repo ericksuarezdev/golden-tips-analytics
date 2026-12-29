@@ -39,6 +39,10 @@ class PersonalEntrypointTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 401)
                 self.assertEqual(response.headers["Cache-Control"], "private, no-store")
         self.assertEqual(client.get("/api/health").status_code, 200)
+        home = client.get("/", headers={"Authorization": authorization()})
+        self.assertEqual(home.status_code, 302)
+        self.assertEqual(home.headers["Location"], "/signals/trends/")
+        self.assertEqual(home.headers["Cache-Control"], "private, no-store")
         response = client.get("/radar/", headers={"Authorization": authorization()})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["Cache-Control"], "private, no-store")
@@ -70,3 +74,4 @@ class PersonalEntrypointTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

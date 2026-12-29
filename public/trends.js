@@ -17,7 +17,7 @@
    return caption;
  }
  const modeNames={team:"Equipo",match:"Total del partido",against:"Rival",player:"Jugador"};
- let mode="team",windowSize="10",catalog=null,catToken=0,seriesToken=0,summaryText="",requestTimer,boardToken=0,lastBoardKey="",boardDay="0",boardData=null;
+ let allSources=[],activeSport="nba",mode="team",windowSize="10",catalog=null,catToken=0,seriesToken=0,summaryText="",requestTimer,boardToken=0,lastBoardKey="",boardDay="0",boardData=null;
  const get=async(path,params={})=>{
    const url="/signals/trends/"+path+"?"+new URLSearchParams(params);
    const response=await fetch(url,{cache:"no-store",credentials:"same-origin"});
@@ -32,9 +32,52 @@
    if(selected!==undefined&&[...el.options].some(o=>o.value===selected))el.value=selected;
  }
  function pressed(id,value){$(id).querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.value===value)));}
+ const sports={
+   nba:{label:"NBA",mark:"🏀",primary:"nba-recent",archive:"nba-history"},
+   football:{label:"Fútbol",mark:"⚽",primary:"epl-recent",archive:"epl-history"},
+   nfl:{label:"NFL",mark:"🏈",primary:"nfl-history"},
+   mlb:{label:"MLB",mark:"⚾",primary:"mlb-history"},
+   nhl:{label:"NHL",mark:"🏒",primary:"nhl-puck"}
+ };
+ const metricNames={score:"Marcador",margin:"Margen",win:"Victoria",pts:"PTS",reb:"REB",ast:"AST",tpm:"3PM",pra:"PRA",pr:"PR",pa:"PA",ra:"RA",stl:"STL",blk:"BLK",to:"TO",oreb:"OREB",dreb:"DREB",fgm:"FGM",fga:"FGA",tpa:"3PA","2pm":"2PM","2pa":"2PA",ftm:"FTM",fta:"FTA",pf:"Faltas",minutes:"MIN",corners:"Córners",shots:"Remates",on_target:"A puerta",xg:"xG"};
+ function initials(name){
+   return (name||"").split(/[ ·-]+/).filter(Boolean).slice(0,2).map(v=>v[0]).join("").toUpperCase()||"GT";
+ }
+ function setSports(sport){
+   activeSport=sport;pressed("sports",sport);
+   const options=allSources.filter(r=>r.sport===sport);
+   const selected=options.find(r=>r.id===sports[sport].primary)||options[0];
+   fill("scope",options,null,selected?.id);
+   updateNavigation();
+ }
+ function updateNavigation(){
+   const scope=$("scope").value;
+   const league=activeSport==="nba"?"nba":scope.startsWith("laliga")?"laliga":activeSport==="football"?"epl":null;
+   for(const id of ["nav-jornada","dock-jornada"])$(id).href=league?"/jornada/?liga="+league:"#schedule-panel";
+   for(const id of ["nav-data","mobile-data"])$(id).href=league?"/datos/?liga="+league:"/datos/";
+ }
+ function renderSportButtons(){
+   const root=$("sports");root.replaceChildren();
+   for(const [sport,config] of Object.entries(sports)){
+     if(!allSources.some(r=>r.sport===sport))continue;
+     const b=node(root,"button");b.dataset.value=sport;b.setAttribute("aria-pressed",String(activeSport===sport));
+     const mark=node(b,"span",config.mark);mark.setAttribute("aria-hidden","true");node(b,"strong",config.label);
+     b.onclick=()=>{if(activeSport===sport)return;mode="team";pressed("modes",mode);setSports(sport);loadCatalog(undefined,undefined,true);};
+   }
+ }
+ function updateMetricChips(){
+   const root=$("metric-shortcuts");root.replaceChildren();
+   for(const opt of $("metric").options){
+     const b=node(root,"button",metricNames[opt.value]||opt.textContent);
+     b.type="button";b.dataset.value=opt.value;b.title=opt.textContent;b.setAttribute("aria-label",opt.textContent);
+     b.setAttribute("aria-pressed",String($("metric").value===opt.value));
+     b.onclick=()=>{$("metric").value=opt.value;metricChanged();};
+   }
+ }
+ function metricChanged(){pressed("metric-shortcuts",$("metric").value);periods();setDefaultLine();queue();}
  function invalidate(text){
    seriesToken++;$("result").hidden=true;$("empty").hidden=false;$("empty").textContent=text;
-   $("copy").disabled=true;summaryText="";$("subject").textContent=chosen("entity")||"Sin selección";$("subtitle").textContent="";
+   $("copy").disabled=true;summaryText="";$("subject").textContent=chosen("entity")||"Sin selección";$("subject-mark").textContent=initials(chosen("entity"));$("subtitle").textContent="";
  }
  function periods(){
    const p=catalog?.periods||{game:"Partido completo"};
@@ -66,8 +109,8 @@
    for(const event of catalog.events){const b=node(parent,"button",null,"event");node(b,"b",event.home+" — "+event.away);node(b,"small",time(event.start));
      b.onclick=async()=>{mode="team";pressed("modes",mode);await loadCatalog(event.home_key,event.away_key);};}
  }
- async function loadCatalog(entity, opponent){
-   const t=++catToken; catalog=null;boardToken++;lastBoardKey="";boardData=null;$("board").replaceChildren();$("board-credit").textContent="";$("credit").textContent="";invalidate("Consultando cobertura…");$("status").textContent="Cargando catálogo…";
+ async function loadCatalog(entity, opponent, useArchiveFallback=false){
+   const t=++catToken; catalog=null;$("metric-shortcuts").replaceChildren();updateNavigation();boardToken++;lastBoardKey="";boardData=null;$("board").replaceChildren();$("board-credit").textContent="";$("credit").textContent="";invalidate("Consultando cobertura…");$("status").textContent="Cargando catálogo…";
    for(const id of ["entity","opponent","season","metric","period"])$(id).disabled=true;
    $("search").value="";
    try{
@@ -77,11 +120,15 @@
      fill("opponent",data.opponents,"Cualquiera",opponent);
      fill("season",data.seasons.map(s=>({id:s,label:s})),"Todas");
      fill("metric",Object.entries(data.metrics).map(([id,label])=>({id,label})),null,mode==="player"?(data.metrics.pts?"pts":"passing_yards"):"score");
-     periods();setDefaultLine();
+     periods();setDefaultLine();updateMetricChips();
      $("credit").textContent=data.credit+captureCaption(data);
      for(const id of ["opponent","season","metric","period"])$(id).disabled=!$(id).options.length;
      schedule();
      if(!data.entities.length||!Object.keys(data.metrics).length){
+       const fallback=sports[activeSport]?.archive;
+       if(useArchiveFallback&&fallback&&fallback!==$("scope").value&&[...$("scope").options].some(o=>o.value===fallback)&&mode!=="player"){
+         $("scope").value=fallback;return loadCatalog(undefined,undefined,false);
+       }
        node($("board"),"p","Sin muestra verificable en esta vista.","muted");
        $("status").textContent="Cobertura no disponible para esta selección.";
        invalidate(mode==="player"?"No hay registros individuales verificables en esta fuente. Selecciona otra fuente con cobertura individual.":"Sin datos confirmados en esta fuente. Elige otro archivo histórico.");
@@ -111,7 +158,7 @@
  }
  function render(data,params){
    const s=data.summary,line=Number(params.line),dir=params.direction,selection=chosen("entity"),metric=chosen("metric");
-   $("subject").textContent=selection;
+   $("subject").textContent=selection;$("subject-mark").textContent=initials(selection);
    $("subtitle").textContent=modeNames[mode]+" · "+metric+" · "+(dir==="over"?"Más de ":"Menos de ")+fmt(line)+" · "+chosen("period");
    $("analysis-source").textContent=chosen("scope");
    $("credit").textContent=data.credit+captureCaption(catalog?.scope===params.scope&&catalog.capture_run?catalog:data);
@@ -130,7 +177,7 @@
    const a=node(strip,"span","Racha actual observada: ");node(a,"b",s.streak.current+" seguidos");
    const b=node(strip,"span","Mayor en la ventana: ");node(b,"b",s.streak.longest+" seguidos");
    renderShotMix(data.shooting);
-   const rows=data.rows.slice(0,40).reverse(), chart=$("chart");chart.replaceChildren();chart.style.minWidth=rows.length?(rows.length*55+24)+"px":"100%";
+   const rows=data.rows.slice(0,40).reverse(), chart=$("chart");chart.replaceChildren();chart.style.minWidth=rows.length?"max(100%, "+(rows.length*47+42)+"px)":"100%";
    $("chart-count").textContent=rows.length+" de "+s.games+" partidos · últimos registros";
    if(!rows.length){node(chart,"p","No hay encuentros con estos filtros.","muted");}
    else{
@@ -138,7 +185,10 @@
       const min=Math.min(0,line,...values),max=Math.max(1,line,...values);
       const pad=Math.max(0.3,(max-min)*.12), bottom=min-pad*.2,top=max+pad;
       const scale=v=>100*(v-bottom)/(top-bottom),base=scale(0);
-      const plot=node(chart,"div",null,"plot");const zero=node(plot,"div",null,"zero");zero.style.bottom=base+"%";
+      const plot=node(chart,"div",null,"plot");
+      const ticks=[min,min+(max-min)/3,min+2*(max-min)/3,max].filter((v,i,a)=>i===0||v!==a[i-1]);
+      for(const tick of ticks){const rule=node(plot,"div",null,"gridline");rule.style.bottom=scale(tick)+"%";node(rule,"span",fmt(tick));}
+      const zero=node(plot,"div",null,"zero");zero.style.bottom=base+"%";
       const threshold=node(plot,"div",null,"threshold");threshold.style.bottom=scale(line)+"%";node(threshold,"span",fmt(line));
       for(const r of rows){
         const c=node(chart,"div",null,"sample"),a=node(c,"div",null,"bararea"),v=r.value;
@@ -149,7 +199,7 @@
           if(r.parts&&v>0&&r.parts.every(x=>x>=0)){const first=node(bar,"div");first.style.height=100*r.parts[0]/v+"%";const sw=node(bar,"div",null,"second");sw.style.height=100*r.parts[1]/v+"%";}
         }
         const label=node(a,"div",v===null?"—":fmt(v),"v");label.style.bottom=Math.min(96,Math.max(0,scale(v===null?0:v)+2))+"%";
-        const meta=node(c,"div",null,"meta");node(meta,"span",r.opponent,"op");node(meta,"span",(r.venue==="home"?"L · ":"V · ")+date(r.day));
+        const meta=node(c,"div",null,"meta");node(meta,"span",initials(r.opponent),"opp-mark");node(meta,"span",r.opponent,"op");node(meta,"span",(r.venue==="home"?"L · ":"V · ")+date(r.day));
         if(r.score?.length===2&&r.score.every(Number.isFinite))node(meta,"span","L "+r.score[0]+"–"+r.score[1]+" V","score");
         if(r.minutes!==null)node(meta,"span",fmt(r.minutes)+" min");
         if(r.shooting?.field)node(meta,"span",r.shooting.field.join("/")+" TC","shooting");
@@ -226,10 +276,10 @@
       }
    }catch(e){parent.replaceChildren();node(parent,"p","Cuotas temporalmente no disponibles.","muted");}
  }
- $("scope").onchange=()=>loadCatalog();
+ $("scope").onchange=()=>{updateNavigation();loadCatalog();};
  $("modes").querySelectorAll("button").forEach(b=>b.onclick=()=>{mode=b.dataset.value;pressed("modes",mode);loadCatalog()});
- $("windows").querySelectorAll("button").forEach(b=>b.onclick=()=>{windowSize=b.dataset.value;pressed("windows",windowSize);queue()});
- $("metric").onchange=()=>{periods();setDefaultLine();queue()};$("period").onchange=()=>{if($("period").value!=="game"){const nba=$("scope").value.startsWith("nba"),match=mode==="match";$("line").value=$("metric").value==="score"?(nba?($("period").value.startsWith("q")?(match?53.5:26.5):(match?108.5:54.5)):(match?1.5:0.5)):0.5;}else{setDefaultLine();}queue()};
+ $("windows").querySelectorAll("button").forEach(b=>b.onclick=()=>{windowSize=b.dataset.value;pressed("windows",windowSize);if(windowSize==="h2h")$("advanced-filters").open=true;queue()});
+ $("metric").onchange=metricChanged;$("period").onchange=()=>{if($("period").value!=="game"){const nba=$("scope").value.startsWith("nba"),match=mode==="match";$("line").value=$("metric").value==="score"?(nba?($("period").value.startsWith("q")?(match?53.5:26.5):(match?108.5:54.5)):(match?1.5:0.5)):0.5;}else{setDefaultLine();}queue()};
  for(const id of ["entity","direction","venue","season","opponent"])$(id).onchange=queue;
  $("search").oninput=()=>{search();queue()};$("line").oninput=queue;
  for(const [id,delta] of [["down",-.5],["up",.5]])$(id).onclick=()=>{$("line").value=Math.max(-10000,Math.min(10000,(Number($("line").value)||0)+delta));queue()};
@@ -238,9 +288,10 @@
  $("refresh-props").onclick=loadProps;
  $("copy").onclick=async()=>{if(!summaryText)return;try{await navigator.clipboard.writeText(summaryText);$("status").textContent="Resumen copiado.";}catch{$("status").textContent="No se pudo acceder al portapapeles.";}};
  async function init(){
-   try{const data=await get("options");fill("scope",data.sources,null,"nba-recent");await loadCatalog();}
+   try{const data=await get("options");allSources=data.sources;renderSportButtons();setSports("nba");await loadCatalog(undefined,undefined,true);}
    catch(e){$("status").textContent=e.message;invalidate("No se pudo abrir el explorador.");}
    loadProps();
  }
  init();
 })();
+

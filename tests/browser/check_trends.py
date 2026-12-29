@@ -34,6 +34,10 @@ def main():
         with db_session(target) as db:
             db.execute("CREATE TABLE model_cache(name TEXT PRIMARY KEY,updated TEXT,data TEXT)")
             db.execute("INSERT INTO model_cache VALUES (?,?,?)",("gd-supplemental-v1-sportscore-nba-data",now.isoformat(),json.dumps({"games":games,"partial":False})))
+            db.execute("""CREATE TABLE golden_reference_finals(source TEXT,competition TEXT,sport TEXT,season TEXT,
+                game_date TEXT,home_team TEXT,away_team TEXT,home_score INTEGER,away_score INTEGER,home_half INTEGER,away_half INTEGER)""")
+            db.execute("INSERT INTO golden_reference_finals VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                ("openfootball-json","epl","football","2026-27",(now-timedelta(days=2)).date().isoformat(),"Club A","Club B",2,1,1,0))
             db.execute("""CREATE TABLE golden_player_prop_observations(source TEXT,event_id TEXT,observed_at TEXT,start_time TEXT,
                 home_team TEXT,away_team TEXT,metric TEXT,player TEXT,line REAL,payload TEXT)""")
         with patch.dict(os.environ,{"GOLDEN_PERSONAL_MODE":"1","APP_PASSWORD":PASSWORD,"GOLDEN_DAY_DATABASE_URL":target}):
@@ -60,6 +64,16 @@ def main():
                                 page.on("pageerror",lambda error:errors.append(str(error)))
                                 page.goto(url)
                                 expect(page.locator("#subject")).to_have_text("Alpha")
+                                expect(page.locator('#sports button[data-value="nba"]')).to_have_attribute("aria-pressed","true")
+                                expect(page.locator('#sports button[data-value="football"]')).to_be_visible()
+                                expect(page.locator("#scope option")).to_have_count(4)
+                                assert page.locator("#analysis").evaluate("(e)=>e.getBoundingClientRect().top") < page.locator("#daily-board").evaluate("(e)=>e.getBoundingClientRect().bottom")
+                                if width <= 850:
+                                    expect(page.locator(".mobile-dock")).to_be_visible()
+                                    assert page.locator(".mobile-dock a").count()==5
+                                else:
+                                    expect(page.locator(".navigation")).to_be_visible()
+                                    expect(page.locator(".mobile-dock")).to_be_hidden()
                                 expect(page.locator("#chart .sample")).to_have_count(10)
                                 page.locator('#board-days button[data-value="1"]').click()
                                 expect(page.locator("#board .fixture")).to_have_count(1)
@@ -78,7 +92,9 @@ def main():
                                 expect(page.locator("#chart .second")).to_have_count(10)
                                 page.locator('#modes button[data-value="player"]').click()
                                 expect(page.locator("#subject")).to_contain_text("Player")
-                                page.select_option("#metric","pra")
+                                page.locator('#metric-shortcuts button[data-value="pra"]').click()
+                                expect(page.locator("#metric")).to_have_value("pra")
+                                expect(page.locator('#metric-shortcuts button[data-value="pra"]')).to_have_attribute("aria-pressed","true")
                                 page.locator("#line").fill("28.5")
                                 expect(page.locator("#summary .primary strong")).to_have_text("100%")
                                 expect(page.locator("#chart .sample")).to_have_count(10)
@@ -88,10 +104,18 @@ def main():
                                 expect(page.locator("#mix-rows tr")).to_have_count(3)
                                 expect(page.locator("#mix-rows tr").first).to_contain_text("10 pts")
                                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                                page.locator('#sports button[data-value="football"]').click()
+                                expect(page.locator("#scope")).to_have_value("epl-history")
+                                expect(page.locator("#subject")).to_have_text("Club A")
+                                expect(page.locator("#result")).to_be_visible()
+                                expect(page.locator('#sports button[data-value="football"]')).to_have_attribute("aria-pressed","true")
+                                expect(page.locator("#nav-jornada")).to_have_attribute("href","/jornada/?liga=epl")
+                                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                                 assert not errors,errors
                                 print(f"Golden Trends {width}px: OK",flush=True)
                                 context.close()
                         finally:browser.close()
                 finally:server.shutdown();thread.join(timeout=5);server.server_close()
 if __name__=="__main__":main()
+
 
