@@ -1,4 +1,4 @@
-import csv, io, unittest, zipfile
+import csv, hashlib, io, unittest, zipfile
 from scripts.probe_retrosheet_csv import IDENTITY,METRICS,inspect,integer
 
 def archive(duplicate=False, omit=False, mismatch=False):
@@ -34,6 +34,7 @@ class ProbeTests(unittest.TestCase):
     def test_gameinfo_matches_identity_and_doubleheader(self):
         result=inspect(archive(),2026,verify_games=True)
         self.assertEqual(result["regular_final_gameinfo_rows"],1)
+        self.assertEqual(result["regular_final_gameinfo_sha256"],hashlib.sha256(b"20260401-BOS-0|BOS|NYA|3|2|2026-04-01").hexdigest())
         for role in METRICS:
             self.assertEqual(result["tables"][role]["counts"]["regular_gameinfo_matched"],1)
         result=inspect(archive(mismatch=True),2026,verify_games=True)

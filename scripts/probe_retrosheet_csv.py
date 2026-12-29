@@ -98,6 +98,10 @@ def inspect(raw, year, *, verify_games=False):
         games=game_index(archive,year) if verify_games else None
         if games is not None:
             result["regular_final_gameinfo_rows"]=len(games)
+            # Same canonical digest as the read-only SQL documented alongside
+            # this tool. No game identifiers or scores are output to CI.
+            canonical="\n".join("|".join(str(x) for x in row[:6]) for row in sorted(games.values()))
+            result["regular_final_gameinfo_sha256"]=hashlib.sha256(canonical.encode("utf-8")).hexdigest()
         for role,fields in METRICS.items():
             # Accept an optional year prefix/suffix, but never extract a file.
             member=csv_member(archive,role,year)

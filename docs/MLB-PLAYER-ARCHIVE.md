@@ -21,3 +21,22 @@ Production import gates:
 2. Confirm gameinfo matches against the existing stored GL scores, correct doubleheaders, AL/NL teams, date and phase. Keep source-specific IDs; do not infer identity by player name. Join to the existing Retrosheet game-log keys using validated game date, home team and game number. Postseason records require an explicitly matched game row, not a guess.
 3. Limit to a five-year moving date window, latest season first. Compare actual row-size projections against Neon usage and its free quota, allowing space for indexes, current Golden Data, and growth. Use bounded season batches, conservative storage cap, provenance and checksum, idempotent writes and post-import count validation. No deletion of existing history or paid tier changes.
 4. Extend the private view and attribution only when real rows have persisted; report coverage per season and role. Add fielding only after the matching scheme is proven (a player's multiple fielding positions are not duplicate player-games).
+
+## Read-only comparison to Golden's stored regular-season GL
+
+The audit prints a digest of date-home-doubleheader keys and both teams/scores.
+Compare with the same deterministic ordering in PostgreSQL before importing:
+
+```sql
+SELECT count(*) AS games,
+ encode(sha256(convert_to(string_agg(
+    external_id || '|' || home_team || '|' || away_team || '|' ||
+    home_score::text || '|' || away_score::text || '|' || game_date,
+    E'\n' ORDER BY external_id COLLATE "C"), 'UTF8')), 'hex') AS digest
+FROM golden_open_games
+WHERE source='retrosheet' AND sport='mlb' AND phase='REG' AND season=2026;
+```
+
+A count match alone does not verify identity. If digests differ, diagnose and
+reconcile exact records within a private environment; never silently coerce a
+game or roster into a mismatched key.
