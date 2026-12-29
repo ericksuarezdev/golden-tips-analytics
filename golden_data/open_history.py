@@ -348,7 +348,9 @@ def page():
     if not personal_mode_enabled():
         abort(404)
     from golden_data.reference_history import today_local
-    today=today_local(datetime.now(timezone.utc))
+    from golden_data.data_quality import snapshot
+    now=datetime.now(timezone.utc)
+    today=today_local(now)
     target=os.getenv("GOLDEN_DAY_DATABASE_URL") or os.getenv("DATABASE_URL","")
     games,players,batches=[],{},[]
     error=False
@@ -404,5 +406,6 @@ def page():
                            references=references,ref_error=ref_error,extras=extras,extra_error=extra_error,
                            details=details,detail_error=detail_error,
                            mlb_players=mlb_players,mlb_error=mlb_error,mlb_notice=mlb_notice,
+                           quality=snapshot(target,now,available=is_postgres(target)),
                            error=error,start=cutoff(today),nba_start=history_start(today,"nba"),end=today,credits=CREDITS,licenses=LICENSES)
 

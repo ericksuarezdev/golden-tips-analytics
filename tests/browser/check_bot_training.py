@@ -23,12 +23,22 @@ def main():
         init_db(target)
         open_history.init_local(target)
         with db_session(target) as db:
-            for stmt in (ROOT/"scripts/provision_reference_history.sql").read_text().split(";"):
-                if stmt.strip(): db.execute(stmt)
+            for name in ("provision_reference_history.sql","provision_detail_stats.sql"):
+                for stmt in (ROOT/"scripts"/name).read_text().split(";"):
+                    if stmt.strip(): db.execute(stmt)
             db.execute("CREATE TABLE IF NOT EXISTS model_cache(name TEXT PRIMARY KEY,updated TEXT NOT NULL,data TEXT NOT NULL)")
-            db.execute("CREATE TABLE IF NOT EXISTS golden_day_observations(source TEXT,league TEXT,kind TEXT,start_time TEXT,external_id TEXT)")
+            db.execute("CREATE TABLE IF NOT EXISTS golden_day_observations(source TEXT,league TEXT,kind TEXT,start_time TEXT,external_id TEXT,observed_at TEXT)")
             db.execute("CREATE TABLE IF NOT EXISTS golden_competition_editions(sport TEXT,starts TEXT)")
+            db.execute("CREATE TABLE IF NOT EXISTS golden_player_prop_observations(observed_at TEXT)")
         now=datetime.now(timezone.utc)
+        with db_session(target) as db:
+            db.execute("INSERT INTO golden_day_observations VALUES(?,?,?,?,?,?)",
+                       ("the-odds-api","nba","scores",now.isoformat(),"synthetic-1",(now-timedelta(hours=49)).isoformat()))
+            db.execute("INSERT INTO golden_day_observations VALUES(?,?,?,?,?,?)",
+                       ("the-odds-api","nba","odds",now.isoformat(),"synthetic-1",now.isoformat()))
+            db.execute("INSERT INTO golden_player_prop_observations VALUES(?)",(now.isoformat(),))
+            db.execute("INSERT INTO golden_detail_runs VALUES(?,?,?,?,?,?,?)",
+                       ("dunkapi","nba",now.date().isoformat(),"partial",2,40,now.isoformat()))
         now_day=ref.today_local(now)
         season=ref.seasons(now_day)[-1]
         season_start=date(int(season[:4]),7,1)
@@ -74,6 +84,11 @@ def main():
                                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                                 page.goto(f"http://127.0.0.1:{server.server_port}/archivo/historial/")
                                 expect(page.get_by_text("Premier League",exact=True)).to_be_visible()
+                                expect(page.get_by_role("heading",name="Calidad y captura de datos")).to_be_visible()
+                                expect(page.locator('[data-league="nba"]')).to_contain_text("Última observación hace 48 h o más")
+                                expect(page.locator('[data-league="tennis"]')).to_contain_text("Sin observaciones guardadas")
+                                expect(page.locator("#collector-status")).to_contain_text("Ciclo parcial")
+                                expect(page.locator("#capture-props")).to_contain_text("Última observación hace menos de 48 h")
                                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                                 assert not errors,errors
                                 print(f"Golden Bot and history {width}px: OK")
