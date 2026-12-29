@@ -152,8 +152,10 @@ const goldenTracker = (() => {
     return cache.get(path);
   }
   async function history(league,day){
-    const {seasons}=await read("seasons");
-    const years=seasons.filter(s=>s.competition_id===league&&s.season.slice(0,4)<=day.slice(0,4))
+    const {seasons,nba_window}=await read("seasons");
+    const nba=league==="nba";
+    const expected=nba?(Array.isArray(nba_window?.seasons)?nba_window.seasons.filter(y=>day>=y.slice(0,4)+"-07-01"):[]):null;
+    const years=seasons.filter(s=>s.competition_id===league&&(nba?expected.includes(s.season):s.season.slice(0,4)<=day.slice(0,4)))
       .map(s=>s.season).sort().reverse().slice(0,3);
     const batches=await Promise.allSettled(years.map(y=>read("season?"+new URLSearchParams({league,season:y}))));
     const squads=[], games=[], credits=new Set(),loaded=[];
@@ -162,11 +164,11 @@ const goldenTracker = (() => {
       if(batch.status!=="fulfilled")return;
       const season=batch.value;
       loaded.push(years[i]);
-      if(league==="nba" && years[i]>="2021-22" && season.players?.length)
+      if(nba && season.players?.length)
         squads.push({year:years[i],rows:season.players});
       if(season.credit)credits.add(season.credit);
       for(const m of season.matches){
-        if(m.status!=="finished"||!m.day||m.day>=day||![m.hg,m.ag].every(v=>Number.isInteger(v)&&v>=0))continue;
+        if(m.status!=="finished"||!m.day||m.day>=day||(nba&&(!nba_window?.start||m.day<nba_window.start))||![m.hg,m.ag].every(v=>Number.isInteger(v)&&v>=0))continue;
         const h=key(m.home),a=key(m.away),id=[m.day,h,a].join("|");
         if(h===a||seen.has(id)||!h||!a||(league==="nba"&&m.hg===m.ag))continue;
         seen.add(id);
@@ -174,7 +176,8 @@ const goldenTracker = (() => {
       }
     });
     if(years.length&&!loaded.length)throw Error("archivo");
-    return {squads,games:games.sort((a,b)=>b.day.localeCompare(a.day)),credits,loaded,partial:loaded.length<years.length};
+    return {squads,games:games.sort((a,b)=>b.day.localeCompare(a.day)),credits,loaded,
+      partial:loaded.length<years.length||(nba&&(!expected.length||expected.some(y=>!loaded.includes(y))))};
   }
   const date=d=>d.split("-").reverse().join("/");
   function trends(box,games,teams,nba,day,loaded){
@@ -350,7 +353,7 @@ const goldenTracker = (() => {
     box.prepend(links);
     const source=node(box,"details");
     node(source,"summary","Fuentes y criterios");
-    node(source,"p","Hasta 10 cruces finalizados antes de la fecha del partido, en las últimas tres temporadas disponibles. La cobertura puede ser parcial. Se marca la forma como desactualizada tras 45 días sin resultados. Las cuotas provienen de The Odds API.");
+    node(source,"p",(nba?"Hasta 10 cruces finalizados antes de la fecha del partido, en la ventana NBA de tres temporadas activas, sin sustituir faltantes por temporadas anteriores.":"Hasta 10 cruces finalizados antes de la fecha del partido, en las últimas tres temporadas disponibles.")+" La cobertura puede ser parcial. Se marca la forma como desactualizada tras 45 días sin resultados. Las cuotas provienen de The Odds API.");
     credits.forEach(c=>node(source,"p",c));
     node(source,"a","Consultar archivo y fuentes ↗").href=nba?"/?sport=nba":"/";
   }

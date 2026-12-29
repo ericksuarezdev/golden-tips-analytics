@@ -2,7 +2,9 @@ import gzip
 import json
 from functools import lru_cache
 from pathlib import Path
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+from golden_data.history_window import history_start, nba_seasons
 from flask import current_app, Blueprint, jsonify, request
 from app.db import db_session
 from golden_data.environments import targets
@@ -34,6 +36,7 @@ def players():
     sport = request.args.get("sport","football")
     if sport not in ("football","nba"):
         return jsonify(error="Deporte no disponible"),400
+    today=datetime.now(ZoneInfo("America/Bogota")).date()
     with db_session(current_app.config.get("SNAPSHOT_DB") or targets()["production"]) as con:
         rows=con.execute("""
           SELECT p.player_id,p.name,ps.metric,AVG(ps.value) AS average,
@@ -42,9 +45,10 @@ def players():
           JOIN gd_sources s ON s.source_id=ps.source_id
           JOIN gd_matches m ON m.source_id=ps.source_id AND m.external_id=ps.external_id
           WHERE s.approved=1 AND p.sport=? AND m.status='finished'
+          AND m.match_date BETWEEN ? AND ?
           GROUP BY p.player_id,p.name,ps.metric
           ORDER BY p.name,ps.metric LIMIT 500
-        """,(sport,)).fetchall()
+        """,(sport,history_start(today,sport).isoformat(),today.isoformat())).fetchall()
     return jsonify(statistics=[dict(r) for r in rows])
 
 
@@ -65,7 +69,9 @@ def seasons():
             GROUP BY c.competition_id,c.name,m.season
             ORDER BY m.season DESC,c.name
         """).fetchall()
-    return jsonify(seasons=[dict(r) for r in rows])
+    today=datetime.now(ZoneInfo("America/Bogota")).date()
+    return jsonify(seasons=[dict(r) for r in rows],
+                   nba_window={"start":history_start(today,"nba").isoformat(),"seasons":nba_seasons(today)})
 
 
 @golden_api.get("/season")

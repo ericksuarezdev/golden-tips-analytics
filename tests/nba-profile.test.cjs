@@ -15,8 +15,10 @@ class Element {
 global.window={};
 global.Option=Element;
 global.document={body:new Element('body'),createElement:t=>new Element(t),addEventListener(){}};
-global.fetch=async path=>({ok:true,json:async()=>path.endsWith('seasons')?
-  {seasons:[{competition_id:'nba',season:'2024-25'}]}:{players:[['A','Team',15,4,3,1,1,30,60]]}});
+const requests=[];
+global.fetch=async path=>{requests.push(path);return {ok:true,json:async()=>path.endsWith('seasons')?
+  {nba_window:{start:'2024-07-01',seasons:['2026-27','2025-26','2024-25']},
+   seasons:['2024-25','2023-24','2022-23'].map(season=>({competition_id:'nba',season}))}:{players:[['A','Team',15,4,3,1,1,30,60]]}}};
 require('../public/nba-profile.js');
 test('Líderes, carrera, validación, tiros y filtros',async()=>{
  const panel=window.goldenLeaders(document.body,[{year:'2025-26',rows:[['A','Team',20,5,4,1,2,34,60]]}],['Team','Other'],x=>x);
@@ -27,6 +29,8 @@ test('Líderes, carrera, validación, tiros y filtros',async()=>{
  click('Carrera');
  await new Promise(resolve=>setImmediate(resolve));
  assert.ok(get('2024-25 · Team'));
+ assert.ok(!get('2023-24 · Team'));
+ assert.ok(!requests.some(p=>p.includes('2023-24')||p.includes('2022-23')));
  click('Partidos');
  const input=modal.nodes().find(n=>n.tag==='input');
  const sample=JSON.parse(modal.nodes().find(n=>n.tag==='code').textContent);
