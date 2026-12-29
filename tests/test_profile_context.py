@@ -74,10 +74,19 @@ class ProfileContextTests(unittest.TestCase):
             self.assertEqual(result["events"]["rebounds_linked"],5)
             self.assertEqual(result["events"]["rebounds_total"],14)
             self.assertEqual(result["events"]["assists_total"],5)
+            self.assertAlmostEqual(result["all"]["productivity"]["pts"]["per36"],36*47/86)
+            self.assertEqual(result["all"]["productivity"]["pts"]["minutes"],86)
+            self.assertAlmostEqual(w["productivity"]["pts"]["per36"],21.6)
+            self.assertAlmostEqual(wo["productivity"]["pts"]["per36"],36*20/34)
+            self.assertEqual(u["productivity"]["ast"]["per36"],0)
+            self.assertIsNone(u["productivity"]["tpm"]["per36"])
+            self.assertTrue(w["productivity"]["pts"]["small_sample"])
             limited=p.profile(target,"nba-dunk","star","pts","10","all","","",31,"peer",18.5,"over",NOW)
             self.assertEqual(limited["all"]["games"],1)
             self.assertEqual(limited["groups"]["with"]["events"]["shot_games"],0)
             self.assertEqual(limited["groups"]["without"]["events"]["shot_games"],1)
+            self.assertEqual(limited["groups"]["with"]["productivity"]["pts"]["games"],0)
+            self.assertEqual(limited["groups"]["without"]["productivity"]["pts"]["games"],1)
 
     def test_two_teammates_nine_disjoint_cells_and_filters(self):
         with TemporaryDirectory() as root:
@@ -104,13 +113,16 @@ class ProfileContextTests(unittest.TestCase):
             self.assertEqual({k:v["games"] for k,v in result["pair_groups"].items()},dict.fromkeys(p.PAIR_KEYS,1))
             self.assertEqual([result["groups"][k]["games"] for k in ("with","without","unknown")],[1,5,3])
             self.assertEqual(result["pair_groups"]["pair_pp"]["summary"]["mean"],0)
+            self.assertEqual(result["pair_groups"]["pair_pp"]["productivity"]["pts"]["per36"],0)
             self.assertIsNone(result["pair_groups"]["pair_uu"]["summary"]["mean"])
+            self.assertIsNone(result["pair_groups"]["pair_uu"]["productivity"]["pts"]["minutes"])
             self.assertEqual(result["pair_groups"]["pair_uu"]["summary"]["observed"],0)
             self.assertEqual(result["pair_groups"]["pair_ap"]["series"][0]["value"],3)
             self.assertEqual(call("b","a")["pair_groups"]["pair_pa"]["series"][0]["value"],3)
             limited=call(window="5")
             self.assertEqual(sum(v["games"] for v in limited["pair_groups"].values()),5)
             self.assertEqual(limited["pair_groups"]["pair_uu"]["games"],0)
+            self.assertIsNone(limited["pair_groups"]["pair_uu"]["productivity"]["pts"]["per36"])
             self.assertIsNone(call(b="")["pair_groups"])
             self.assertEqual(p.participation("a",{"a"},{"a"}),"u")
             self.assertEqual(p.participation("a",set(),set()),"u")
@@ -125,6 +137,32 @@ class ProfileContextTests(unittest.TestCase):
         self.assertEqual(vals["three"]["accuracy"],1)
         self.assertEqual(vals["free"]["games"],0)
         self.assertIsNone(vals["free"]["made_per_game"])
+
+    def test_pooled_minutes_and_matched_stat_samples(self):
+        rows=[({}, "A", p_) for p_ in (
+            {"minutes":10,"pts":10,"reb":2,"ast":1},
+            {"minutes":30,"pts":15,"reb":2}, # missing assists, not a PRA row
+            {"minutes":20,"pts":0,"reb":0,"ast":0},
+            {"minutes":25,"reb":4},         # missing points
+            {"minutes":0,"pts":12},
+            {"minutes":81,"pts":12},
+            {"minutes":20,"pts":-1,"reb":3,"ast":2},
+            {"minutes":20,"pts":2.5,"reb":1,"ast":1},
+        )]
+        data=p.productivity(rows)
+        self.assertEqual(data["pts"]["games"],3)
+        self.assertEqual(data["pts"]["minutes"],60)
+        self.assertAlmostEqual(data["pts"]["per36"],15)
+        self.assertAlmostEqual(data["pts"]["per_game"],25/3)
+        self.assertEqual(data["pra"]["games"],2)
+        self.assertEqual(data["pra"]["minutes"],30)
+        self.assertAlmostEqual(data["pra"]["per36"],36*13/30)
+        self.assertTrue(data["pts"]["small_sample"])
+        self.assertEqual(data["tpm"]["games"],0)
+        self.assertIsNone(data["tpm"]["per36"])
+        full=p.productivity([({},"A",{"minutes":24,"pts":4})]*5)["pts"]
+        self.assertFalse(full["small_sample"])
+        self.assertAlmostEqual(full["per36"],6)
 
     def test_no_advanced_claim_in_recent_source_and_missing_receiver(self):
         row=({"id":"g","metrics":{"nba_events_v1":{"star":{"assists":{"unmapped":1},

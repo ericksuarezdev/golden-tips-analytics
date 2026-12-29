@@ -38,3 +38,7 @@ muestran como enteros, no como un decimal de innings. Una ausencia de métrica
 de lanzador no es un cero de ponches. La muestra y las líneas son descriptivas,
 no pronósticos ni cuotas. Se muestra la atribución de la fuente CSV y no se
 consulta ningún proveedor para estas vistas.
+
+### Productividad NBA ajustada por minutos
+
+Golden Players muestra, para la muestra activa (incluidas las nueve combinaciones de compañeros), puntos, rebotes, asistencias, triples, rebotes ofensivos/defensivos, robos, tapones, pérdidas y PRA por partido y por 36 minutos. El cálculo por 36 es `36 × suma de conteos / suma de minutos`, con cada métrica en su propio conjunto de registros válidos; no promedia tasas por partido. La media por partido de esa tabla usa la misma muestra pareada. Solo se cuentan minutos positivos de hasta 80 y estadísticas enteras no negativas; PRA exige sus tres componentes válidos. El cero observado conserva su valor y un dato ausente queda sin calcular. Una muestra menor de cinco partidos o 60 minutos se etiqueta como limitada, sin implicar una prueba de confianza. No se estima el tiempo simultáneo de jugadores, no se infiere lesión y no se convierte una tasa histórica en pronóstico. La ficha PNG incorpora PTS/REB/AST por 36 de la misma cohorte cuando existen.
