@@ -40,3 +40,22 @@ WHERE source='retrosheet' AND sport='mlb' AND phase='REG' AND season=2026;
 A count match alone does not verify identity. If digests differ, diagnose and
 reconcile exact records within a private environment; never silently coerce a
 game or roster into a mismatched key.
+
+## Importer implementation and activation gate
+
+`golden_data/mlb_players.py` normalizes selected batting and pitching fields into
+one player/team/game row, with display names joined by source IDs. A whole-season
+exact match to the stored game scores and teams is required. A private additive
+archive table and idempotent import record keep provenance; existing NFL/MLB
+games are not modified. The historical loader chooses the latest incomplete
+season and processes at most one season each UTC day after activation.
+
+The application does **not** activate this loader by default. After CI validates
+the real archive, provision `scripts/provision_mlb_players.sql`, verify storage
+and access role, and enable `GOLDEN_MLB_PLAYER_ARCHIVE=1` on the private Render
+service. Inspect the actual persisted counts before marking the import complete.
+The importer stops before the conservative 600 MB branch budget (the verified
+project branch cap is 1 GiB at the time of this audit). Never upgrade the plan,
+delete existing rows, or claim complete coverage. Current code imports only
+regular-season data matched to the stored game logs; later add fielding,
+postseason, and refreshed annual archives after validation.
