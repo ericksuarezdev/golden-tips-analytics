@@ -1,0 +1,96 @@
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from app.db import db_session
+from golden_data import data_quality as quality
+
+NOW = datetime(2026,12,29,18,tzinfo=timezone.utc)
+
+
+class DataQualityTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.target = str(Path(self.tmp.name)/"quality.db")
+        with db_session(self.target) as db:
+            db.execute("CREATE TABLE golden_day_observations(source TEXT,league TEXT,kind TEXT,observed_at TEXT)")
+            db.execute("CREATE TABLE golden_player_prop_observations(observed_at TEXT)")
+            db.execute("CREATE TABLE golden_detail_runs(source TEXT,competition TEXT,cycle TEXT,state TEXT,game_count INTEGER,player_count INTEGER,observed_at TEXT)")
+            db.execute("CREATE TABLE model_cache(name TEXT PRIMARY KEY,updated TEXT,data TEXT)")
+
+    def day(self, report, league, kind):
+        return next(c[kind] for c in report["day"] if c["league"]==league)
+
+    def test_observation_source_age_and_true_empty(self):
+        with db_session(self.target) as db:
+            for source,league,kind,stamp in [
+                ("the-odds-api","nba","scores",(NOW-timedelta(hours=48)).isoformat()),
+                ("the-odds-api","nba","scores",(NOW-timedelta(hours=50)).isoformat()),
+                ("the-odds-api","nba","odds",(NOW-timedelta(hours=1)).isoformat()),
+                ("unreviewed","nba","scores",NOW.isoformat()),
+                ("the-odds-api","unreviewed","scores",NOW.isoformat()),
+                ("the-odds-api","nfl","scores",(NOW+timedelta(hours=1)).isoformat()),
+                ("the-odds-api","nhl","scores","not a date"),
+            ]:
+                db.execute("INSERT INTO golden_day_observations VALUES(?,?,?,?)",(source,league,kind,stamp))
+            db.execute("INSERT INTO golden_player_prop_observations VALUES(?)",(NOW.isoformat(),))
+        report=quality.snapshot(self.target,NOW)
+        self.assertEqual(len(report["day"]),8)
+        old=self.day(report,"nba","scores")
+        self.assertEqual((old["count"],old["state"],old["age_hours"]),(2,"aged",48))
+        self.assertEqual(old["last_local"],"2026-12-27 13:00")
+        self.assertEqual(self.day(report,"nba","odds")["state"],"recent")
+        self.assertEqual(self.day(report,"tennis","scores")["state"],"empty")
+        self.assertEqual(self.day(report,"tennis","scores")["count"],0)
+        self.assertEqual(self.day(report,"nfl","scores")["state"],"invalid")
+        self.assertEqual(self.day(report,"nhl","scores")["state"],"invalid")
+        self.assertEqual(report["props"]["count"],1)
+
+    def test_latest_cycle_per_collector_and_rotation(self):
+        yesterday=NOW-timedelta(days=1)
+        with db_session(self.target) as db:
+            for source,league,stamp,state,games,players in [
+                ("dunkapi","nba",yesterday,"failed",0,0),
+                ("dunkapi","nba",NOW,"partial",2,40),
+                ("dunkapi","nba-plays",NOW,"unchanged",0,0),
+                ("strikerapi","epl",yesterday,"complete",1,20),
+                ("strikerapi","laliga",NOW,"started",0,0),
+                ("puck-nightly","nhl",NOW,"unexpected",5,8),
+            ]:
+                db.execute("INSERT INTO golden_detail_runs VALUES(?,?,?,?,?,?,?)",
+                           (source,league,stamp.date().isoformat(),state,games,players,stamp.isoformat()))
+        report=quality.snapshot(self.target,NOW)
+        by_label={c["label"]:c for c in report["collectors"]}
+        nba=by_label["DunkAPI · NBA"]
+        self.assertEqual((nba["state"],nba["games"],nba["players"]),("partial",2,40))
+        self.assertEqual(by_label["DunkAPI · jugadas"]["state"],"unchanged")
+        self.assertEqual(by_label["StrikerAPI · fútbol"]["competition"],"laliga")
+        self.assertEqual(by_label["StrikerAPI · fútbol"]["state"],"started")
+        self.assertEqual(by_label["Puck Nightly · NHL"]["state"],"invalid")
+        self.assertEqual(by_label["PuckAPI · NHL"]["state"],"not-recorded")
+
+    def test_unavailable_layer_does_not_turn_into_zero_or_hide_other_layers(self):
+        with db_session(self.target) as db:
+            db.execute("DROP TABLE golden_day_observations")
+            db.execute("INSERT INTO golden_player_prop_observations VALUES(?)",(NOW.isoformat(),))
+            db.execute("INSERT INTO model_cache VALUES(?,?,?)",
+                       ("golden-day-v1-nba-scores",NOW.isoformat(),"not inspected"))
+            db.execute("INSERT INTO model_cache VALUES(?,?,?)",
+                       ("golden-day-v1-nba-odds",(NOW-timedelta(hours=72)).isoformat(),"not inspected"))
+        report=quality.snapshot(self.target,NOW)
+        self.assertFalse(report["ledger_readable"])
+        self.assertEqual(self.day(report,"nba","scores")["state"],"unavailable")
+        self.assertIsNone(self.day(report,"nba","scores")["count"])
+        self.assertEqual(report["props"]["count"],1)
+        self.assertEqual(report["collectors"][0]["state"],"not-recorded")
+        cache=next(c for c in report["cache"] if c["league"]=="nba")
+        self.assertEqual(cache["scores"]["state"],"recent")
+        self.assertEqual(cache["odds"]["state"],"aged")
+        self.assertNotIn("count",cache["scores"])
+        self.assertNotIn("not inspected",repr(report))
+        disabled=quality.snapshot(self.target,NOW,available=False)
+        self.assertEqual(disabled["props"]["state"],"unavailable")
+        self.assertIsNone(disabled["props"]["count"])
+
