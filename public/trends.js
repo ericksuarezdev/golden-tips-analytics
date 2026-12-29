@@ -76,7 +76,7 @@
  }
  function metricChanged(){pressed("metric-shortcuts",$("metric").value);periods();setDefaultLine();queue();}
  function invalidate(text){
-   profileToken++;$("player-profile").hidden=true;
+   profileToken++;$("player-profile").hidden=true;$("profile-export").disabled=true;profileData=null;$("sc-link").hidden=true;
    seriesToken++;$("result").hidden=true;$("empty").hidden=false;$("empty").textContent=text;
    $("copy").disabled=true;summaryText="";$("subject").textContent=chosen("entity")||"Sin selección";$("subject-mark").textContent=initials(chosen("entity"));$("subtitle").textContent="";
  }
@@ -95,8 +95,8 @@
    $("line").value=neutral[m]??0.5;
  }
  function search(keep){
-   const q=$("search").value.trim().toLocaleLowerCase("es"), previous=keep??$("entity").value;
-   fill("entity",(catalog?.entities||[]).filter(x=>x.label.toLocaleLowerCase("es").includes(q)),null,previous);
+   const norm=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es");const q=norm($("search").value.trim()), previous=keep??$("entity").value;
+   fill("entity",(catalog?.entities||[]).filter(x=>norm(x.label).includes(q)),null,previous);
    $("entity").disabled=!$("entity").options.length;
  }
  function currentRequest(){
@@ -117,7 +117,7 @@
    try{
      const data=await get("catalog",{scope:$("scope").value,mode});
      if(t!==catToken)return;
-     catalog=data;search(entity);
+     catalog=data;search(entity);$("sc-link").hidden=!data.credit.includes("SportScore");
      fill("opponent",data.opponents,"Cualquiera",opponent);
      fill("season",data.seasons.map(s=>({id:s,label:s})),"Todas");
      fill("metric",Object.entries(data.metrics).map(([id,label])=>({id,label})),null,mode==="player"?(data.metrics.pts?"pts":"passing_yards"):"score");
@@ -159,7 +159,10 @@
  }
  let profileToken=0, profileIdentity="", profileData=null, profileParams=null;
  const profileZone={restricted_area:"Área restringida",paint:"Pintura",midrange:"Media distancia",corner_3:"Triple de esquina",above_break_3:"Triple sobre el arco"};
+ function exportGroup(){return profileData?.groups?.[$("profile-group").value]||profileData?.all;}
+ function updateExport(){ $("profile-export").disabled=!exportGroup()?.summary?.observed; }
  function paintProfileBars(){
+   updateExport();
    const g=profileData?.groups?.[$("profile-group").value],out=$("profile-bars");out.replaceChildren();
    if(!g?.series.length){node(out,"p","No hay partidos confirmados en este grupo.","muted");return;}
    const max=Math.max(1,...g.series.map(r=>r.value??0));
@@ -171,14 +174,14 @@
  }
  async function loadProfile(params,reset=false){
    const token=++profileToken,section=$("player-profile"),active=params.mode==="player"&&["nba-recent","nba-dunk"].includes(params.scope);
-   section.hidden=!active;if(!active)return;
+   section.hidden=!active;$("profile-export").disabled=true;profileData=null;if(!active)return;
    const identity=params.scope+"|"+params.entity;
-   if(reset||identity!==profileIdentity){profileIdentity=identity;$("profile-teammate").replaceChildren();node($("profile-teammate"),"option","Elegir jugador").value="";$("profile-min").value="0";}
-   const teammate=$("profile-teammate").value, min_minutes=$("profile-min").value||"0";
+   if(reset||identity!==profileIdentity){profileIdentity=identity;$("profile-teammate").replaceChildren();node($("profile-teammate"),"option","Elegir jugador").value="";$("profile-min").value="0";fill("profile-teammate2",[],"Ninguno");$("profile-teammate2").disabled=true;}
+   const teammate=$("profile-teammate").value, teammate2=teammate?$("profile-teammate2").value:"", min_minutes=$("profile-min").value||"0";
    $("profile-status").textContent="Consultando perfil…";$("profile-cohorts").replaceChildren();$("profile-cohort-chart").hidden=true;
    $("profile-kpis").replaceChildren();$("profile-events").replaceChildren();$("profile-photo").replaceChildren();$("profile-credit").replaceChildren();$("profile-name").textContent=chosen("entity");$("profile-team").textContent="";
    try{
-      const data=await get("player-profile",{...params,min_minutes,teammate});
+      const data=await get("player-profile",{...params,min_minutes,teammate,teammate2});
       if(token!==profileToken||identity!==currentRequest().scope+"|"+currentRequest().entity)return;
       profileData=data;profileParams=params;
       $("profile-name").textContent=data.name||chosen("entity");$("profile-team").textContent=data.teams.join(" · ")||"Sin partidos en esta selección";
@@ -192,10 +195,13 @@
       }
       fill("profile-teammate",data.teammates.map(x=>({id:x.id,label:x.label+" · "+x.shared+" PJ juntos"})),"Elegir jugador",teammate);
       if(teammate&&!data.teammates.some(x=>x.id===teammate)){const opt=node($("profile-teammate"),"option","Compañero anterior · sin registro");opt.value=teammate;$("profile-teammate").value=teammate;}
+      const options2=data.teammates.filter(x=>x.id!==teammate).map(x=>({id:x.id,label:x.label+" · "+x.shared+" PJ juntos"}));
+      fill("profile-teammate2",options2,"Ninguno",teammate2);$("profile-teammate2").disabled=!teammate;
+      if(teammate2&&!options2.some(x=>x.id===teammate2)){const opt=node($("profile-teammate2"),"option","Compañero anterior · sin registro");opt.value=teammate2;$("profile-teammate2").value=teammate2;}
       $("profile-status").textContent=data.all.games+" partidos jugados · mínimo "+data.min_minutes+" min. Ausencia confirmada = registro explícito de no participación; sin registro no significa lesión. No mide minutos simultáneos en cancha.";
       if(data.groups){
          const table=node($("profile-cohorts"),"table",null,"profile-table"),head=node(node(table,"thead"),"tr");
-         for(const label of ["Métrica","Con","Sin jugar","No consta"])node(head,"th",label);
+         for(const label of ["Métrica",teammate2?"Con ambos":"Con",teammate2?"Faltó alguno":"Sin jugar","No consta"])node(head,"th",label);
          const body=node(table,"tbody");
          const total=node(body,"tr");node(total,"th","Partidos");
          for(const k of ["with","without","unknown"])node(total,"td",data.groups[k].games);
@@ -204,7 +210,10 @@
          }
          const rate=node(body,"tr");node(rate,"th","Frecuencia histórica");
          for(const k of ["with","without","unknown"]){const g=data.groups[k].summary,td=node(rate,"td",pct(g.rate));node(td,"small",g.hits+"/"+g.resolved);}
-         $("profile-cohort-chart").hidden=false;paintProfileBars();
+         $("profile-cohort-chart").hidden=false;
+         $("profile-group").options[0].textContent=teammate2?"Con ambos":"Con compañero";
+         $("profile-group").options[1].textContent=teammate2?"Alguno no jugó (confirmado)":"Sin minutos confirmados";
+         paintProfileBars();
       }
       const e=data.events,grid=$("profile-events");
       const shots=node(grid,"div");node(shots,"h4","Tiros por zona");node(shots,"p",e.shot_games+" partidos reconciliados con box score","profile-note");
@@ -225,17 +234,96 @@
       const rebound=node(grid,"div");node(rebound,"h4","Contexto del rebote");node(rebound,"p","Zona del tiro fallado inmediatamente anterior; no es la ubicación del rebote.","profile-note");
       if(!e.rebound_games)node(rebound,"p","Sin contexto espacial verificado. Consulta rebotes ofensivos y defensivos.","muted");
       for(const [zone,n] of Object.entries(e.rebound_context)){const row=node(rebound,"div",null,"profile-event-row");node(row,"span",profileZone[zone]||zone);node(row,"b",n);}
+      updateExport();
       const availability=node(grid,"div");node(availability,"h4","Cobertura avanzada");node(availability,"p","Fuente DunkAPI: jugadas por partido. Captura limitada por créditos gratuitos. No hay historial clínico ni coordenadas reales del rebote confirmadas.","profile-note");
    }catch(e){if(token===profileToken)$("profile-status").textContent="Perfil no disponible: "+e.message;}
  }
- $("profile-teammate").onchange=()=>loadProfile(currentRequest());
+ async function exportProfile(){
+   const data=profileData,params=profileParams,g=exportGroup();
+   if(!data||!params||!g?.summary?.observed)return;
+   const btn=$("profile-export");btn.disabled=true;
+   try{
+      const canvas=document.createElement("canvas");canvas.width=1080;canvas.height=1350;
+      const c=canvas.getContext("2d");
+      if(!c)throw Error("Canvas no disponible");
+      const colors={gold:"#e8bd59",text:"#f1f4f8",muted:"#abb6c4",line:"#35404c",bg:"#0d1117",accent:"#161e28"};
+      const rect=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h);};
+      const text=(v,x,y,max=960,size=24,weight=500,color=colors.text,align="left")=>{
+        c.font=weight+" "+size+"px system-ui, sans-serif";while(c.measureText(String(v)).width>max&&size>11)c.font=weight+" "+(--size)+"px system-ui, sans-serif";
+        c.fillStyle=color;c.textAlign=align;c.fillText(String(v),x,y,max);c.textAlign="left";
+      };
+      const lines=(v,x,y,max,size=18,color=colors.muted,limit=4)=>{
+        const result=[];let row="";c.font="500 "+size+"px system-ui, sans-serif";
+        for(const ch of String(v)){if(c.measureText(row+ch).width>max){result.push(row);row=ch;}else row+=ch;}if(row)result.push(row);
+        result.slice(0,limit).forEach((value,i)=>text(value,x,y+i*(size+5),max,size,500,color));
+        return y+Math.min(result.length,limit)*(size+5);
+      };
+      rect(0,0,1080,1350,colors.bg);rect(0,0,1080,9,colors.gold);
+      const grad=c.createLinearGradient(0,0,1080,425);grad.addColorStop(0,"#252219");grad.addColorStop(1,"#121a24");
+      rect(25,30,1030,360,grad);
+      text("GOLDEN PLAYERS  /  NBA",54,80,685,26,800,colors.gold);
+      text(data.name||$("profile-name").textContent,54,157,650,55,850);
+      text(data.teams.join(" · ")||"Equipo no confirmado",54,200,650,29,650,colors.muted);
+      const pic=$("profile-photo").querySelector("img");let usedPhoto=false;
+      if(pic?.complete&&pic.naturalWidth&&data.portrait){
+        rect(750,72,275,282,"#202936");
+        const scale=Math.min(275/pic.naturalWidth,282/pic.naturalHeight),w=pic.naturalWidth*scale,h=pic.naturalHeight*scale;
+        c.drawImage(pic,750+(275-w)/2,72+(282-h)/2,w,h);usedPhoto=true;
+      }else{text(initials(data.name),890,248,240,86,850,colors.gold,"center");text("Foto no disponible",890,300,240,17,500,colors.muted,"center");}
+      const comp=[$("profile-teammate"),$("profile-teammate2")].filter(el=>el.value).map(el=>el.selectedOptions[0]?.textContent?.split(" · ")[0]||"Compañero");
+      const subset=data.groups?$("profile-group").selectedOptions[0]?.textContent:"Todos los partidos de la ventana";
+      text(subset||"Muestra histórica",54,252,650,24,700,colors.gold);
+      if(comp.length)text(comp.join(" + "),54,285,650,24,600);
+      const labelWindow=params.window==="all"?"Todos":params.window==="h2h"?"H2H":"L"+params.window;
+      text(labelWindow+" · "+g.games+" PJ · mín. "+data.min_minutes+" min",54,326,650,24,600);
+      text((params.venue==="home"?"Local":params.venue==="away"?"Visitante":"Ambas sedes")+(params.opponent?" · Rival: "+chosen("opponent"):"")+(params.season?" · "+params.season:""),54,359,650,20,500,colors.muted);
+      let pos=45;
+      for(const [k,label] of [["pts","PTS"],["reb","REB"],["ast","AST"],["minutes","MIN"]]){
+        const stat=g.stats[k];rect(pos,412,237,126,colors.accent);
+        text(label,pos+17,446,205,23,700,colors.muted);
+        text(fmt(stat.mean),pos+17,493,205,37,850,colors.gold);
+        text("n="+stat.n,pos+17,522,205,19,500,colors.muted);pos+=251;
+      }
+      const metric=chosen("metric"),line=Number(params.line),rows=g.series.slice(0,10).reverse(),range=Math.max(1,line,...rows.map(r=>r.value??0))*1.18;
+      text(metric+" · últimos "+rows.length+" registros",45,599,990,32,800);
+      text("Línea analizada: "+fmt(line)+" · "+(params.direction==="over"?"por encima":"por debajo")+" · "+g.summary.hits+"/"+g.summary.resolved+" resueltos",45,635,990,24,600,colors.muted);
+      const plot={x:70,y:682,w:940,h:305},scale=v=>plot.y+plot.h-plot.h*Math.max(0,v)/range;
+      for(let i=0;i<=4;i++){const y=plot.y+plot.h*i/4;rect(plot.x,y,plot.w,1,colors.line);}
+      if(line>=0){c.setLineDash([10,8]);c.strokeStyle=colors.gold;c.lineWidth=3;c.beginPath();c.moveTo(plot.x,scale(line));c.lineTo(plot.x+plot.w,scale(line));c.stroke();c.setLineDash([]);}
+      const cell=plot.w/rows.length;
+      rows.forEach((r,i)=>{
+        const x=plot.x+cell*(i+.5),v=r.value,kind=state(v,line,params.direction),color=kind==="hit"?"#50d2b1":kind==="miss"?"#f18083":"#8996a5";
+        if(v!==null){const h=Math.max(1,plot.y+plot.h-scale(v));rect(x-cell*.28,plot.y+plot.h-h,cell*.56,h,color);}
+        text(fmt(v),x,v===null?plot.y+plot.h-9:Math.max(plot.y+10,scale(v)-13),cell-3,23,750,colors.text,"center");
+        text(initials(r.opponent),x,1025,cell-3,19,700,colors.muted,"center");
+        text(date(r.day).slice(0,5),x,1054,cell-3,18,500,colors.muted,"center");
+      });
+      rect(45,1080,990,2,colors.line);
+      text("Muestra histórica · No es pronóstico, ni aval del jugador.",45,1116,990,23,750,colors.gold);
+      text((params.scope==="nba-recent"?"Powered by SportScore · https://sportscore.com/":"DunkAPI · https://dunkapi.com/docs/usage-rights")+" · Datos parciales posibles",45,1153,990,19,600,colors.muted);
+      if(usedPhoto){
+        let y=lines("Foto: "+data.portrait.author+" · "+data.portrait.license+" · miniatura sin alterar",45,1189,990,18,colors.muted,2);
+        y=lines(data.portrait.license_url,45,y,990,17,colors.muted,1);
+        lines(data.portrait.source,45,y,990,16,colors.muted,3);
+      }else{text("Los valores faltantes no se sustituyen con ceros.",45,1189,990,19,500,colors.muted);}
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+      if(!blob)throw Error("No fue posible crear la imagen");
+      const url=URL.createObjectURL(blob),a=document.createElement("a");
+      a.href=url;a.download="golden-player-"+(data.name||"nba").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-zA-Z0-9]+/g,"-").toLowerCase()+".png";
+      document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+   }catch(e){$("profile-status").textContent="No se pudo descargar la ficha. "+e.message;}
+   finally{updateExport();}
+ }
+ $("profile-export").onclick=exportProfile;
+ $("profile-teammate").onchange=()=>{fill("profile-teammate2",[],"Ninguno");$("profile-group").value="with";loadProfile(currentRequest());};
+ $("profile-teammate2").onchange=()=>{$("profile-group").value="with";loadProfile(currentRequest());};
  $("profile-min").onchange=()=>loadProfile(currentRequest());
  $("profile-group").onchange=paintProfileBars;
  function render(data,params){
    const s=data.summary,line=Number(params.line),dir=params.direction,selection=chosen("entity"),metric=chosen("metric");
    $("subject").textContent=selection;$("subject-mark").textContent=initials(selection);
    $("subtitle").textContent=modeNames[mode]+" · "+metric+" · "+(dir==="over"?"Más de ":"Menos de ")+fmt(line)+" · "+chosen("period");
-   $("analysis-source").textContent=chosen("scope");
+   $("analysis-source").textContent=chosen("scope");$("sc-link").hidden=!data.credit.includes("SportScore");
    $("credit").textContent=data.credit+captureCaption(catalog?.scope===params.scope&&catalog.capture_run?catalog:data);
    $("empty").hidden=true;$("result").hidden=false;
    const summary=$("summary");summary.replaceChildren();
@@ -364,7 +452,7 @@
  $("refresh-props").onclick=loadProps;
  $("copy").onclick=async()=>{if(!summaryText)return;try{await navigator.clipboard.writeText(summaryText);$("status").textContent="Resumen copiado.";}catch{$("status").textContent="No se pudo acceder al portapapeles.";}};
  async function init(){
-   try{const data=await get("options");allSources=data.sources;renderSportButtons();setSports("nba");await loadCatalog(undefined,undefined,true);}
+   try{const data=await get("options");allSources=data.sources;renderSportButtons();setSports("nba");const query=new URLSearchParams(location.search);if(query.get("vista")==="player"&&query.get("sport")==="nba"){mode="player";pressed("modes",mode);}await loadCatalog(undefined,undefined,true);}
    catch(e){$("status").textContent=e.message;invalidate("No se pudo abrir el explorador.");}
    loadProps();
  }

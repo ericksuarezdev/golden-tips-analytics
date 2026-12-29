@@ -109,8 +109,19 @@ def main():
                                 page.locator("#profile-teammate").select_option(index=1)
                                 expect(page.locator("#profile-cohorts")).to_contain_text("Sin jugar")
                                 expect(page.locator("#profile-bars>div")).to_have_count(10)
+                                expect(page.locator("#sc-link a")).to_have_attribute("href","https://sportscore.com/")
+                                page.locator("#profile-teammate2").select_option(index=1)
+                                expect(page.locator("#profile-cohorts")).to_contain_text("Con ambos")
+                                expect(page.locator("#profile-bars>div")).to_have_count(10)
+                                expect(page.locator("#profile-export")).to_be_enabled()
+                                with page.expect_download() as dl:
+                                    page.locator("#profile-export").click()
+                                data=dl.value.path().read_bytes()
+                                assert data.startswith(b"\x89PNG\r\n\x1a\n") and len(data)>10000
+                                assert dl.value.suggested_filename.endswith(".png")
                                 expect(page.locator("#profile-events")).to_contain_text("Sin destinatarios verificados")
                                 assert context.request.get(url.replace("trends/","portraits/bey.jpg")).status==200
+                                assert context.request.get(url.replace("trends/","portraits/luka-doncic.jpg")).status==200
                                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), page.evaluate("""() => ({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,internal:[...document.querySelectorAll('body *')].filter(e=>e.scrollWidth>e.clientWidth+1 && e.clientWidth>0 && !e.closest('.chart-wrap,.metric-chips,.sport-strip')).map(e=>[e.tagName,e.id,e.className,e.clientWidth,e.scrollWidth]).slice(0,15),overflow:[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1 && !e.closest('.chart-wrap,.metric-chips,.sport-strip')).map(e=>[e.tagName,e.id,e.className,Math.round(e.getBoundingClientRect().right)]).slice(0,15)})""")
                                 page.locator('#sports button[data-value="football"]').click()
                                 expect(page.locator("#scope")).to_have_value("epl-history")
