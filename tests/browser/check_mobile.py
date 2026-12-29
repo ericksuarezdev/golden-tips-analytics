@@ -66,7 +66,7 @@ def test_tracker(browser, width):
     now=datetime.now(timezone.utc)
     kickoff=now+timedelta(hours=1)
     game=dict(home="Equipo local",away="Equipo rival",start=kickoff.isoformat(),
-              when="27/12/2026 · 13:00",tracker_id="test-event")
+              when=kickoff.strftime("%d/%m/%Y · %H:%M"),tracker_id="test-event")
     def serve(route):
         done="score" in game
         with app.test_request_context("/jornada/"):
@@ -75,8 +75,16 @@ def test_tracker(browser, width):
                 stamp=str,odds_status="test",scores_status="test",scores_time=None,odds_time=None)
         route.fulfill(status=200,content_type="text/html; charset=utf-8",body=html)
     page.route(BASE+"/jornada/**",serve)
+    y=kickoff.date().year-(kickoff.date().month<7)
+    page.route(BASE+"/archivo/golden-data/seasons",lambda r:r.fulfill(json={
+        "seasons":[{"competition_id":"epl","season":f"{y}-{str(y+1)[-2:]}"}]}))
+    games=[dict(day=(kickoff.date()-timedelta(days=n)).isoformat(),home=game["home"],
+                away=game["away"],hg=2,ag=1,status="finished") for n in (5,10,15,15,0)]
+    page.route(BASE+"/archivo/golden-data/season?*",lambda r:r.fulfill(json={"matches":games}))
     page.goto(BASE+"/jornada/?liga=epl")
     page.locator(".gameCard summary").click()
+    expect(page.locator(".coverageScore strong")).to_have_text("48 / 100")
+    expect(page.locator(".note")).to_contain_text("3 partidos recientes")
     page.locator("[data-choice='1']").click()
     expect(page.locator("#tracker")).to_contain_text("Pendientes · 1")
     page.locator(".undoPick").click()
@@ -109,3 +117,4 @@ with sync_playwright() as p:
         test_tracker(browser,width)
         print(f"{width}px: fútbol/NBA, navegación y ancho correctos")
     browser.close()
+

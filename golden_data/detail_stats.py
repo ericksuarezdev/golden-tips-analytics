@@ -173,8 +173,17 @@ def normalize_api(source,league,payload,now):
     url=f"https://{source}.com/docs/{'get-game-detail' if source=='puckapi' else 'get-game'}"
     game=game_record(source,league,gid,day,home,away,hs,as_,metrics,url,f"https://{source}.com/docs/usage-rights",revision,now)
     players={}
+    dnp=[]
     for p in players_raw:
-        if p.get("did_not_play") is True: continue
+        if p.get("did_not_play") is True:
+            if source=="dunkapi":
+                try:
+                    pid=ident(p.get("player_id",p.get("playerId")))
+                    key=ident(p.get("team_id",p.get("team")))
+                    dnp.append({"id":pid,"name":clean(p["name"]),"team":id_team[key]})
+                except (KeyError,TypeError,ValueError):
+                    pass # DNP identity unavailable; don't discard the completed box score.
+            continue
         if source=="strikerapi" and p.get("starter") is not True and p.get("minute_on") is None and not p.get("minutes"): continue
         if source=="dunkapi" and (p.get("did_not_play") is not False or not p.get("minutes")): continue
         pid=ident(p.get("player_id",p.get("playerId")))
@@ -185,6 +194,9 @@ def normalize_api(source,league,payload,now):
         if pid in players: raise ValueError("duplicate player")
         players[pid]=player_record(game,pid,p["name"],team,vals,now)
     if not players: raise ValueError("no validated individual stats")
+    if source=="dunkapi" and dnp:
+        metrics["nba_dnp_v1"]=[r for r in dnp if r["id"] not in players]
+        game=game[:9]+(compact(metrics),)+game[10:]
     return [game],list(players.values())
 
 def init_local(target):
@@ -207,7 +219,7 @@ def save(target, games, players):
 def reserve(target,source,now,cost):
     # Conservative: all attempts count even when provider refunds; 450/month.
     # Daily call cap also covers zero-credit NHL boxscores, including failed attempts.
-    if source not in PROVIDERS or cost not in (0,2,5): raise ValueError("unsupported budget")
+    if source not in PROVIDERS or cost not in (0,2,5,10): raise ValueError("unsupported budget")
     with db_session(target) as db:
         for period,inc,limit in ((now.strftime("%Y-%m"),cost,450),(now.strftime("%Y-%m-%d")+"-credits",cost,13),
                                   (now.strftime("%Y-%m-%d")+"-calls",1,36)):
@@ -370,7 +382,11 @@ def sync():
     # One football competition per day; share budget across all competitions.
     league=tuple(FOOT_LEAGUES)[now.date().toordinal()%len(FOOT_LEAGUES)]
     for source,league in (("dunkapi","nba"),("strikerapi",league),("puckapi","nhl")):
-        try: api_daily(target,source,league,now)
+        try:
+            if source=="dunkapi" and now.weekday()==1:
+                from golden_data.nba_play_context import daily
+                if daily(target,now)=="unchanged": api_daily(target,source,league,now)
+            else: api_daily(target,source,league,now)
         except Exception as exc: LOG.warning("Detailed stage %s %s",source,type(exc).__name__)
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
@@ -383,3 +399,4 @@ if __name__=="__main__":
     else:
         init_local(a.database)
         print(open_sync(a.database,now))
+
