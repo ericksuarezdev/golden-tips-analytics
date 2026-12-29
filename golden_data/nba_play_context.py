@@ -64,8 +64,27 @@ def normalize(game_id,payload,players):
     if not out: raise ValueError("no box-score reconciled aggregates")
     return out
 
+def due(target, now):
+    """Bootstrap the play layer on the first eligible day; then Tue/Fri UTC.
+
+    A prior unchanged run consumed no plays. A failed/started real attempt
+    returns to the fixed calendar rather than spending credits every day.
+    All actual requests remain subject to the shared quota and daily claim.
+    """
+    if not os.getenv("DUNKAPI_API_KEY") or os.getenv("GOLDEN_DETAIL_DUNKAPI_FREE") != "1":
+        return False
+    if now.weekday() in (1, 4):
+        return True
+    with db_session(target) as db:
+        return bool(db.execute("""SELECT 1 FROM golden_detail_games
+            WHERE source='dunkapi' AND competition='nba' AND metrics NOT LIKE ?
+            AND NOT EXISTS (SELECT 1 FROM golden_detail_runs
+                WHERE source='dunkapi' AND competition='nba-plays'
+                AND state<>'unchanged') LIMIT 1""", ('%"nba_events_v1"%',)).fetchone())
+
+
 def daily(target,now):
-    # One weekly advanced day, bounded by the same daily/monthly provider ledger.
+    # Advanced days are bounded by the same daily/monthly provider ledger.
     if not os.getenv("DUNKAPI_API_KEY") or os.getenv("GOLDEN_DETAIL_DUNKAPI_FREE")!="1": return "missing-key"
     if not d.claim(target,"dunkapi","nba-plays",now): return "already-attempted"
     state="partial"; count=pc=0

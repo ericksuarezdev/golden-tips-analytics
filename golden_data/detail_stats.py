@@ -383,9 +383,11 @@ def sync():
     league=tuple(FOOT_LEAGUES)[now.date().toordinal()%len(FOOT_LEAGUES)]
     for source,league in (("dunkapi","nba"),("strikerapi",league),("puckapi","nhl")):
         try:
-            if source=="dunkapi" and now.weekday()==1:
-                from golden_data.nba_play_context import daily
-                if daily(target,now)=="unchanged": api_daily(target,source,league,now)
+            if source=="dunkapi":
+                from golden_data.nba_play_context import daily, due
+                if due(target,now):
+                    if daily(target,now)=="unchanged": api_daily(target,source,league,now)
+                else: api_daily(target,source,league,now)
             else: api_daily(target,source,league,now)
         except Exception as exc: LOG.warning("Detailed stage %s %s",source,type(exc).__name__)
 if __name__=="__main__":
