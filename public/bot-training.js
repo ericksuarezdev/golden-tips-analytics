@@ -3,6 +3,7 @@ const el=id=>document.getElementById(id);
 const int=new Intl.NumberFormat("es-CO",{maximumFractionDigits:0});
 const decimal=new Intl.NumberFormat("es-CO",{minimumFractionDigits:3,maximumFractionDigits:3});
 const percent=new Intl.NumberFormat("es-CO",{style:"percent",maximumFractionDigits:1});
+const points=new Intl.NumberFormat("es-CO",{minimumFractionDigits:1,maximumFractionDigits:1});
 const names={epl:"Premier League",laliga:"La Liga",bundesliga:"Bundesliga",championship:"Championship",eredivisie:"Eredivisie",primeira:"Primeira Liga","serie-a":"Serie A","ligue-1":"Ligue 1",nba:"NBA regular","nba-playoffs":"NBA playoffs",nfl:"NFL",mlb:"MLB"};
 const sources={"openfootball-json":"OpenFootball","wiki-nba":"Wikipedia","nflverse":"nflverse","retrosheet":"Retrosheet"};
 let data=null;
@@ -25,6 +26,11 @@ function stat(parent,label,value){
     const d=append(parent,"div",label);
     append(d,"strong",value);
 }
+function pointGap(value,signed=false){
+    if(!Number.isFinite(value))return "—";
+    const v=Math.abs(value)<.0005?0:value;
+    return (signed&&v>0?"+":"")+points.format(v*100)+" pp";
+}
 function renderScope(x){
     const card=append(el("scopes"),"article",null,"scope");
     const head=append(card,"div",null,"scope-title");
@@ -39,6 +45,7 @@ function renderScope(x){
         bar(card,"Brier · modelo",m.brier,false);bar(card,"Brier · referencia",m.baseline_brier,true);
         const scores=append(card,"div",null,"detail");
         stat(scores,"Log loss · modelo",decimal.format(m.log_loss));stat(scores,"Log loss · referencia",decimal.format(m.baseline_log_loss));
+        stat(scores,"Mejora Brier relativa",Number.isFinite(m.brier_skill)?percent.format(m.brier_skill):"—");
         const lowerBrier=m.brier<m.baseline_brier,lowerLog=m.log_loss<m.baseline_log_loss;
         append(card,"p",x.status!=="evaluated"?"Métricas exploratorias: muestra por debajo del mínimo.":
             lowerBrier&&lowerLog?"Menor error retrospectivo en ambas métricas":
@@ -50,15 +57,32 @@ function renderScope(x){
     stat(d,"Ajuste",int.format(x.training_samples));stat(d,"Validación",int.format(x.validation_samples));
     stat(d,"Desde",x.validation_from||"—");stat(d,"Exactitud",m?percent.format(m.accuracy):"—");
     if(m && Array.isArray(m.calibration)){
-        const details=append(card,"details");append(details,"summary","Calibración");
+        const details=append(card,"details");append(details,"summary","Calibración de probabilidades");
+        const summary=append(details,"div",null,"detail");
+        stat(summary,"Error de calibración medio",pointGap(m.calibration_error));
+        stat(summary,"Sesgo medio (predicción − resultado)",pointGap(m.calibration_bias,true));
+        append(details,"p","Diferencias en puntos porcentuales (pp), ponderadas por la muestra. El sesgo positivo indica sobreestimación; el negativo, subestimación. Los intervalos vacíos no cuentan como acertados.","meta");
         const wrap=append(details,"div",null,"table-wrap");
         const table=append(wrap,"table");const head=append(append(table,"thead"),"tr");
-        for(const t of ["Intervalo","N","Prob. media","Frecuencia"])append(head,"th",t);
+        for(const t of ["Intervalo","N","Prob. media","Frecuencia","Brecha"])append(head,"th",t);
         const body=append(table,"tbody");
-        for(const b of m.calibration){
+        for(let i=0;i<5;i++){
+            const b=m.calibration.find(bucket=>Math.round(bucket.low*5)===i);
             const row=append(body,"tr");
-            for(const value of [percent.format(b.low)+"–"+percent.format(b.high),int.format(b.n),percent.format(b.prediction),percent.format(b.frequency)])append(row,"td",value);
+            append(row,"td",percent.format(i/5)+"–"+percent.format((i+1)/5));
+            append(row,"td",int.format(b?b.n:0));
+            for(const key of ["prediction","frequency"]){
+                const cell=append(row,"td",b?percent.format(b[key]):"—");
+                if(b){
+                    const track=append(cell,"div",null,"calibration-track");
+                    track.setAttribute("aria-hidden","true");
+                    const fill=append(track,"div",null,key==="prediction"?"fill":"fill base");
+                    fill.style.width=(100*b[key])+"%";
+                }
+            }
+            append(row,"td",b?pointGap(b.gap,true):"—");
         }
+        append(details,"p","Intervalos con límite superior excluido salvo 100%. Las barras usan una escala común de 0 a 100%; los rangos con pocas observaciones son inestables. La calibración retrospectiva no garantiza resultados futuros.","meta");
     }
 }
 function filter(){

@@ -234,13 +234,21 @@ def _project_metrics(raw,n):
         if (index not in range(5) or index in seen or not count
             or not isclose(low,index/5,abs_tol=1e-9,rel_tol=0.)
             or not isclose(high,(index+1)/5,abs_tol=1e-9,rel_tol=0.)
-            or not low-1e-9<=pred<=high+1e-9):
+            or not low-1e-9<=pred<=high+1e-9
+            or not isclose(freq,round(freq*count)/count,abs_tol=1e-9,rel_tol=0.)):
             raise ValueError("invalid calibration interval")
         seen.add(index);total+=count
-        clean.append({"low":low,"high":high,"n":count,"prediction":pred,"frequency":freq})
+        clean.append({"low":low,"high":high,"n":count,"prediction":pred,"frequency":freq,
+                      "gap":pred-freq})
     if total!=n:
         raise ValueError("calibration sample mismatch")
     result["calibration"]=sorted(clean,key=lambda b:b["low"])
+    # Derive diagnostics from the validated aggregate holdout. Existing v2
+    # caches need no retraining, and no extra private model state is exposed.
+    result["calibration_error"]=sum(b["n"]/n*abs(b["gap"]) for b in clean)
+    result["calibration_bias"]=sum(b["n"]/n*b["gap"] for b in clean)
+    relative=delta/result["baseline_brier"] if result["baseline_brier"]>0 else None
+    result["brier_skill"]=relative if relative is not None and isfinite(relative) else None
     return result
 
 
