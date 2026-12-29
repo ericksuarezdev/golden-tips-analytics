@@ -325,14 +325,55 @@ def base_rows(target,scope,mode,entity,now,cache=None):
                     json.loads(r["player_metrics"]) if mode=="player" else None))
     return out
 
+def shooting_context(player):
+    """Return only valid integer makes/attempts; never replace absent values with zero."""
+    def pair(made, attempted):
+        m,a=val(player,made),val(player,attempted)
+        if m is None or a is None or not (0 <= m <= a and m == int(m) and a == int(a)):
+            return None
+        return [m,a]
+    field=pair("fgm","fga")
+    three=pair("tpm","tpa")
+    free=pair("ftm","fta")
+    two=None
+    if field and three and three[0]<=field[0] and three[1]<=field[1]:
+        m,a=field[0]-three[0],field[1]-three[1]
+        if 0<=m<=a: two=[m,a]
+    return {"field":field,"two":two,"three":three,"free":free}
+
+
+def shot_mix(rows):
+    """Comparable per-game shot composition on complete, reconciled box scores."""
+    valid=[]
+    for row in rows:
+        shots=row.get("shooting")
+        pts=row.get("points")
+        if not shots or pts is None or not all(shots.get(k) for k in ("two","three","free")):
+            continue
+        if sum(shots[k][0]*factor for k,factor in (("two",2),("three",3),("free",1)))!=pts:
+            continue
+        valid.append(shots)
+    pieces=[]
+    for key,factor in (("two",2),("three",3),("free",1)):
+        made=sum(r[key][0] for r in valid)
+        attempted=sum(r[key][1] for r in valid)
+        pieces.append({"kind":key,"points":made*factor/len(valid) if valid else None,
+                       "attempts":attempted/len(valid) if valid else None,
+                       "accuracy":made/attempted if attempted else None})
+    return {"games":len(rows),"complete":len(valid),"parts":pieces}
+
+
 def result_rows(raw,metric,period,mode,sport):
     result=[]
     for game,team,p in raw:
         side=0 if game["home_key"]==team else 1
         opp="away" if side==0 else "home"
         parts=None
+        shooting=None; points=None
         if mode=="player":
             value=val(p,metric); minutes=val(p,"minutes")
+            if sport=="nba":
+                shooting=shooting_context(p); points=val(p,"pts")
         else:
             pair=metric_pair(game,metric,period,sport)
             a,b=map(num,pair)
@@ -347,9 +388,26 @@ def result_rows(raw,metric,period,mode,sport):
             minutes=None
         result.append({"id":game["id"],"day":game["day"],"season":game["season"],
             "opponent":game[opp],"opponent_id":game[opp+"_key"],"venue":"home" if side==0 else "away",
-            "value":value,"parts":parts,"minutes":minutes,"score":game["score"]})
+            "value":value,"parts":parts,"minutes":minutes,"score":game["score"],
+             "team":game["home"] if side==0 else game["away"],"shooting":shooting,"points":points})
     # Deterministic, native game IDs preserve MLB doubleheaders.
     return sorted(result,key=lambda r:(r["day"],r["id"]),reverse=True)
+
+def consecutive(rows,line,direction):
+    """Newest-to-oldest observed sequence; null/tie/miss break a hit streak."""
+    current=longest=run=0
+    open_run=True
+    for row in rows:
+        v=num(row["value"])
+        hit=v is not None and (v>line if direction=="over" else v<line)
+        if hit:
+            run+=1
+            longest=max(longest,run)
+            if open_run: current+=1
+        else:
+            run=0; open_run=False
+    return {"current":current,"longest":longest}
+
 
 def summary(rows,line,direction):
     values=[r["value"] for r in rows if num(r["value"]) is not None]
@@ -368,7 +426,7 @@ def summary(rows,line,direction):
             "hits":hits,"misses":n-hits,"pushes":push,"resolved":n,"rate":rate,
             "mean":mean(values) if values else None,"median":median(values) if values else None,
             "min":min(values) if values else None,"max":max(values) if values else None,
-            "interval":interval,
+            "interval":interval,"streak":consecutive(rows,line,direction),
             "minutes":mean([r["minutes"] for r in rows if r["minutes"] is not None]) if any(r["minutes"] is not None for r in rows) else None}
 
 def analyze(target,scope,mode,entity,metric,period,window,venue,opponent,season,line,direction,now):
@@ -389,8 +447,14 @@ def analyze(target,scope,mode,entity,metric,period,window,venue,opponent,season,
     h2h=[r for r in eligible if opponent and r["opponent_id"]==opponent]
     filtered=h2h if window=="h2h" or opponent else eligible
     visible=filtered[:{"5":5,"10":10,"20":20,"all":MAX_ROWS,"h2h":MAX_ROWS}[window]]
-    # Full historical summaries within the same filters, except H2H kept separately.
-    return {"summary":summary(visible,line,direction),"windows":{str(n):summary(filtered[:n],line,direction) for n in (5,10,20)},
+    # Compare the chosen window with the chosen (or most recent observed) season.
+    # Source stays identical; the season benchmark intentionally has no venue/rival filter.
+    shooting=None
+    if sport=="nba" and mode=="player":
+        baseline_season=season or (visible[0]["season"] if visible else None)
+        season_rows=[r for r in rows if r["season"]==baseline_season]
+        shooting={"window":shot_mix(visible),"season":shot_mix(season_rows),"season_id":baseline_season}
+    return {"summary":summary(visible,line,direction),"shooting":shooting,"windows":{str(n):summary(filtered[:n],line,direction) for n in (5,10,20)},
             "h2h":summary(h2h[:MAX_ROWS],line,direction) if opponent else None,"rows":visible,
             "truncated":len(filtered)>MAX_ROWS and window in ("all","h2h"),"credit":CREDITS[src],
             "captured":cache["captured"] if cache else None,"partial":cache["partial"] if cache else src=="sportscore" or src in DETAIL_SOURCES}
@@ -424,16 +488,19 @@ def current_props(target,now):
         except (TypeError,ValueError,KeyError,AttributeError): continue
     return result[:60]
 
-def day_board(target,scope,mode,metric,period,line,direction,now):
-    """Descriptive L5 board for today's upcoming fixtures in one fresh source.
+def day_board(target,scope,mode,metric,period,line,direction,now,day_offset=0,venue="all",season=""):
+    """Descriptive L5 board for today/tomorrow in one fresh source.
     Same user-entered threshold for all cards; do not rank by success frequency.
+    Historical venue/season filters are explicit; not forecast or confirmed lineup.
     """
     if scope not in SOURCES or mode not in ("team","player","match","against") or metric not in metrics(scope,mode):
         raise ValueError("Vista o métrica inválida")
     if not math.isfinite(line) or abs(line)>10000 or direction not in ("over","under"):
         raise ValueError("Línea inválida")
+    if day_offset not in (0,1) or venue not in ("all","home","away") or len(season)>16:
+        raise ValueError("Filtro de jornada inválido")
     _,src,sport,_=SOURCES[scope]
-    today=date_local(now)
+    today=date_local(now)+timedelta(days=day_offset)
     if src!="sportscore": return {"day":today.isoformat(),"cards":[],"total":0,"reason":"El archivo no contiene calendario futuro verificado."}
     if period!="game" and not (sport=="nba" and mode!="player" and metric in ("score","margin","win") and period in PERIODS):
         raise ValueError("Período sin cobertura")
@@ -462,15 +529,17 @@ def day_board(target,scope,mode,metric,period,line,direction,now):
     for ident,(name,team) in names.items():
         fixture=upcoming.get(team)
         if not fixture: continue
-        rows=result_rows(histories[ident],metric,period,mode,sport)[:5]
+        history=result_rows(histories[ident],metric,period,mode,sport)
+        rows=[r for r in history if (venue=="all" or r["venue"]==venue) and (not season or r["season"]==season)][:5]
         stat=summary(rows,line,direction)
         if not stat["observed"]: continue
         opp="away" if team==fixture["home_key"] else "home"
         if mode=="match": name=fixture["home"]+" — "+fixture["away"]
         cards.append({"entity":ident,"label":name,"opponent":fixture[opp],"start":fixture["start"],
+                      "home":fixture["home"],"away":fixture["away"],"fixture_key":fixture.get("id") or fixture["start"]+"|"+fixture["home_key"],
+                      "team":fixture["home"] if team==fixture["home_key"] else fixture["away"],
                      "summary":stat,"values":[r["value"] for r in reversed(rows)]})
     cards.sort(key=lambda c:(c["start"],-c["summary"]["observed"],c["label"].casefold(),c["entity"]))
-    return {"day":today.isoformat(),"cards":cards[:24],"total":len(cards),"captured":cache["captured"],
-            "reason":"No hay próximos encuentros de hoy con datos históricos comparables." if not cards else "",
+    return {"day":today.isoformat(),"cards":cards[:60],"total":len(cards),"captured":cache["captured"],
+            "reason":"No hay próximos encuentros de esta fecha con datos históricos comparables." if not cards else "",
             "credit":CREDITS[src]}
-

@@ -133,6 +133,14 @@ class TrendsTests(unittest.TestCase):
                 self.assertEqual(res.status_code,200);self.assertEqual(res.json["summary"]["hits"],2)
                 self.assertEqual(client.get("/signals/trends/series?scope=epl-history&entity=A&metric=unknown",headers=headers).status_code,400)
                 self.assertEqual(client.get("/signals/trends/props",headers=headers).status_code,200)
+                self.assertEqual(res.json["summary"]["streak"],{"current":1,"longest":1})
+                self.nba_cache()
+                board=client.get("/signals/trends/board?scope=nba-recent&day_offset=0&venue=home&season=2026-27&line=90.5",headers=headers)
+                self.assertEqual(board.status_code,200)
+                self.assertEqual(len(board.json["cards"]),1)
+                self.assertEqual(board.json["cards"][0]["fixture_key"],"g3")
+                for invalid in ("day_offset=2","day_offset=abc","venue=neutral"):
+                    self.assertEqual(client.get("/signals/trends/board?"+invalid,headers=headers).status_code,400)
         with patch.object(portal,"wsgi_app",Flask.wsgi_app.__get__(portal,Flask)),patch.dict(os.environ,{"GOLDEN_PERSONAL_MODE":"0"}):
             self.assertEqual(portal.test_client().get("/signals/trends/options").status_code,404)
     def test_props_only_current_separate(self):
@@ -146,4 +154,52 @@ class TrendsTests(unittest.TestCase):
         r=t.current_props(self.target,NOW)
         self.assertEqual(len(r),1); self.assertEqual(r[0]["over"],1.9)
         self.assertNotIn("payload",r[0])
+    def test_streak_counts_only_consecutive_observations(self):
+        def rows(values):
+            return [{"value":v,"minutes":None} for v in values]
+        pattern=rows([24,19,None,20,22,21,15,24])
+        self.assertEqual(t.consecutive(pattern,18.5,"over"),{"current":2,"longest":3})
+        self.assertEqual(t.consecutive(rows([10,10,9]),10,"over"),{"current":0,"longest":0})
+        self.assertEqual(t.consecutive(rows([8,9,10,6]),10,"under"),{"current":2,"longest":2})
+        self.assertEqual(self.analyze()["summary"]["streak"],{"current":1,"longest":1})
+
+    def test_nba_shooting_composition_requires_reconciled_complete_box(self):
+        p={"pts":24,"fgm":8,"fga":16,"tpm":3,"tpa":7,"ftm":5,"fta":6}
+        shots=t.shooting_context(p)
+        self.assertEqual(shots,{"field":[8,16],"two":[5,9],"three":[3,7],"free":[5,6]})
+        mix=t.shot_mix([{"shooting":shots,"points":24},{"shooting":shots,"points":30},
+                        {"shooting":t.shooting_context({"pts":7,"fgm":2,"fga":5}),"points":7}])
+        self.assertEqual((mix["complete"],mix["games"]),(1,3))
+        self.assertEqual([part["points"] for part in mix["parts"]],[10,9,5])
+        self.assertAlmostEqual(mix["parts"][0]["accuracy"],5/9)
+        self.assertIsNone(t.shooting_context({"fgm":4,"fga":3})["field"])
+        self.assertIsNone(t.shooting_context({"fgm":4,"fga":5,"tpm":5,"tpa":5})["two"])
+        self.assertEqual(t.shot_mix([{"shooting":shots,"points":30}])["complete"],0)
+
+    def test_series_shooting_context_and_board_date_filters(self):
+        players=self.nba_cache()
+        r=self.analyze(scope="nba-recent",mode="player",entity=t.player_key(players[0]),metric="pts",line=19.5)
+        self.assertEqual(r["rows"][0]["shooting"]["field"],[8,15])
+        self.assertEqual(r["shooting"]["window"]["complete"],0)
+        self.assertEqual(r["summary"]["streak"]["current"],1)
+        with db_session(self.target) as db:
+            row=db.execute("SELECT data FROM model_cache").fetchone()
+            payload=json.loads(row["data"])
+            player=payload["games"][0]["box"]["players"][0]
+            player.update({"pts":24,"fgm":8,"fga":16,"tpm":3,"tpa":7,"ftm":5,"fta":6})
+            fixture=dict(payload["games"][-1],id="tomorrow",start=(NOW+timedelta(days=1,hours=2)).isoformat())
+            payload["games"].append(fixture)
+            db.execute("UPDATE model_cache SET data=?",(json.dumps(payload),))
+        r=self.analyze(scope="nba-recent",mode="player",entity=t.player_key(players[0]),metric="pts")
+        self.assertEqual(r["shooting"]["window"]["complete"],1)
+        self.assertEqual(r["shooting"]["season"]["complete"],1)
+        board=t.day_board(self.target,"nba-recent","team","score","game",90.5,"over",NOW,1,"home","2026-27")
+        self.assertEqual(board["day"],"2026-12-28")
+        self.assertEqual(len(board["cards"]),1) # Team A has home history; Team B doesn't.
+        card=board["cards"][0]
+        self.assertEqual((card["home"],card["away"],card["fixture_key"]),("Team A","Team B","tomorrow"))
+        self.assertEqual(card["summary"]["streak"]["current"],2)
+        self.assertEqual(t.day_board(self.target,"nba-recent","team","score","game",90.5,"over",NOW,1,"away","2025-26")["cards"],[])
+        with self.assertRaises(ValueError):t.day_board(self.target,"nba-recent","team","score","game",90.5,"over",NOW,2)
+
 if __name__=="__main__": unittest.main()
