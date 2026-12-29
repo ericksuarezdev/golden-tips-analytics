@@ -271,6 +271,12 @@ def sync():
     if os.getenv("RENDER")!="true" or os.getenv("GOLDEN_OPEN_HISTORY","1")!="1" or not is_postgres(target):
         return
     now=datetime.now(timezone.utc)
+    # Independent archive rotation; disabled until provisioned and activated.
+    try:
+        from golden_data.mlb_players import sync as sync_mlb_players
+        sync_mlb_players()
+    except Exception as exc:
+        LOG.warning("MLB player archive sync: %s",type(exc).__name__)
     # Check schema/role before claiming budget or doing network requests.
     with db_session(target) as db:
         db.execute("SELECT source FROM golden_open_imports LIMIT 0")
@@ -355,8 +361,16 @@ def page():
     else:
         error=True
     references, extras, details = [], {}, []
+    mlb_players, mlb_error, mlb_notice = {}, True, ""
     ref_error = extra_error = detail_error = False
     if is_postgres(target):
+        try:
+            from golden_data.mlb_players import coverage as mlb_coverage, NOTICE
+            mlb_players=mlb_coverage(target,today)
+            mlb_error=False
+            mlb_notice=NOTICE
+        except Exception as exc:
+            LOG.warning("MLB player coverage read: %s",type(exc).__name__)
         try:
             with db_session(target) as db:
                 references = [dict(r) for r in db.execute("""SELECT source,sport,competition,COUNT(*) AS games,
@@ -389,5 +403,6 @@ def page():
     return render_template("open_history.html",games=games,players=players,batches=batches,
                            references=references,ref_error=ref_error,extras=extras,extra_error=extra_error,
                            details=details,detail_error=detail_error,
+                           mlb_players=mlb_players,mlb_error=mlb_error,mlb_notice=mlb_notice,
                            error=error,start=cutoff(today),nba_start=history_start(today,"nba"),end=today,credits=CREDITS,licenses=LICENSES)
 
