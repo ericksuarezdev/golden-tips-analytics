@@ -37,6 +37,7 @@ async function setup(league,transform=rows=>rows){
   const panel=box.all().find(e=>e.className==='trends');
   panel.requests=requests;
   panel.power=box.all().find(e=>e.className==='powerPanel');
+  panel.similar=box.all().find(e=>e.className==='similarPanel');
   return panel;
 }
 test('Forma, sede, fechas, duplicados y temporada',async()=>{
@@ -105,4 +106,57 @@ test('Golden Power NBA respeta la ventana activa y no publica ratings antiguos',
   const panel=await setup('nba',rows=>rows.map(m=>({...m,day:m.day.replace('2026-12','2026-09')})));
   assert.ok(panel.power.all().some(e=>e.textContent?.includes('Fuerza no disponible')));
   assert.ok(!panel.power.all().some(e=>e.className==='powerCards'));
+});
+
+function similarRows(count,hg,ag){
+  return Array.from({length:count},(_,i)=>({day:new Date(Date.UTC(2026,11,19-i)).toISOString().slice(0,10),home:'Uno',away:'Dos',hg,ag,status:'finished'}));
+}
+test('Golden Similar no presenta frecuencias con menos de diez vecinos',async()=>{
+  const {similar}=await setup('football',rows=>rows.slice(0,8));
+  assert.ok(similar.all().some(e=>e.textContent?.includes('Menos de 10 casos')));
+  assert.ok(!similar.all().some(e=>e.className==='similarCards'));
+});
+test('Golden Similar muestra resultados observados, cap 30, omite futuro y duplicados',async()=>{
+  const {similar}=await setup('football',()=>{
+    const rows=similarRows(42,2,2);
+    return [...rows,rows[0],{...rows[0],day:'2026-12-20',hg:50,ag:0},
+      {...rows[0],day:'2026-12-21',hg:50,ag:0},{...rows[0],day:'2026-12-19',hg:50,ag:0,status:'scheduled'}];
+  });
+  const texts=similar.all().map(e=>e.textContent);
+  assert.ok(texts.includes('30 casos seleccionados de 37 evaluables.'));
+  assert.ok(texts.includes('Total medio observado · 4.0 goles'));
+  assert.ok(texts.includes('Ambos marcaron · 30/30  |  Más de 2,5 goles · 30/30'));
+  const cards=similar.all().find(e=>e.className==='similarCards');
+  assert.deepEqual(cards.children.map(c=>c.children[0].textContent),['0 %','100 %','0 %']);
+  assert.ok(texts.includes('Ver 30 partidos y método'));
+  assert.ok(!texts.includes('50–0'));
+});
+test('Golden Similar en NBA usa dos resultados y puntos',async()=>{
+  const {similar}=await setup('nba',()=>similarRows(40,110,100));
+  const texts=similar.all().map(e=>e.textContent);
+  const cards=similar.all().find(e=>e.className==='similarCards');
+  assert.equal(cards.children.length,2);
+  assert.ok(texts.includes('Total medio observado · 210.0 puntos'));
+  assert.ok(!texts.some(t=>t?.includes('Ambos marcaron')));
+});
+test('Golden Similar excluye forma antigua y no convierte faltantes en cero',async()=>{
+  const {similar}=await setup('football',()=>similarRows(40,2,2).map(m=>({...m,day:'2026-09-'+String(1+Number(m.day.slice(-2))%28).padStart(2,'0')})));
+  assert.ok(similar.all().some(e=>e.textContent?.includes('Sin comparación disponible')));
+  assert.ok(!similar.all().some(e=>e.className==='similarCards'));
+});
+
+test('Golden Similar calcula las características antes del resultado y de otros partidos del mismo día',async()=>{
+  const {similar}=await setup('football',()=>{
+    const base=similarRows(42,2,2);
+    const others=similarRows(15,2,2).flatMap(m=>[
+      {...m,home:'Tres',away:'Cuatro'},
+      {...m,home:'Tres',away:'Cinco',hg:m.day==='2026-12-19'?99:2,ag:m.day==='2026-12-19'?0:2},
+    ]);
+    return [...others,...base];
+  });
+  const recent=similar.all().filter(e=>['Tres – Cuatro','Tres – Cinco'].includes(e.children[0]?.textContent)&&
+    e.children[0]?.children[0]?.textContent==='19/12/2026');
+  assert.equal(recent.length,2);
+  assert.ok(recent.every(e=>e.children[2].textContent==='0.00'));
+  assert.ok(recent.some(e=>e.children[1].textContent==='99–0'));
 });
