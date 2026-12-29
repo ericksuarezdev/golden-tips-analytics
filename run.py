@@ -37,6 +37,11 @@ def public_app(environ, start_response):
                           or path.startswith("/api/analytics/signals/journal/")):
         from signal_portal import portal
         return portal(environ, start_response)
+    # Golden Personal opens the actual analysis workspace; archive links with a
+    # sport query remain backward compatible and /archivo/ stays available.
+    if PERSONAL_MODE and path in ("/", "/index.html") and method in ("GET", "HEAD") and not environ.get("QUERY_STRING"):
+        start_response("302 Found", [("Location", "/signals/trends/"), ("Content-Length", "0")])
+        return []
     if path in ('/', '/index.html', '/jornada/', '/copas/', '/datos/', '/archivo') or path.startswith('/archivo/'):
         from public_archive import archive
         return archive(environ, start_response)
@@ -66,5 +71,6 @@ app = protect_personal(public_app)
 if __name__ == '__main__':
     with make_server("127.0.0.1",int(os.getenv("PORT","8123")),app) as server:
         server.serve_forever()
+
 
 

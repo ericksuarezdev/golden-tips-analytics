@@ -68,7 +68,13 @@ class SignalPortalTests(unittest.TestCase):
             headers={**self.headers, "Origin": "http://localhost", "Sec-Fetch-Site": "same-origin"}).status_code, 200)
 
     def test_personal_navigation_marker(self):
-        response = self.client.get("/", headers=self.headers)
+        home = self.client.get("/", headers=self.headers)
+        self.assertEqual(home.status_code, 302)
+        self.assertEqual(home.headers["Location"], "/signals/trends/")
+        workspace = self.client.get(home.headers["Location"], headers=self.headers)
+        self.assertEqual(workspace.status_code, 200)
+        self.assertIn(b'Centro de an', workspace.data)
+        response = self.client.get("/archivo/", headers=self.headers)
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'data-personal-mode="1"', response.data)
         dashboard = self.client.get("/archivo/dashboard-live.js", headers=self.headers)
@@ -85,3 +91,4 @@ class SignalPortalTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
