@@ -42,6 +42,16 @@ def main():
                 ("openfootball-json","epl","football","2026-27",(now-timedelta(days=2)).date().isoformat(),"Club A","Club B",2,1,1,0))
             db.execute("""CREATE TABLE golden_player_prop_observations(source TEXT,event_id TEXT,observed_at TEXT,start_time TEXT,
                 home_team TEXT,away_team TEXT,metric TEXT,player TEXT,line REAL,payload TEXT)""")
+            db.execute("""CREATE TABLE golden_open_games(source TEXT,external_id TEXT,sport TEXT,season INTEGER,
+                game_date TEXT,home_team TEXT,away_team TEXT,home_score INTEGER,away_score INTEGER,metrics TEXT)""")
+            db.execute("""CREATE TABLE golden_mlb_player_games(source TEXT,external_id TEXT,player_id TEXT,
+                player_name TEXT,team TEXT,metrics TEXT,observed_at TEXT)""")
+            for idx,stats in enumerate(({"b_h":2,"b_d":1,"b_t":0,"b_hr":0,"p_k":5},{"b_h":0,"b_d":0,"b_t":0,"b_hr":0})):
+                day=(now.astimezone(ZoneInfo("America/Bogota"))-timedelta(days=idx+2)).date()
+                db.execute("INSERT INTO golden_open_games VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    ("retrosheet",f"mlb{idx}","mlb",day.year,day.isoformat(),"BOS","NYA",5,3,"{}"))
+                db.execute("INSERT INTO golden_mlb_player_games VALUES(?,?,?,?,?,?,?)",
+                    ("retrosheet",f"mlb{idx}","mlb-player","Test MLB Player","BOS",json.dumps(stats),now.isoformat()))
         make_fixture(target,now)
         with patch.dict(os.environ,{"GOLDEN_PERSONAL_MODE":"1","APP_PASSWORD":PASSWORD,"GOLDEN_DAY_DATABASE_URL":target}):
             from signal_portal import portal
@@ -166,6 +176,19 @@ def main():
                                 expect(page.locator('#sports button[data-value="football"]')).to_have_attribute("aria-pressed","true")
                                 expect(page.locator("#nav-jornada")).to_have_attribute("href","/jornada/?liga=epl")
                                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), page.evaluate("""() => ({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,internal:[...document.querySelectorAll('body *')].filter(e=>e.scrollWidth>e.clientWidth+1 && e.clientWidth>0 && !e.closest('.chart-wrap,.metric-chips,.sport-strip')).map(e=>[e.tagName,e.id,e.className,e.clientWidth,e.scrollWidth]).slice(0,15),overflow:[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1 && !e.closest('.chart-wrap,.metric-chips,.sport-strip')).map(e=>[e.tagName,e.id,e.className,Math.round(e.getBoundingClientRect().right)]).slice(0,15)})""")
+                                page.locator('#sports button[data-value="mlb"]').click()
+                                expect(page.locator("#scope")).to_have_value("mlb-history")
+                                expect(page.locator("#subject")).to_have_text("BOS")
+                                page.locator('#modes button[data-value="player"]').click()
+                                expect(page.locator("#subject")).to_have_text("Test MLB Player")
+                                expect(page.locator("#metric")).to_have_value("b_h")
+                                expect(page.locator("#summary .primary strong")).to_have_text("50%")
+                                page.select_option("#metric","p_k")
+                                expect(page.locator("#summary .primary strong")).to_have_text("100%")
+                                expect(page.locator("#summary")).to_contain_text("1 sin dato")
+                                expect(page.locator("#credit")).to_contain_text("Retrosheet")
+                                expect(page.locator("#player-profile")).to_be_hidden()
+                                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                                 assert not errors,errors
                                 print(f"Golden Trends {width}px: OK",flush=True)
                                 context.close()

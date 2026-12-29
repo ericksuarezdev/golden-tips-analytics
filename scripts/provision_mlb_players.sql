@@ -7,3 +7,7 @@ CREATE TABLE IF NOT EXISTS golden_mlb_player_games (
  FOREIGN KEY(source,external_id) REFERENCES golden_open_games(source,external_id)
 );
 CREATE INDEX IF NOT EXISTS golden_mlb_player_games_name ON golden_mlb_player_games(player_name);
+-- Player history lookup spans several seasons; the game-first primary key
+-- cannot efficiently satisfy the native player ID filter.
+CREATE INDEX IF NOT EXISTS golden_mlb_player_games_player_id
+ ON golden_mlb_player_games(source,player_id,external_id);

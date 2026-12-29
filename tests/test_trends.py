@@ -73,6 +73,55 @@ class TrendsTests(unittest.TestCase):
         cat=t.catalog(self.target,"nfl-history","player",NOW)
         self.assertEqual(cat["entities"],[{"id":"id","label":"Test Player"}])
         self.assertEqual(self.analyze(scope="nfl-history",mode="player",entity="id",metric="rushing_yards")["rows"][0]["value"],-2)
+    def mlb_archive(self, rows=True):
+        with db_session(self.target) as db:
+            db.execute("""CREATE TABLE golden_mlb_player_games(source TEXT,external_id TEXT,player_id TEXT,
+                        player_name TEXT,team TEXT,metrics TEXT,observed_at TEXT)""")
+            if not rows:return
+            for gid,day,season,home,away,team,metrics in [
+                ("20260901-BOS-1","2026-09-01",2026,"BOS","NYA","BOS",{"b_h":2,"b_d":1,"b_t":0,"b_hr":1,"b_r":1,"b_rbi":2}),
+                ("20260901-BOS-2","2026-09-01",2026,"BOS","NYA","BOS",{"b_h":0,"b_d":0,"b_t":0,"b_hr":0,"b_r":0,"b_rbi":0,"p_k":5}),
+                ("20260825-NYA-0","2026-08-25",2026,"NYA","BOS","BOS",{"b_h":1,"b_d":0,"b_t":0,"b_hr":0,"b_r":1}),
+                ("20260903-TOR-0","2026-09-03",2026,"TOR","NYA","TOR",{"b_h":1,"b_d":3,"b_t":0,"b_hr":0}),
+                ("20211226-BOS-0","2021-12-26",2021,"BOS","NYA","BOS",{"b_h":99}),
+                ("20261229-BOS-0","2026-12-29",2026,"BOS","NYA","BOS",{"b_h":99}),
+            ]:
+                db.execute("INSERT INTO golden_open_games VALUES (?,?,?,?,?,?,?,?,?,?)",
+                           ("retrosheet",gid,"mlb",season,day,home,away,5,3,"{}"))
+                db.execute("INSERT INTO golden_mlb_player_games VALUES (?,?,?,?,?,?,?)",
+                           ("retrosheet",gid,"mlb-id","MLB Player",team,json.dumps(metrics),NOW.isoformat()))
+    def test_mlb_archive_native_metrics_and_doubleheaders(self):
+        self.mlb_archive()
+        cat=t.catalog(self.target,"mlb-history","player",NOW)
+        self.assertEqual(cat["entities"],[{"id":"mlb-id","label":"MLB Player"}])
+        self.assertEqual(cat["archive_state"],"available")
+        self.assertEqual(cat["seasons"],["2026"])
+        self.assertTrue(cat["partial"])
+        self.assertIn("retrosheet.org/downloads/csvdownloads.html",cat["credit"])
+        args=dict(scope="mlb-history",mode="player",entity="mlb-id",window="all")
+        result=self.analyze(**args,metric="b_tb",line=.5)
+        self.assertEqual([x["value"] for x in result["rows"]],[None,0,6,1])
+        self.assertEqual(result["summary"]["observed"],3)
+        self.assertEqual(result["summary"]["missing"],1)
+        pitching=self.analyze(**args,metric="p_k",line=4.5)
+        self.assertEqual([x["value"] for x in pitching["rows"]],[None,5,None,None])
+        self.assertEqual(pitching["summary"]["observed"],1)
+        self.assertEqual(pitching["summary"]["hits"],1)
+        self.assertTrue(pitching["partial"])
+        combo=self.analyze(**args,metric="b_hrr",opponent="NYA",venue="home",line=.5)
+        self.assertEqual([x["value"] for x in combo["rows"]],[None,0,5])
+        self.assertEqual(combo["summary"]["games"],3)
+        self.assertEqual(len({x["id"] for x in combo["rows"]}),3)
+    def test_mlb_missing_archive_is_distinct_from_empty(self):
+        cat=t.catalog(self.target,"mlb-history","player",NOW)
+        self.assertEqual(cat["archive_state"],"unavailable")
+        with self.assertRaisesRegex(ValueError,"Archivo individual MLB no disponible"):
+            self.analyze(scope="mlb-history",mode="player",entity="mlb-id",metric="b_h")
+        self.mlb_archive(rows=False)
+        cat=t.catalog(self.target,"mlb-history","player",NOW)
+        self.assertEqual(cat["archive_state"],"empty")
+        self.assertEqual(cat["entities"],[])
+        self.assertTrue(cat["partial"])
     def nba_cache(self,age=1):
         players=[{"name":"Player "+str(i),"team":"Team A","team_key":"a","pts":20,"ast":4,
                   "reb":5,"tpm":2,"fgm":8,"fga":15,"tpa":5,"minutes":32} for i in range(5)]

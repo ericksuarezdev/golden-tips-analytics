@@ -2,6 +2,7 @@
 -- Counts are source-scoped rows or observations, not a unique cross-source match total.
 -- Zeros are actual row counts after successful queries, not missing player statistics.
 -- The Neon events table is not proof of the app's separate DATABASE_URL destination.
+-- NFL (nflverse) and MLB (Retrosheet) player tables have separate source-specific keys.
 WITH
 sports(sport) AS (VALUES ('football'),('nba'),('nfl'),('nhl'),('mlb'),('tennis'),('table_tennis')),
 local_day AS (SELECT (now() AT TIME ZONE 'America/Bogota')::date AS today),
@@ -18,11 +19,26 @@ open_games AS (
  count(*) FILTER(WHERE game_date<CASE WHEN sport='nba' THEN w.nba_cutoff ELSE w.cutoff END) AS outside
  FROM public.golden_open_games CROSS JOIN date_window w GROUP BY sport
 ),
-open_players AS (
- SELECT g.sport,count(*) AS player_rows,
- count(DISTINCT (p.source,p.external_id)) AS games_with_players
+-- Source rules are explicit. These tables cannot be used to imply coverage of
+-- every player in a match, or be joined by name or duplicated across sports.
+open_player_keys AS (
+ SELECT g.sport,p.source,p.external_id,g.game_date,p.observed_at
  FROM public.golden_open_player_games p JOIN public.golden_open_games g
- ON g.source=p.source AND g.external_id=p.external_id GROUP BY g.sport
+ ON g.source=p.source AND g.external_id=p.external_id
+ WHERE g.sport='nfl' AND p.source='nflverse'
+ UNION ALL
+ SELECT g.sport,p.source,p.external_id,g.game_date,p.observed_at
+ FROM public.golden_mlb_player_games p JOIN public.golden_open_games g
+ ON g.source=p.source AND g.external_id=p.external_id
+ WHERE g.sport='mlb' AND p.source='retrosheet'
+),
+open_players AS (
+ SELECT k.sport,count(*) AS player_rows,
+ count(DISTINCT (k.source,k.external_id)) AS games_with_players,
+ count(*) FILTER(WHERE k.game_date BETWEEN w.cutoff AND l.today::text) AS player_rows_in_window,
+ count(DISTINCT (k.source,k.external_id)) FILTER(WHERE k.game_date BETWEEN w.cutoff AND l.today::text) AS games_with_players_in_window,
+ max(k.observed_at) AS last_player_capture
+ FROM open_player_keys k CROSS JOIN date_window w CROSS JOIN local_day l GROUP BY k.sport
 ),
 detail AS (
  SELECT CASE WHEN source='strikerapi' THEN 'football' WHEN source='dunkapi' THEN 'nba'
@@ -59,8 +75,9 @@ editions AS (
 neon_events AS (
  SELECT sport,count(*) AS rows,
  count(*) FILTER(WHERE lower(status) IN ('scheduled','status_scheduled','ns')
-   AND start_time::timestamptz>now() AND start_time::timestamptz<=now()+interval '7 days'
-   AND updated_at::timestamptz BETWEEN now()-interval '48 hours' AND now()
+   AND (CASE WHEN pg_input_is_valid(start_time,'timestamp with time zone') THEN start_time::timestamptz END) > now()
+   AND (CASE WHEN pg_input_is_valid(start_time,'timestamp with time zone') THEN start_time::timestamptz END) <= now()+interval '7 days'
+   AND (CASE WHEN pg_input_is_valid(updated_at,'timestamp with time zone') THEN updated_at::timestamptz END) BETWEEN now()-interval '48 hours' AND now()
    AND home_score IS NULL AND away_score IS NULL) AS fresh_upcoming
  FROM public.events GROUP BY sport
 ),
@@ -73,6 +90,8 @@ SELECT s.sport,CASE WHEN s.sport='nba' THEN w.nba_cutoff ELSE w.cutoff END AS cu
  COALESCE(r.finals,0) AS reference_final_rows,COALESCE(r.finals-r.outside,0) AS reference_rows_in_window,r.last_date AS reference_last_date,
  COALESCE(o.games,0) AS open_game_rows,o.last_date AS open_last_date,
  COALESCE(op.player_rows,0) AS open_player_game_rows,COALESCE(op.games_with_players,0) AS open_games_with_players,
+ COALESCE(op.player_rows_in_window,0) AS open_player_game_rows_in_window,
+ COALESCE(op.games_with_players_in_window,0) AS open_games_with_players_in_window,op.last_player_capture AS open_player_latest_capture,
  COALESCE(d.games,0) AS detail_game_rows,COALESCE(d.games-d.outside,0) AS detail_rows_in_window,COALESCE(d.finals,0) AS detail_final_rows,d.last_date AS detail_last_date,
  COALESCE(dp.player_rows,0) AS detail_player_rows,COALESCE(dp.games_with_players,0) AS detail_games_with_players,
  COALESCE(a.odds_observations,0) AS odds_observations,COALESCE(a.odds_events,0) AS odds_events,a.latest_odds,
@@ -88,3 +107,4 @@ LEFT JOIN detail d USING(sport) LEFT JOIN detail_players dp USING(sport)
 LEFT JOIN day a USING(sport) LEFT JOIN nba_props p USING(sport) LEFT JOIN editions e USING(sport)
 LEFT JOIN neon_events n USING(sport)
 ORDER BY s.sport;
+

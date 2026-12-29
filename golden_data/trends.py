@@ -58,6 +58,17 @@ NFL_METRICS = {"passing_yards":"Yardas de pase","passing_tds":"TD de pase",
     "def_tackles_solo":"Tacleos individuales","def_sacks":"Capturas","def_interceptions":"Intercepciones defensivas"}
 MLB_METRICS = {"hits":"Hits","home_runs":"Jonrones","rbi":"Carreras impulsadas","strikeouts":"Ponches",
     "walks":"Bases por bolas","stolen_bases":"Bases robadas","errors":"Errores"}
+# Retrosheet individual counting metrics use separate batting/pitching keys so a
+# zero in one role can never substitute for an unobserved stat in the other.
+MLB_PLAYER_METRICS = {
+    "b_h":"Hits (bateo)","b_hr":"Jonrones","b_rbi":"Carreras impulsadas","b_r":"Carreras anotadas",
+    "b_pa":"Apariciones al plato","b_ab":"Turnos al bate","b_d":"Dobles","b_t":"Triples",
+    "b_w":"Bases por bolas recibidas","b_k":"Ponches sufridos","b_sb":"Bases robadas",
+    "b_tb":"Bases totales","b_hrr":"Hits + carreras + impulsadas",
+    "p_k":"Ponches de lanzamiento","p_ipouts":"Outs registrados por lanzador",
+    "p_bfp":"Bateadores enfrentados","p_h":"Hits permitidos","p_hr":"Jonrones permitidos",
+    "p_r":"Carreras permitidas","p_er":"Carreras limpias permitidas","p_w":"Bases por bolas concedidas",
+}
 NHL_METRICS = {"goals":"Goles","ast":"Asistencias","pts":"Puntos","shots":"Tiros a puerta",
     "hits":"Golpes","blocks":"Bloqueos","pim":"Minutos de penalización","saves":"Paradas",
     "shots_against":"Tiros recibidos","goals_against":"Goles recibidos"}
@@ -85,6 +96,14 @@ def val(obj,key):
     sums={"pra":("pts","reb","ast"),"pr":("pts","reb"),"pa":("pts","ast"),"ra":("reb","ast"),
           "rush_rec":("rushing_yards","receiving_yards")}
     if key in sums: return total([num(obj.get(x)) for x in sums[key]])
+    if key=="b_tb":
+        h,d,t,hr=(num(obj.get(x)) for x in ("b_h","b_d","b_t","b_hr"))
+        if all(x is not None and x>=0 and x==int(x) for x in (h,d,t,hr)) and d+t+hr<=h:
+            return h+d+2*t+3*hr
+        return None
+    if key=="b_hrr":
+        values=[num(obj.get(x)) for x in ("b_h","b_r","b_rbi")]
+        return sum(values) if all(x is not None and x>=0 and x==int(x) for x in values) else None
     if key in ("2pm","2pa"):
         a,b=(("fgm","tpm") if key=="2pm" else ("fga","tpa"))
         x,y=num(obj.get(a)),num(obj.get(b))
@@ -105,6 +124,12 @@ def cache_for(target,scope,now):
     data=json.loads(row["data"])
     return dict(games=data.get("games",[]),captured=row["updated"],partial=bool(data.get("partial",True)))
 
+def credit_for(src,mode):
+    if src=="retrosheet" and mode=="player":
+        from golden_data.mlb_players import NOTICE
+        return NOTICE+" · https://www.retrosheet.org/downloads/csvdownloads.html"
+    return CREDITS[src]
+
 def options():
     return [{"id":k,"label":v[0],"sport":v[2],"source":v[1]} for k,v in SOURCES.items()]
 
@@ -118,6 +143,7 @@ def metrics(scope,mode):
         if src=="puckapi": return NHL_METRICS
         if src=="sportscore" and sport=="nba": return {**NBA_METRICS,"minutes":"Minutos"}
         if src=="nflverse": return NFL_METRICS
+        if src=="retrosheet": return MLB_PLAYER_METRICS
         return {}
     if mode not in ("team","match","against"): raise ValueError("Vista desconocida")
     label={"nba":"Puntos","football":"Goles","nfl":"Puntos","mlb":"Carreras","nhl":"Goles"}[sport]
@@ -161,7 +187,7 @@ def catalog(target,scope,mode,now,cache=None):
     lo=history_start(date_local(now),sport).isoformat()
     today=date_local(now).isoformat()
     items={}; teams={}; seasons=set(); events=[]
-    captured=None; partial=False; capture_run=None
+    captured=None; partial=False; capture_run=None; archive_state=None
     if src=="sportscore":
         cache=cache if cache is not None else cache_for(target,scope,now)
         if cache:
@@ -213,7 +239,7 @@ def catalog(target,scope,mode,now,cache=None):
                  WHERE source=? AND sport=? AND game_date BETWEEN ? AND ?
                  UNION SELECT DISTINCT away_team AS team, season FROM golden_open_games
                  WHERE source=? AND sport=? AND game_date BETWEEN ? AND ?""",(src,sport,lo,today,src,sport,lo,today)).fetchall()
-                if mode=="player" and available:
+                if mode=="player" and available and src!="retrosheet":
                     for row in db.execute("""SELECT p.player_id, max(p.player_name) AS name
                        FROM golden_open_player_games p JOIN golden_open_games g
                        ON g.source=p.source AND g.external_id=p.external_id
@@ -222,6 +248,29 @@ def catalog(target,scope,mode,now,cache=None):
                         items[row["player_id"]]=row["name"]
             for row in rows:
                 teams[row["team"]]=row["team"];seasons.add(str(row["season"]))
+    if src=="retrosheet" and mode=="player":
+        partial=True
+        seasons=set()
+        # This is deliberately a separate transaction: an unprovisioned archive
+        # or a restricted reader must not break team or other-sport catalogs.
+        try:
+            with db_session(target) as db:
+                for row in db.execute("""SELECT p.player_id,MAX(p.player_name) AS name
+                    FROM golden_mlb_player_games p JOIN golden_open_games g
+                    ON g.source=p.source AND g.external_id=p.external_id
+                    WHERE g.source=? AND g.sport=? AND g.game_date BETWEEN ? AND ?
+                    GROUP BY p.player_id ORDER BY name LIMIT 5000""",(src,sport,lo,today)).fetchall():
+                    items[row["player_id"]]=row["name"]
+                captures=db.execute("""SELECT g.season,MAX(p.observed_at) AS observed_at
+                    FROM golden_mlb_player_games p JOIN golden_open_games g
+                    ON g.source=p.source AND g.external_id=p.external_id
+                    WHERE g.source=? AND g.sport=? AND g.game_date BETWEEN ? AND ?
+                    GROUP BY g.season""",(src,sport,lo,today)).fetchall()
+                seasons={str(r["season"]) for r in captures}
+                captured=max((r["observed_at"] for r in captures),default=None)
+            archive_state="available" if items else "empty"
+        except Exception:
+            items={}; seasons=set(); captured=None; archive_state="unavailable"
     if mode!="player": items=teams
     return {"entities":[{"id":k,"label":v} for k,v in sorted(items.items(),key=lambda x:(x[1].casefold(),x[0]))],
             "opponents":[{"id":k,"label":v} for k,v in sorted(teams.items(),key=lambda x:x[1].casefold())],
@@ -229,7 +278,7 @@ def catalog(target,scope,mode,now,cache=None):
             "periods":(PERIODS if (src=="sportscore" and sport=="nba" and mode!="player") else
                 {"game":PERIODS["game"],"h1":PERIODS["h1"]} if src=="openfootball-json" and mode!="player" else {"game":PERIODS["game"]}),
             "events":sorted(events,key=lambda g:g["start"])[:30],"captured":captured,"partial":partial,
-            "credit":CREDITS[src],"scope":scope,"capture_run":capture_run}
+            "credit":credit_for(src,mode),"scope":scope,"capture_run":capture_run,"archive_state":archive_state}
 
 def score_pair(game,period):
     if period=="game": return game.get("score",[None,None])
@@ -304,8 +353,10 @@ def base_rows(target,scope,mode,entity,now,cache=None):
                  AND game_date BETWEEN ? AND ? AND (home_team=? OR away_team=?) ORDER BY game_date DESC""",
                  (src,league,lo,today,entity,entity)).fetchall()
         elif mode=="player":
-            rows=db.execute("""SELECT g.season,g.game_date,g.home_team,g.away_team,g.home_score,g.away_score,
-                 g.external_id,p.team,p.metrics AS player_metrics FROM golden_open_player_games p
+            # Fixed allowlist, never interpolate a caller-supplied identifier.
+            table="golden_mlb_player_games" if src=="retrosheet" else "golden_open_player_games"
+            rows=db.execute(f"""SELECT g.season,g.game_date,g.home_team,g.away_team,g.home_score,g.away_score,
+                 g.external_id,p.team,p.metrics AS player_metrics FROM {table} p
                  JOIN golden_open_games g ON g.source=p.source AND g.external_id=p.external_id
                  WHERE g.source=? AND g.sport=? AND p.player_id=? AND g.game_date BETWEEN ? AND ? ORDER BY g.game_date DESC""",
                  (src,sport,entity,lo,today)).fetchall()
@@ -445,7 +496,13 @@ def analyze(target,scope,mode,entity,metric,period,window,venue,opponent,season,
     if period!="game" and not (metric in ("score","margin","win","btts") and (is_nba and period in PERIODS or src=="openfootball-json" and mode!="player" and period=="h1")):
         raise ValueError("No hay estadística de esa métrica por período")
     cache=cache_for(target,scope,now) if src=="sportscore" else None
-    raw=base_rows(target,scope,mode,entity,now,cache)
+    if src=="retrosheet" and mode=="player":
+        try:
+            raw=base_rows(target,scope,mode,entity,now,cache)
+        except Exception:
+            raise ValueError("Archivo individual MLB no disponible") from None
+    else:
+        raw=base_rows(target,scope,mode,entity,now,cache)
     rows=result_rows(raw,metric,period,mode,sport)
     eligible=[r for r in rows if (venue=="all" or r["venue"]==venue) and (not season or r["season"]==season)]
     h2h=[r for r in eligible if opponent and r["opponent_id"]==opponent]
@@ -460,8 +517,8 @@ def analyze(target,scope,mode,entity,metric,period,window,venue,opponent,season,
         shooting={"window":shot_mix(visible),"season":shot_mix(season_rows),"season_id":baseline_season}
     return {"summary":summary(visible,line,direction),"shooting":shooting,"windows":{str(n):summary(filtered[:n],line,direction) for n in (5,10,20)},
             "h2h":summary(h2h[:MAX_ROWS],line,direction) if opponent else None,"rows":visible,
-            "truncated":len(filtered)>MAX_ROWS and window in ("all","h2h"),"credit":CREDITS[src],
-            "captured":cache["captured"] if cache else None,"partial":cache["partial"] if cache else src=="sportscore" or src in DETAIL_SOURCES}
+            "truncated":len(filtered)>MAX_ROWS and window in ("all","h2h"),"credit":credit_for(src,mode),
+            "captured":cache["captured"] if cache else None,"partial":cache["partial"] if cache else src=="sportscore" or src in DETAIL_SOURCES or (src=="retrosheet" and mode=="player")}
 
 # Current normalized provider observations are deliberately a separate board.
 def current_props(target,now):
