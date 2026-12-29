@@ -18,6 +18,7 @@ class DataQualityTests(unittest.TestCase):
             db.execute("CREATE TABLE golden_day_observations(source TEXT,league TEXT,kind TEXT,observed_at TEXT)")
             db.execute("CREATE TABLE golden_player_prop_observations(observed_at TEXT)")
             db.execute("CREATE TABLE golden_detail_runs(source TEXT,competition TEXT,cycle TEXT,state TEXT,game_count INTEGER,player_count INTEGER,observed_at TEXT)")
+            db.execute("CREATE TABLE model_cache(name TEXT PRIMARY KEY,updated TEXT,data TEXT)")
 
     def day(self, report, league, kind):
         return next(c[kind] for c in report["day"] if c["league"]==league)
@@ -74,11 +75,21 @@ class DataQualityTests(unittest.TestCase):
         with db_session(self.target) as db:
             db.execute("DROP TABLE golden_day_observations")
             db.execute("INSERT INTO golden_player_prop_observations VALUES(?)",(NOW.isoformat(),))
+            db.execute("INSERT INTO model_cache VALUES(?,?,?)",
+                       ("golden-day-v1-nba-scores",NOW.isoformat(),"not inspected"))
+            db.execute("INSERT INTO model_cache VALUES(?,?,?)",
+                       ("golden-day-v1-nba-odds",(NOW-timedelta(hours=72)).isoformat(),"not inspected"))
         report=quality.snapshot(self.target,NOW)
+        self.assertFalse(report["ledger_readable"])
         self.assertEqual(self.day(report,"nba","scores")["state"],"unavailable")
         self.assertIsNone(self.day(report,"nba","scores")["count"])
         self.assertEqual(report["props"]["count"],1)
         self.assertEqual(report["collectors"][0]["state"],"not-recorded")
+        cache=next(c for c in report["cache"] if c["league"]=="nba")
+        self.assertEqual(cache["scores"]["state"],"recent")
+        self.assertEqual(cache["odds"]["state"],"aged")
+        self.assertNotIn("count",cache["scores"])
+        self.assertNotIn("not inspected",repr(report))
         disabled=quality.snapshot(self.target,NOW,available=False)
         self.assertEqual(disabled["props"]["state"],"unavailable")
         self.assertIsNone(disabled["props"]["count"])

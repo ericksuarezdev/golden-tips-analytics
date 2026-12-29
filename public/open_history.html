@@ -24,10 +24,21 @@
 {% elif item.state=='invalid' %}<small class="capture-state invalid">Fecha o conteo no verificable</small>
 {% else %}<small class="capture-state unavailable">Lectura no disponible</small>{% endif %}</div>
 {%- endmacro %}
-<h3>Jornada · The Odds API</h3>
+<h3>Jornada · última consulta registrada</h3>
+<p>Metadatos de la caché normal de Jornada. Fecha de actualización del registro, no verificación de su contenido ni prueba de captura histórica.</p>
+{% macro cache_stamp(label, item) -%}
+<div class="capture-row"><span>{{ label }}</span>
+{% if item.state in ('recent','aged') %}<strong>{{ item.age_hours }} h</strong><small><span class="capture-state {{ item.state }}">{{ 'Registro reciente' if item.state=='recent' else 'Registro de 48 h o más' }}</span> · {{ item.last_local }} (Colombia)</small>
+{% elif item.state=='not-recorded' %}<strong>—</strong><small class="capture-state not-recorded">Sin consulta registrada</small>
+{% elif item.state=='invalid' %}<strong>—</strong><small class="capture-state invalid">Fecha no verificable</small>
+{% else %}<strong>—</strong><small class="capture-state unavailable">Lectura no disponible</small>{% endif %}</div>
+{%- endmacro %}
+<div class="quality-grid" id="journey-cache">{% for league in quality.cache %}<article class="capture-card" data-cache-league="{{ league.league }}"><h3>{{ league.label }}</h3>{{ cache_stamp('Marcadores', league.scores) }}{{ cache_stamp('Cuotas', league.odds) }}</article>{% endfor %}</div>
+<h3>Histórico de observaciones · The Odds API</h3>
 <p>Observaciones, no partidos únicos. Las filas pueden incluir varias capturas del mismo encuentro; la edad no certifica que un marcador o cuota siga vigente. Las claves sin observaciones no implican cobertura del proveedor.</p>
+{% if not quality.ledger_readable %}<p class="status">Lectura del histórico de Jornada no disponible en esta sesión. No equivale a cero capturas. Las fechas de la caché se muestran por separado.</p>{% endif %}
 <div class="quality-grid">
-{% for sport in quality.day %}<article class="capture-card" data-league="{{ sport.league }}"><h3>{{ sport.label }}</h3>{{ capture('Marcadores', sport.scores) }}{{ capture('Cuotas', sport.odds) }}</article>{% endfor %}
+{% if quality.ledger_readable %}{% for sport in quality.day %}<article class="capture-card" data-league="{{ sport.league }}"><h3>{{ sport.label }}</h3>{{ capture('Marcadores', sport.scores) }}{{ capture('Cuotas', sport.odds) }}</article>{% endfor %}{% endif %}
 <article class="capture-card" id="capture-props"><h3>NBA · mercados de jugadores</h3>{{ capture('Observaciones', quality.props) }}<small>Rotación individual separada de Jornada.</small></article>
 </div>
 <h3>Último ciclo por fuente avanzada</h3>

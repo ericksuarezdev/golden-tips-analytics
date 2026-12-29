@@ -37,6 +37,8 @@ def main():
             db.execute("INSERT INTO golden_day_observations VALUES(?,?,?,?,?,?)",
                        ("the-odds-api","nba","odds",now.isoformat(),"synthetic-1",now.isoformat()))
             db.execute("INSERT INTO golden_player_prop_observations VALUES(?)",(now.isoformat(),))
+            db.execute("INSERT INTO model_cache VALUES(?,?,?)",
+                       ("golden-day-v1-nba-scores",now.isoformat(),"{}"))
             db.execute("INSERT INTO golden_detail_runs VALUES(?,?,?,?,?,?,?)",
                        ("dunkapi","nba",now.date().isoformat(),"partial",2,40,now.isoformat()))
         now_day=ref.today_local(now)
@@ -87,6 +89,8 @@ def main():
                                 expect(page.get_by_role("heading",name="Calidad y captura de datos")).to_be_visible()
                                 expect(page.locator('[data-league="nba"]')).to_contain_text("Última observación hace 48 h o más")
                                 expect(page.locator('[data-league="tennis"]')).to_contain_text("Sin observaciones guardadas")
+                                expect(page.locator('[data-cache-league="nba"]')).to_contain_text("Registro reciente")
+                                expect(page.locator('[data-cache-league="epl"]')).to_contain_text("Sin consulta registrada")
                                 expect(page.locator("#collector-status")).to_contain_text("Ciclo parcial")
                                 expect(page.locator("#capture-props")).to_contain_text("Última observación hace menos de 48 h")
                                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")

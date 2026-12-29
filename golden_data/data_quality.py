@@ -18,6 +18,7 @@ DAY_LEAGUES = (
     ("nba", "NBA"), ("nfl", "NFL"), ("nhl", "NHL"), ("mlb", "MLB"),
     ("tennis", "Tenis"), ("table_tennis", "Tenis de mesa"),
 )
+JOURNEY_CACHE_LEAGUES = DAY_LEAGUES[:3]
 COLLECTORS = (
     ("dunkapi", ("nba",), "DunkAPI · NBA", "Marcadores y estadísticas individuales"),
     ("dunkapi", ("nba-plays",), "DunkAPI · jugadas", "Martes/viernes UTC y arranque inicial elegible"),
@@ -83,6 +84,18 @@ def _run(row, now):
         return {"state": "invalid"}
 
 
+def _cache_stamp(row, now):
+    """Only cache metadata, not the historical append-only ledger."""
+    if row is None:
+        return {"state": "not-recorded"}
+    try:
+        _, local, hours = _timestamp(row["updated"],now)
+        return {"state": "aged" if hours>=48 else "recent",
+                "last_local": local, "age_hours": hours}
+    except (ValueError, TypeError, KeyError, OverflowError):
+        return {"state": "invalid"}
+
+
 def snapshot(target, now, *, available=True):
     """Source-scoped aggregates; distinguish real zero from an unread ledger."""
     if now.tzinfo is None:
@@ -90,6 +103,9 @@ def snapshot(target, now, *, available=True):
     now = now.astimezone(timezone.utc)
     cards = [{"league": league, "label": label, "scores": _unknown(), "odds": _unknown()}
              for league, label in DAY_LEAGUES]
+    cache = [{"league": league, "label": label, "scores": {"state":"unavailable"},
+              "odds": {"state":"unavailable"}} for league,label in JOURNEY_CACHE_LEAGUES]
+    ledger_readable = False
     props = _unknown()
     collectors = [{"label": label, "cadence": cadence, "state": "unavailable"}
                   for _, _, label, cadence in COLLECTORS]
@@ -107,8 +123,25 @@ def snapshot(target, now, *, available=True):
             for card in cards:
                 for kind in ("scores","odds"):
                     card[kind] = _observation(by_key.get((card["league"],kind)), now)
+            ledger_readable = True
         except Exception as exc:
             LOG.warning("Golden Data observation summary unavailable: %s",type(exc).__name__)
+
+        try:
+            # Jornada already reads this normal cache. Do not read raw data,
+            # attempt to reconstruct the ledger, or obtain a privileged role.
+            keys = tuple(f"golden-day-v1-{league}-{kind}" for league,_ in JOURNEY_CACHE_LEAGUES
+                         for kind in ("scores","odds"))
+            marks = ",".join("?" for _ in keys)
+            with db_session(target) as db:
+                rows = db.execute("SELECT name,updated FROM model_cache "
+                                  f"WHERE name IN ({marks})",keys).fetchall()
+            by_key = {row["name"]:row for row in rows}
+            for card in cache:
+                for kind in ("scores","odds"):
+                    card[kind]=_cache_stamp(by_key.get(f"golden-day-v1-{card['league']}-{kind}"),now)
+        except Exception as exc:
+            LOG.warning("Golden Data Jornada cache metadata unavailable: %s",type(exc).__name__)
 
         try:
             # The existing table is exclusively the NBA props rotation.
@@ -136,4 +169,5 @@ def snapshot(target, now, *, available=True):
         except Exception as exc:
             LOG.warning("Golden Data run summary unavailable: %s",type(exc).__name__)
     return {"checked_local": now.astimezone(LOCAL).strftime("%Y-%m-%d %H:%M"),
-            "day": cards, "props": props, "collectors": collectors}
+            "day": cards, "ledger_readable": ledger_readable, "cache": cache,
+            "props": props, "collectors": collectors}
