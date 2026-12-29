@@ -11,5 +11,11 @@ Ruta: /signals/trends/ (solo Golden Personal). Enlaces desde menú, Golden Data 
 - SQL aditivo scripts/provision_trends_props.sql: proyección actual limitada a columnas agregadas; el rol golden_jornada mantiene INSERT únicamente en la tabla de origen; prueba QA previa. El panel no escribe datos.
 - Cobertura por fuente independiente: fútbol jugadores, NHL/tenis/mesa, props por cuarto, lesiones, duplas, defensa por rango de oposición, mapas de tiro, minutos por rol y EV calibrado necesitan datos autorizados adicionales. No habilitar una cifra si no se cuenta con datos. El entrenamiento experimental de marcadores no valida mercados de jugador ni EV.
 
+## Golden Players: contextos con y sin compañeros
+- El selector de cohortes aplica la misma muestra a la gráfica, ficha descargable y módulo de tiros/jugadas; incluye toda la ventana, presencia, DNP explícito y no consta. No se infiere lesión ni coincidencia de minutos en cancha.
+- TC, dobles, triples y libres: anotados e intentados por partido sobre parejas válidas, acierto ponderado por intentos y cobertura por métrica. Los ceros observados se distinguen de datos ausentes; no se reconstruyen coordenadas a partir del box score.
+- DunkAPI: las zonas, destinatarios de asistencias y contexto del rebote proceden exclusivamente de juegos reconciliados dentro de la cohorte. Se informa la cobertura por tipo, los destinatarios de identidad no verificable y cuántos rebotes se vinculan al tiro fallado anterior frente al total registrado en esos juegos. No son coordenadas del rebote.
+- Las pruebas usan datos sintéticos y no consumen créditos. El despliegue puede mostrar volumen de tiro real incluso cuando todavía no existen jugadas avanzadas capturadas.
+
 ## Validación
 tests/test_trends.py verifica fuente, deduplicación por identidad nativa (no mezcla), valores faltantes, igual a línea, localía/H2H, períodos, caché expirada, próximos eventos, yardas negativas, acceso privado y cuotas caducadas. tests/browser/check_trends.py verifica móvil 320/390 px y escritorio 1440 px con datos sintéticos y autenticación. No ejecutar con credenciales productivas.

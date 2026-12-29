@@ -163,7 +163,7 @@
  function updateExport(){ $("profile-export").disabled=!exportGroup()?.summary?.observed; }
  function paintProfileBars(){
    updateExport();
-   const g=profileData?.groups?.[$("profile-group").value],out=$("profile-bars");out.replaceChildren();
+   const g=exportGroup(),out=$("profile-bars");out.replaceChildren();
    if(!g?.series.length){node(out,"p","No hay partidos confirmados en este grupo.","muted");return;}
    const max=Math.max(1,...g.series.map(r=>r.value??0));
    for(const r of [...g.series].reverse()){
@@ -172,13 +172,51 @@
       node(cell,"span",date(r.day).slice(0,5));cell.title=r.opponent+" · "+fmt(r.minutes)+" min";
    }
  }
+ function paintProfileEvents(){
+   const data=profileData,group=exportGroup(),grid=$("profile-events");
+   grid.replaceChildren();
+   if(!data||!group){$("profile-event-sample").textContent="";return;}
+   const label=data.groups?$("profile-group").selectedOptions[0]?.textContent:"Toda la muestra";
+   $("profile-event-sample").textContent=label+" · "+group.games+(group.games===1?" partido.":" partidos.")+" Cada métrica indica su propia cobertura; no se mezclan fuentes ni grupos.";
+   const shotsBox=node(grid,"div");node(shotsBox,"h4","Tiro por partido (box score)");
+   node(shotsBox,"p","Anotados / intentados por partido · porcentaje sobre intentos observados.","profile-note");
+   for(const [kind,name] of [["field","Tiros de campo"],["two","Dobles"],["three","Triples"],["free","Libres"]]){
+      const v=group.shooting?.[kind],row=node(shotsBox,"div",null,"profile-event-row"),left=node(row,"span",name);
+      node(left,"small",v?.games?v.games+"/"+group.games+" partidos":"Sin dato","profile-note");
+      node(row,"b",v?.games?fmt(v.made_per_game)+"/"+fmt(v.attempts_per_game)+" · "+pct(v.accuracy):"—");
+   }
+   const e=group.events;
+   if(!e){node(grid,"div","Contexto de jugadas no disponible para esta selección.","muted");return;}
+   const shots=node(grid,"div");node(shots,"h4","Tiros por zona");node(shots,"p",e.shot_games+"/"+group.games+" partidos reconciliados con box score","profile-note");
+   if(!e.shot_games)node(shots,"p","Sin jugadas con ubicación verificadas en esta fuente.","muted");
+   else if(!Object.keys(e.zones).length)node(shots,"p","Sin intentos de campo en los partidos reconciliados.","muted");
+   else{
+     const map=node(shots,"div",null,"zone-display");map.setAttribute("aria-label","Zonas de tiro agrupadas, no coordenadas individuales");
+     for(const [zone,name] of [["restricted_area","Área restringida"],["paint","Pintura"],["midrange","Media distancia"],["corner_3","Esquinas (ambas)"],["above_break_3","Sobre el arco"]]){
+       const v=e.zones[zone],cell=node(map,"div",name,"zone-cell");cell.dataset.zone=zone;
+       if(v?.attempts){cell.style.background="rgba(232,189,89,"+(.08+.35*Math.min(1,v.made/v.attempts))+")";node(cell,"b",v.made+"/"+v.attempts);node(cell,"small",pct(v.made/v.attempts));}
+       else node(cell,"b","—");
+     }
+     node(shots,"p","Anotados/intentos. No representa posiciones exactas.","profile-note");
+   }
+   const assist=node(grid,"div");node(assist,"h4","A quién asiste");node(assist,"p",e.assist_games+"/"+group.games+" partidos reconciliados"+(e.assist_games?" · "+e.assists_total+" asistencias":""),"profile-note");
+   const recipients=Object.values(e.recipients).sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name));
+   if(!recipients.length)node(assist,"p",e.assist_games?(e.assists_total?"Destinatarios sin identidad verificable.":"Sin asistencias registradas en estos partidos."):"Sin destinatarios verificados.","muted");
+   for(const item of recipients){const row=node(assist,"div",null,"profile-event-row");node(row,"span",item.name);node(row,"b",item.count+" · "+pct(e.assists_total?item.count/e.assists_total:null));}
+   if(e.unmapped_assists){const row=node(assist,"div",null,"profile-event-row");node(row,"span","Identidad no verificable");node(row,"b",e.unmapped_assists);}
+   const rebound=node(grid,"div");node(rebound,"h4","Contexto del rebote");node(rebound,"p","Zona del tiro fallado inmediatamente anterior; no es la ubicación del rebote.","profile-note");
+   node(rebound,"p",e.rebound_games+"/"+group.games+" partidos con contexto"+(e.rebound_games?" · "+e.rebounds_linked+"/"+e.rebounds_total+" rebotes vinculados":""),"profile-note");
+   if(!e.rebound_games)node(rebound,"p","Sin contexto espacial verificado. Consulta rebotes ofensivos y defensivos.","muted");
+   for(const [zone,n] of Object.entries(e.rebound_context)){const row=node(rebound,"div",null,"profile-event-row");node(row,"span",profileZone[zone]||zone);node(row,"b",n);}
+   if(profileParams?.scope==="nba-dunk")node(rebound,"p","Jugadas DunkAPI limitadas por créditos; no hay coordenadas reales del rebote confirmadas.","profile-note");
+ }
  async function loadProfile(params,reset=false){
    const token=++profileToken,section=$("player-profile"),active=params.mode==="player"&&["nba-recent","nba-dunk"].includes(params.scope);
    section.hidden=!active;$("profile-export").disabled=true;profileData=null;if(!active)return;
    const identity=params.scope+"|"+params.entity;
    if(reset||identity!==profileIdentity){profileIdentity=identity;$("profile-teammate").replaceChildren();node($("profile-teammate"),"option","Elegir jugador").value="";$("profile-min").value="0";fill("profile-teammate2",[],"Ninguno");$("profile-teammate2").disabled=true;}
    const teammate=$("profile-teammate").value, teammate2=teammate?$("profile-teammate2").value:"", min_minutes=$("profile-min").value||"0";
-   $("profile-status").textContent="Consultando perfil…";$("profile-cohorts").replaceChildren();$("profile-cohort-chart").hidden=true;
+   $("profile-status").textContent="Consultando perfil…";$("profile-cohorts").replaceChildren();$("profile-cohort-chart").hidden=true;$("profile-event-sample").textContent="";
    $("profile-kpis").replaceChildren();$("profile-events").replaceChildren();$("profile-photo").replaceChildren();$("profile-credit").replaceChildren();$("profile-name").textContent=chosen("entity");$("profile-team").textContent="";
    try{
       const data=await get("player-profile",{...params,min_minutes,teammate,teammate2});
@@ -208,34 +246,23 @@
          for(const [k,label] of [["pts","PTS"],["reb","REB"],["ast","AST"],["tpm","3PM"],["minutes","MIN"]]){
             const tr=node(body,"tr");node(tr,"th",label);for(const typ of ["with","without","unknown"]){const v=data.groups[typ].stats[k],td=node(tr,"td",fmt(v.mean));node(td,"small","n="+v.n);}
          }
+         for(const [kind,label] of [["field","TC"],["two","2P"],["three","3P"],["free","TL"]]){
+            const tr=node(body,"tr");node(tr,"th",label+" A/I");
+            for(const typ of ["with","without","unknown"]){
+              const v=data.groups[typ].shooting?.[kind],td=node(tr,"td",v?.games?fmt(v.made_per_game)+"/"+fmt(v.attempts_per_game):"—");
+              node(td,"small",v?.games?pct(v.accuracy)+" · n="+v.games:"Sin dato");
+            }
+         }
          const rate=node(body,"tr");node(rate,"th","Frecuencia histórica");
          for(const k of ["with","without","unknown"]){const g=data.groups[k].summary,td=node(rate,"td",pct(g.rate));node(td,"small",g.hits+"/"+g.resolved);}
+         node($("profile-cohorts"),"p","A/I = anotados/intentos por partido; % sobre intentos observados; n = partidos con ambos valores.","profile-note");
          $("profile-cohort-chart").hidden=false;
          $("profile-group").options[0].textContent=teammate2?"Con ambos":"Con compañero";
-         $("profile-group").options[1].textContent=teammate2?"Alguno no jugó (confirmado)":"Sin minutos confirmados";
+         $("profile-group").options[1].textContent=teammate2?"Alguno no jugó (confirmado)":"No jugó (confirmado)";
          paintProfileBars();
       }
-      const e=data.events,grid=$("profile-events");
-      const shots=node(grid,"div");node(shots,"h4","Tiros por zona");node(shots,"p",e.shot_games+" partidos reconciliados con box score","profile-note");
-      if(!e.shot_games)node(shots,"p","Sin jugadas con ubicación verificadas en esta fuente.","muted");
-      if(e.shot_games&&Object.keys(e.zones).length){
-        const map=node(shots,"div",null,"zone-display");map.setAttribute("aria-label","Zonas de tiro agrupadas, no coordenadas individuales");
-        for(const [zone,label] of [["restricted_area","Área restringida"],["paint","Pintura"],["midrange","Media distancia"],["corner_3","Esquinas (ambas)"],["above_break_3","Sobre el arco"]]){
-          const v=e.zones[zone],cell=node(map,"div",label,"zone-cell");cell.dataset.zone=zone;
-          if(v?.attempts){cell.style.background="rgba(232,189,89,"+(.08+.35*Math.min(1,v.made/v.attempts))+")";node(cell,"b",v.made+"/"+v.attempts);node(cell,"small",pct(v.made/v.attempts));}
-          else node(cell,"b","—");
-        }
-        node(shots,"p","Esquema por zonas agregadas: anotados/intentos y precisión. No representa posiciones exactas.","profile-note");
-      }
-      const assist=node(grid,"div");node(assist,"h4","A quién asiste");node(assist,"p",e.assist_games+" partidos reconciliados","profile-note");
-      const recipients=Object.values(e.recipients).sort((a,b)=>b.count-a.count);
-      if(!recipients.length)node(assist,"p",e.assist_games?"Sin asistencias registradas en estos partidos.":"Sin destinatarios verificados.","muted");
-      for(const item of recipients){const row=node(assist,"div",null,"profile-event-row");node(row,"span",item.name);node(row,"b",item.count);}
-      const rebound=node(grid,"div");node(rebound,"h4","Contexto del rebote");node(rebound,"p","Zona del tiro fallado inmediatamente anterior; no es la ubicación del rebote.","profile-note");
-      if(!e.rebound_games)node(rebound,"p","Sin contexto espacial verificado. Consulta rebotes ofensivos y defensivos.","muted");
-      for(const [zone,n] of Object.entries(e.rebound_context)){const row=node(rebound,"div",null,"profile-event-row");node(row,"span",profileZone[zone]||zone);node(row,"b",n);}
+      paintProfileEvents();
       updateExport();
-      const availability=node(grid,"div");node(availability,"h4","Cobertura avanzada");node(availability,"p","Fuente DunkAPI: jugadas por partido. Captura limitada por créditos gratuitos. No hay historial clínico ni coordenadas reales del rebote confirmadas.","profile-note");
    }catch(e){if(token===profileToken)$("profile-status").textContent="Perfil no disponible: "+e.message;}
  }
  async function exportProfile(){
@@ -319,7 +346,7 @@
  $("profile-teammate").onchange=()=>{fill("profile-teammate2",[],"Ninguno");$("profile-group").value="with";loadProfile(currentRequest());};
  $("profile-teammate2").onchange=()=>{$("profile-group").value="with";loadProfile(currentRequest());};
  $("profile-min").onchange=()=>loadProfile(currentRequest());
- $("profile-group").onchange=paintProfileBars;
+ $("profile-group").onchange=()=>{paintProfileBars();paintProfileEvents();};
  function render(data,params){
    const s=data.summary,line=Number(params.line),dir=params.direction,selection=chosen("entity"),metric=chosen("metric");
    $("subject").textContent=selection;$("subject-mark").textContent=initials(selection);
