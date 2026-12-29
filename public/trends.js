@@ -241,6 +241,7 @@
  async function exportProfile(){
    const data=profileData,params=profileParams,g=exportGroup();
    if(!data||!params||!g?.summary?.observed)return;
+   const live=currentRequest();if(Object.keys(params).some(k=>params[k]!==live[k]))return;
    const btn=$("profile-export");btn.disabled=true;
    try{
       const canvas=document.createElement("canvas");canvas.width=1080;canvas.height=1350;
@@ -395,7 +396,7 @@
    try{const data=await get("series",params);if(t!==seriesToken)return;render(data,params);$("status").textContent=data.summary.games+" partidos en la ventana.";}
    catch(e){if(t===seriesToken){invalidate(e.message);$("status").textContent="Consulta no disponible.";}}
  }
- function queue(){seriesToken++;clearTimeout(requestTimer);$("copy").disabled=true;requestTimer=setTimeout(loadSeries,200);}
+ function queue(){profileToken++;profileData=null;$("profile-export").disabled=true;seriesToken++;clearTimeout(requestTimer);$("copy").disabled=true;requestTimer=setTimeout(loadSeries,200);}
  function paintBoard(data,params){
    const parent=$("board");parent.replaceChildren();
    const selection=$("board-streak").value;
