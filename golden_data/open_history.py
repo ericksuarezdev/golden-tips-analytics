@@ -306,6 +306,36 @@ def coverage(target, today):
                     FROM golden_open_imports ORDER BY observed_at DESC""").fetchall()
     return [dict(r) for r in games],{r["season"]:dict(r) for r in players},[dict(r) for r in batches]
 
+def detail_coverage(target, today):
+    """Count each licensed detail source independently in its active window.
+
+    Keep partial/statistical games distinct from verified finals; a goalie or
+    team-stat record does not establish a final score. The grouping of player
+    games happens before joining, so games and roster counts cannot multiply.
+    """
+    starts = (history_start(today, "nba").isoformat(), cutoff(today).isoformat(), today.isoformat())
+    with db_session(target) as db:
+        rows = db.execute("""WITH eligible AS (
+            SELECT source, competition, external_id, game_date, home_score, away_score, observed_at
+            FROM golden_detail_games
+            WHERE game_date BETWEEN CASE WHEN source='dunkapi' THEN ? ELSE ? END AND ?
+        ), players AS (
+            SELECT p.source,p.competition,p.external_id,COUNT(*) AS n
+            FROM golden_detail_players p JOIN eligible g
+            ON p.source=g.source AND p.competition=g.competition AND p.external_id=g.external_id
+            GROUP BY p.source,p.competition,p.external_id
+        )
+        SELECT g.source,g.competition,COUNT(*) AS games,
+            SUM(CASE WHEN g.home_score IS NOT NULL AND g.away_score IS NOT NULL THEN 1 ELSE 0 END) AS finals,
+            SUM(CASE WHEN p.n IS NOT NULL THEN 1 ELSE 0 END) AS games_with_players,
+            COALESCE(SUM(p.n),0) AS player_rows,MIN(g.game_date) AS first_day,
+            MAX(g.game_date) AS last_day,MAX(g.observed_at) AS observed_at
+        FROM eligible g LEFT JOIN players p
+        ON p.source=g.source AND p.competition=g.competition AND p.external_id=g.external_id
+        GROUP BY g.source,g.competition ORDER BY g.source,g.competition""", starts).fetchall()
+    return [dict(r) for r in rows]
+
+
 def page():
     from flask import abort, render_template
     from personal_access import personal_mode_enabled
@@ -324,8 +354,8 @@ def page():
             error=True
     else:
         error=True
-    references, extras = [], {}
-    ref_error = extra_error = False
+    references, extras, details = [], {}, []
+    ref_error = extra_error = detail_error = False
     if is_postgres(target):
         try:
             with db_session(target) as db:
@@ -339,6 +369,11 @@ def page():
             LOG.warning("Reference history read: %s",type(exc).__name__)
             ref_error=True
         try:
+            details = detail_coverage(target,today)
+        except Exception as exc:
+            LOG.warning("Detail coverage read: %s",type(exc).__name__)
+            detail_error=True
+        try:
             with db_session(target) as db:
                 extras["nhl"]=db.execute("""SELECT COUNT(DISTINCT external_id) AS n FROM golden_day_observations
                        WHERE source='the-odds-api' AND league='nhl' AND kind='scores'
@@ -350,8 +385,9 @@ def page():
             LOG.warning("Coverage extras read: %s",type(exc).__name__)
             extra_error=True
     else:
-        ref_error=extra_error=True
+        ref_error=extra_error=detail_error=True
     return render_template("open_history.html",games=games,players=players,batches=batches,
                            references=references,ref_error=ref_error,extras=extras,extra_error=extra_error,
+                           details=details,detail_error=detail_error,
                            error=error,start=cutoff(today),nba_start=history_start(today,"nba"),end=today,credits=CREDITS,licenses=LICENSES)
 
