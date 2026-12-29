@@ -309,6 +309,14 @@
          for(const [k,label] of [["pts","PTS"],["reb","REB"],["ast","AST"],["tpm","3PM"],["minutes","MIN"]]){
             const tr=node(body,"tr");node(tr,"th",label);for(const typ of ["with","without","unknown"]){const v=data.groups[typ].stats[k],td=node(tr,"td",fmt(v.mean));node(td,"small","n="+v.n);}
          }
+         for(const [k,label] of [["pts","PTS / 36 min"],["reb","REB / 36 min"],["ast","AST / 36 min"]]){
+            const tr=node(body,"tr");node(tr,"th",label);
+            for(const typ of ["with","without","unknown"]){
+               const v=data.groups[typ].productivity?.[k],td=node(tr,"td",fmt(v?.per36),"profile-rate-value");
+               node(td,"small",v?.games?"n="+v.games+" · "+fmt(v.minutes)+" min":"Sin dato");
+               if(v?.small_sample)node(td,"small","Muestra limitada","profile-rate-small");
+            }
+         }
          for(const [kind,label] of [["field","TC"],["two","2P"],["three","3P"],["free","TL"]]){
             const tr=node(body,"tr");node(tr,"th",label+" A/I");
             for(const typ of ["with","without","unknown"]){
@@ -318,7 +326,7 @@
          }
          const rate=node(body,"tr");node(rate,"th","Frecuencia histórica");
          for(const k of ["with","without","unknown"]){const g=data.groups[k].summary,td=node(rate,"td",pct(g.rate));node(td,"small",g.hits+"/"+g.resolved);}
-         node($("profile-cohorts"),"p","A/I = anotados/intentos por partido; % sobre intentos observados; n = partidos con ambos valores.","profile-note");
+         node($("profile-cohorts"),"p","A/I = anotados/intentos por partido; % sobre intentos observados; n = partidos válidos. Tasas por 36 minutos sobre los minutos de esa métrica; no prueban impacto causal.","profile-note");
          $("profile-cohort-chart").hidden=false;
          const selectedGroup=$("profile-group").value;
          const groups=[{id:"with",label:teammate2?"Con ambos":"Con compañero"},

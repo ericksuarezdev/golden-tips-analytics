@@ -121,6 +121,7 @@ def main():
                                 expect(page.locator("#profile-kpis .stat")).to_have_count(8)
                                 page.locator("#profile-teammate").select_option(index=1)
                                 expect(page.locator("#profile-cohorts")).to_contain_text("Sin jugar")
+                                expect(page.locator("#profile-cohorts")).to_contain_text("PTS / 36 min")
                                 expect(page.locator("#profile-bars>div")).to_have_count(10)
                                 expect(page.locator("#sc-link a")).to_have_attribute("href","https://sportscore.com/")
                                 page.locator("#profile-teammate2").select_option(index=1)
