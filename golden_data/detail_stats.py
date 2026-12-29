@@ -21,6 +21,7 @@ from app.db import db_session, is_postgres
 
 LOG = logging.getLogger(__name__)
 UTC = timezone.utc
+DUNK_SUMMARY_URL = "https://dunkapi.com/docs/list-games"
 PIN = "8e703cc56bcd7fdc2c31c1110e625bbec69d2482"
 PUCK_REPO = "nightlydata-official/nhl-analytics-open-data"
 PUCK_BASE = "https://raw.githubusercontent.com/" + PUCK_REPO + "/"
@@ -87,6 +88,29 @@ def game_record(source,league,gid,day,home,away,hs,as_,metrics,url,license_url,r
 def player_record(game,pid,name,team,metrics,now):
     if team not in game[5:7] or not metrics: raise ValueError("player/game mismatch")
     return (*game[:3],ident(pid),clean(name),team,compact(metrics),now.isoformat())
+
+def nba_list_finals(listed,start,end,now):
+    """Keep only validated NBA final scores from the already-paid list call.
+
+    Score-only rows have no box score or player rows. Their provenance is
+    distinct from get_game; an empty metrics object is not a zero measurement.
+    """
+    rows={}
+    for g in listed:
+        if g.get("status")!="final": raise ValueError("not final NBA list entry")
+        gid=ident(g["game_id"]); day=checked_day(g["date"],now)
+        if not start<=day.isoformat()<=end: raise ValueError("NBA list date outside requested window")
+        began=datetime.fromisoformat(g["starts_at"].replace("Z","+00:00"))
+        if began.tzinfo is None or began>=now: raise ValueError("invalid NBA list start")
+        home,away=clean(g["home"]["name"]),clean(g["away"]["name"])
+        if ident(g["home"]["team_id"])==ident(g["away"]["team_id"]): raise ValueError("duplicate team id")
+        hs,as_=score(g["home"]["score"]),score(g["away"]["score"])
+        revision=hashlib.sha256(compact([gid,day.isoformat(),home,away,hs,as_]).encode()).hexdigest()
+        row=game_record("dunkapi","nba",gid,day,home,away,hs,as_,{},DUNK_SUMMARY_URL,
+                        "https://dunkapi.com/docs/usage-rights",revision,now)
+        if gid in rows and rows[gid]!=row: raise ValueError("conflicting NBA list identity")
+        rows[gid]=row
+    return list(rows.values())
 def csv_rows(raw, fields):
     if len(raw)>6_000_000: raise ValueError("CSV too large")
     reader=csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
@@ -204,17 +228,27 @@ def init_local(target):
     with db_session(target) as db:
         for sql in (Path(__file__).parents[1]/"scripts/provision_detail_stats.sql").read_text().split(";"):
             if sql.strip(): db.execute(sql)
-def save(target, games, players):
+def save(target, games, players, *, score_only=False):
+    if score_only and (players or any(r[0:2]!=("dunkapi","nba") or r[9]!="{}" or r[10]!=DUNK_SUMMARY_URL for r in games)):
+        raise ValueError("invalid score-only batch")
     init_local(target)
     with db_session(target) as db:
         for table,cols,keys,rows in (
           ("golden_detail_games","source,competition,external_id,game_date,season,home_team,away_team,home_score,away_score,metrics,source_url,license_url,revision,observed_at","source,competition,external_id",games),
           ("golden_detail_players","source,competition,external_id,player_id,player_name,team,metrics,observed_at","source,competition,external_id,player_id",players)):
             fields=cols.split(","); update=",".join(f"{k}=excluded.{k}" for k in fields if k not in keys.split(","))
+            newer=f"{table}.observed_at<excluded.observed_at"
+            if table=="golden_detail_games":
+                if score_only:
+                    # A list refresh must never erase an existing full box score or play context.
+                    newer+=f" AND {table}.source_url=excluded.source_url"
+                else:
+                    # Detail can upgrade a score-only row in the same capture cycle.
+                    newer+=f" OR ({table}.source='dunkapi' AND {table}.source_url='{DUNK_SUMMARY_URL}' AND excluded.source_url<>'{DUNK_SUMMARY_URL}' AND {table}.observed_at=excluded.observed_at)"
             for i in range(0,len(rows),100):
                 chunk=rows[i:i+100]; placeholders="("+",".join("?" for k in fields)+")"
                 db.execute(f"INSERT INTO {table}({cols}) VALUES "+",".join([placeholders]*len(chunk))+
-                           f" ON CONFLICT({keys}) DO UPDATE SET {update} WHERE {table}.observed_at<excluded.observed_at",
+                           f" ON CONFLICT({keys}) DO UPDATE SET {update} WHERE {newer}",
                            tuple(x for row in chunk for x in row))
 def reserve(target,source,now,cost):
     # Conservative: all attempts count even when provider refunds; 450/month.
@@ -263,16 +297,28 @@ def api_daily(target,source,league,now):
     _,_,list_ep,detail_ep,list_cost,detail_cost=PROVIDERS[source]
     count=pc=0; state="partial"
     try:
-        end=(now.date()-timedelta(days=1)).isoformat(); start=(now.date()-timedelta(days=3)).isoformat()
+        end=(now.date()-timedelta(days=1)).isoformat()
+        # Seven-day score catch-up in the same 2-credit NBA list request.
+        start=(now.date()-timedelta(days=7 if source=="dunkapi" else 3)).isoformat()
         code=FOOT_LEAGUES[league] if source=="strikerapi" else league
         args={"league":code,"from":start,"to":end,"limit":100}
         args.update({"game_state":"FINAL"} if source=="puckapi" else {"status":"final"})
         res=request_json(target,source,list_ep,args,list_cost,now)
         listed=res["games"]
         if not isinstance(listed,list) or len(listed)>100: raise ValueError("invalid list")
+        if source=="dunkapi":
+            # Commit useful final scores even if a subsequent detail call fails.
+            # No additional API request, no provider odds/raw feed, no player estimates.
+            summaries=nba_list_finals(listed,start,end,now)
+            save(target,summaries,[],score_only=True)
+            LOG.info("DunkAPI final-score candidates: %s; detail count tracked separately",len(summaries))
         with db_session(target) as db:
-            known={r["external_id"] for r in db.execute("SELECT external_id FROM golden_detail_games WHERE source=? AND competition=? AND game_date>=?",
-                    (source,league,start)).fetchall()}
+            sql="SELECT external_id FROM golden_detail_games WHERE source=? AND competition=? AND game_date>=?"
+            params=(source,league,start)
+            if source=="dunkapi":
+                sql+=" AND source_url<>?"
+                params+=(DUNK_SUMMARY_URL,)
+            known={r["external_id"] for r in db.execute(sql,params).fetchall()}
         ids=list(dict.fromkeys(ident(g["id" if source=="puckapi" else "game_id"]) for g in listed))
         pending=[gid for gid in ids if gid not in known]
         # Bound costly providers to 2 games/day; NHL zero-credit to 24.

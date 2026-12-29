@@ -5,6 +5,7 @@ from datetime import datetime,timezone,timedelta
 from pathlib import Path
 from unittest.mock import patch, MagicMock
 from golden_data import detail_stats as d, trends as t
+from golden_data import nba_play_context as plays
 from app.db import db_session
 
 NOW=datetime(2026,12,28,tzinfo=timezone.utc)
@@ -62,6 +63,68 @@ class DetailTests(unittest.TestCase):
     def test_puck_without_boxscore_not_used(self):
         payload={"game":{"id":"g","gameState":"FINAL","gameDate":"2026-12-20","homeTeam":"A","awayTeam":"B","homeScore":2,"awayScore":1}}
         with self.assertRaises(ValueError):d.normalize_api("puckapi","nhl",payload,NOW)
+
+    def nba_fixture(self,gid,day="2026-12-26"):
+        game={"game_id":gid,"status":"final","date":day,"starts_at":day+"T02:00:00Z",
+              "home":{"team_id":"1","name":"A","score":100},
+              "away":{"team_id":"2","name":"B","score":90}}
+        return {"game":game,"team_stats":[{"team_id":"1","home":True,"pts":100,"ast":15},
+                       {"team_id":"2","home":False,"pts":90,"ast":11}],
+                "players":[{"player_id":"17","name":"Player","team_id":"1","did_not_play":False,"minutes":28,"pts":10}],
+                "odds":[{"price":2.0}]}
+
+    def test_dunk_list_saves_all_finals_then_upgrades_two_details(self):
+        fixtures=[self.nba_fixture("g1"),self.nba_fixture("g2"),self.nba_fixture("g3","2026-12-22")]
+        listed={"games":[f["game"] for f in fixtures],"next_offset":None}
+        with patch.dict("os.environ",{"DUNKAPI_API_KEY":"test","GOLDEN_DETAIL_DUNKAPI_FREE":"1"}), \
+                patch.object(d,"request_json",side_effect=[listed,*fixtures[:2]]) as req:
+            self.assertEqual(d.api_daily(self.db,"dunkapi","nba",NOW),"partial")
+            self.assertEqual([c.args[2] for c in req.call_args_list],["list_games","get_game","get_game"])
+            self.assertEqual(sum(c.args[4] for c in req.call_args_list),12)
+            self.assertEqual(req.call_args_list[0].args[3]["from"],"2026-12-21")
+            self.assertEqual(d.api_daily(self.db,"dunkapi","nba",NOW),"already-attempted")
+            self.assertEqual(req.call_count,3)
+        with db_session(self.db) as db:
+            rows=db.execute("SELECT external_id,metrics,source_url FROM golden_detail_games ORDER BY external_id").fetchall()
+            self.assertEqual(len(rows),3)
+            self.assertEqual(json.loads(rows[0]["metrics"])["home"]["ast"],15)
+            self.assertEqual(rows[2]["source_url"],d.DUNK_SUMMARY_URL)
+            self.assertEqual(json.loads(rows[2]["metrics"]),{})
+            self.assertEqual(db.execute("SELECT count(*) FROM golden_detail_players").fetchone()[0],2)
+            self.assertEqual(tuple(db.execute("SELECT game_count,player_count FROM golden_detail_runs").fetchone()),(2,2))
+        raw=t.base_rows(self.db,"nba-dunk","team","A",NOW)
+        self.assertEqual(len(raw),3)
+        self.assertEqual([r["value"] for r in t.result_rows(raw,"score","game","team","nba")],[100,100,100])
+        self.assertEqual([r["value"] for r in t.result_rows(raw,"ast","game","team","nba")],[15,15,None])
+
+        later=NOW+timedelta(days=1)
+        with patch.dict("os.environ",{"DUNKAPI_API_KEY":"test","GOLDEN_DETAIL_DUNKAPI_FREE":"1"}), \
+                patch.object(d,"request_json",side_effect=[listed,fixtures[2]]) as req:
+            self.assertEqual(d.api_daily(self.db,"dunkapi","nba",later),"complete")
+            self.assertEqual(req.call_count,2)
+            self.assertEqual(req.call_args_list[1].args[3]["game_id"],"g3")
+        with db_session(self.db) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM golden_detail_games").fetchone()[0],3)
+            self.assertEqual(db.execute("SELECT count(*) FROM golden_detail_players").fetchone()[0],3)
+            self.assertEqual(db.execute("SELECT count(*) FROM golden_detail_games WHERE source_url=?",(d.DUNK_SUMMARY_URL,)).fetchone()[0],0)
+            self.assertEqual(db.execute("SELECT metrics FROM golden_detail_games WHERE external_id='g1'").fetchone()[0],rows[0]["metrics"])
+
+    def test_dunk_finals_survive_detail_failure_and_plays_skip_summary(self):
+        fixture=self.nba_fixture("g1")
+        with patch.dict("os.environ",{"DUNKAPI_API_KEY":"test","GOLDEN_DETAIL_DUNKAPI_FREE":"1"}), \
+                patch.object(d,"request_json",side_effect=[{"games":[fixture["game"]]},ValueError("provider error")]):
+            self.assertEqual(d.api_daily(self.db,"dunkapi","nba",NOW),"failed")
+        with db_session(self.db) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM golden_detail_games").fetchone()[0],1)
+            self.assertEqual(db.execute("SELECT count(*) FROM golden_detail_players").fetchone()[0],0)
+        with patch.dict("os.environ",{"DUNKAPI_API_KEY":"test","GOLDEN_DETAIL_DUNKAPI_FREE":"1"}), \
+                patch.object(d,"request_json") as req:
+            self.assertFalse(plays.due(self.db,NOW+timedelta(days=2)))
+            self.assertEqual(plays.daily(self.db,NOW+timedelta(days=1)),"unchanged")
+            req.assert_not_called()
+        for bad in (dict(fixture["game"],status="scheduled"),dict(fixture["game"],date="2020-12-26"),
+                    dict(fixture["game"],starts_at="2026-12-29T02:00:00Z")):
+            with self.assertRaises(ValueError):d.nba_list_finals([bad],"2026-12-21","2026-12-27",NOW)
 
 
 LICENSE=b"Creative Commons Attribution 4.0 International (CC BY 4.0)\nhttps://creativecommons.org/licenses/by/4.0/\n\nAttribution: Puck Nightly, https://pucknightly.com\n"
