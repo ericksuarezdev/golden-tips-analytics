@@ -207,6 +207,41 @@
       node(cell,"span",date(r.day).slice(0,5));cell.title=r.opponent+" · "+fmt(r.minutes)+" min";
    }
  }
+ function paintMinuteScenario(panel,group,labels){
+   const section=node(panel,"section",null,"profile-scenario");
+   node(section,"h4","Escenarios de minutos");
+   const key=profileParams?.metric==="to"?"tov":profileParams?.metric;
+   const label=labels.find(([k])=>k===key)?.[1],rate=group.productivity?.[key];
+   if(!label||!Number.isInteger(rate?.games)||rate.games<1||!Number.isFinite(rate.minutes)||rate.minutes<=0||
+      !Number.isFinite(rate.per36)||rate.per36<0){
+      node(section,"p","Sin una tasa por minuto válida para la métrica seleccionada.","profile-note");return;
+   }
+   const observed=rate.minutes/rate.games;
+   node(section,"p",label+" · "+rate.games+(rate.games===1?" partido":" partidos")+" · "+fmt(rate.minutes)+" min válidos · "+fmt(observed)+" min/PJ."+(rate.small_sample?" Muestra limitada.":""),"profile-note");
+   const control=node(section,"label",null,"label");
+   control.htmlFor="profile-scenario-minutes";
+   const labelText=node(control,"span");
+   const input=node(control,"input");
+   input.id="profile-scenario-minutes";input.type="range";input.min="5";input.max="44";input.step="1";
+   input.value=String(Math.max(5,Math.min(44,Math.round(observed))));
+   input.setAttribute("aria-label","Minutos hipotéticos del escenario central");
+   const cards=node(section,"div",null,"profile-scenario-grid");cards.setAttribute("aria-live","polite");
+   function draw(){
+      const center=Number(input.value);
+      if(!Number.isFinite(center)||center<5||center>44)return;
+      labelText.textContent="Minutos hipotéticos: "+center;
+      cards.replaceChildren();
+      for(const mins of [center-4,center,center+4]){
+         const cell=node(cards,"div",null,"profile-scenario-card"+(mins===center?" central":""));
+         cell.dataset.minutes=String(mins);
+         node(cell,"small",mins+" min");
+         node(cell,"strong",fmt(rate.per36*mins/36));
+         node(cell,"span",label);
+      }
+   }
+   input.oninput=draw;draw();
+   node(section,"p","Sensibilidad = tasa observada por 36 min × minutos hipotéticos ÷ 36. Supone ritmo constante; no estima el tiempo real de juego, el resultado futuro ni su probabilidad.","profile-note");
+ }
  function paintProfileRates(group){
    const panel=$("profile-role");panel.replaceChildren();
    if(!group)return;
@@ -233,6 +268,7 @@
       else node(sample,"small","Sin dato");
    }
    node(panel,"p","Muestra limitada: menos de 5 partidos válidos o 60 minutos. Normalización descriptiva, no proyección de puntos ni prueba causal de una ausencia.","profile-note");
+   paintMinuteScenario(panel,group,labels);
  }
  function paintProfileEvents(){
    const data=profileData,group=exportGroup(),grid=$("profile-events");
