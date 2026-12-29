@@ -23,6 +23,7 @@ from urllib.parse import urlparse
 import requests
 
 from app.db import db_session, is_postgres
+from golden_data.history_window import history_start
 
 LOG = logging.getLogger(__name__)
 NFL = "https://github.com/nflverse/nflverse-data/releases/download/"
@@ -331,8 +332,9 @@ def page():
                 references = [dict(r) for r in db.execute("""SELECT source,sport,competition,COUNT(*) AS games,
                     COUNT(home_half) AS half_time,COUNT(DISTINCT season) AS seasons,MIN(game_date) AS first_day,
                     MAX(game_date) AS last_day FROM golden_reference_finals WHERE game_date BETWEEN ? AND ?
+                    AND (sport<>'nba' OR game_date>=?)
                     GROUP BY source,sport,competition ORDER BY sport,competition""",
-                    (cutoff(today).isoformat(),today.isoformat())).fetchall()]
+                    (cutoff(today).isoformat(),today.isoformat(),history_start(today,"nba").isoformat())).fetchall()]
         except Exception as exc:
             LOG.warning("Reference history read: %s",type(exc).__name__)
             ref_error=True
@@ -351,5 +353,5 @@ def page():
         ref_error=extra_error=True
     return render_template("open_history.html",games=games,players=players,batches=batches,
                            references=references,ref_error=ref_error,extras=extras,extra_error=extra_error,
-                           error=error,start=cutoff(today),end=today,credits=CREDITS,licenses=LICENSES)
+                           error=error,start=cutoff(today),nba_start=history_start(today,"nba"),end=today,credits=CREDITS,licenses=LICENSES)
 

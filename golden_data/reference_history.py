@@ -11,6 +11,8 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from golden_data.history_window import history_start
+
 ROOT = Path(__file__).resolve().parent
 PIN = "d2e7f3a19cc33c927bc094a6206e6251475cfa20"
 BASE = "https://raw.githubusercontent.com/openfootball/football.json/"
@@ -32,10 +34,7 @@ def today_local(now):
 
 
 def cutoff(day):
-    try:
-        return day.replace(year=day.year-5)
-    except ValueError:
-        return day.replace(year=day.year-5, day=28)
+    return history_start(day, "football")
 
 
 def seasons(day):
@@ -85,7 +84,7 @@ def build(source, competition, season, raw, url, revisions, now):
         d=date.fromisoformat(item["date"])
         if not date(year,7,1)<=d<date(year+1,9,1):
             raise ValueError("season/date mismatch")
-        if not cutoff(today)<=d<=today or not item.get("score"):
+        if not history_start(today, sport)<=d<=today or not item.get("score"):
             continue
         home,away=team(item["team1"]),team(item["team2"])
         if home.casefold()==away.casefold():
@@ -193,8 +192,11 @@ def current_nba_batch(now):
 def nba_batches(now):
     files=[("nba",json.loads(gzip.decompress((ROOT/"nba.json.gz").read_bytes()))),
            ("nba-playoffs",json.loads((ROOT/"postseason.json").read_bytes()))]
+    earliest=history_start(today_local(now), "nba").year
     for comp,data in files:
         for year,part in data.items():
+            if int(year)-1<earliest:
+                continue
             season=f"{int(year)-1}-{year[-2:]}"
             if comp=="nba":
                 matches=[dict(date=d,team1=h,team2=a,score=[x,y]) for d,h,a,x,y in part["games"]]

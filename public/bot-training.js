@@ -80,7 +80,7 @@ async function load(){
         if(!Array.isArray(x.scopes)||!Number.isFinite(x.games))throw new Error("Informe de entrenamiento inválido.");
         data=x;
         const evaluated=x.scopes.filter(s=>s.status==="evaluated").length;
-        el("version").textContent=x.version+" · "+x.window_start+" – "+x.window_end;
+        el("version").textContent=x.version+" · NBA: "+x.nba_window_start+" – "+x.window_end+" · Otros: "+x.window_start+" – "+x.window_end;
         el("games").textContent=int.format(x.games);el("train").textContent=int.format(x.training_samples);
         el("test").textContent=int.format(x.validation_samples);el("evaluated").textContent=evaluated+" / "+x.scopes.length;
         el("method").textContent=x.method;el("target").textContent="Objetivo: "+x.target;

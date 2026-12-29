@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 from app.db import db_session, is_postgres
 from golden_data.detail_stats import CREDITS as DETAIL_CREDITS, FOOT_LEAGUES
+from golden_data.history_window import history_start
 
 BOG = ZoneInfo("America/Bogota")
 MAX_ROWS = 1000
@@ -68,8 +69,7 @@ PERIODS = {"game":"Partido completo (incluye prórroga si existe)","q1":"1.er cu
            "q3":"3.er cuarto","q4":"4.º cuarto","h1":"1.ª mitad","h2":"2.ª mitad"}
 
 def cutoff(today):
-    try: return today.replace(year=today.year-5)
-    except ValueError: return today.replace(year=today.year-5,day=28)
+    return history_start(today, "football")
 def date_local(now):
     return now.astimezone(BOG).date()
 def iso(value):
@@ -158,7 +158,7 @@ def detail_capture_status(target,source,league):
 def catalog(target,scope,mode,now,cache=None):
     _,src,sport,league=SOURCES[scope]
     available=metrics(scope,mode)
-    lo=cutoff(date_local(now)).isoformat()
+    lo=history_start(date_local(now),sport).isoformat()
     today=date_local(now).isoformat()
     items={}; teams={}; seasons=set(); events=[]
     captured=None; partial=False; capture_run=None
@@ -168,6 +168,9 @@ def catalog(target,scope,mode,now,cache=None):
             captured=cache["captured"]; partial=cache["partial"]
             for g in cache["games"]:
                 start=iso(g["start"])
+                day=start.astimezone(BOG).date()
+                if g["status"]=="finished" and day.isoformat()<lo:
+                    continue
                 for side in ("home","away"):
                     teams[g[side+"_key"]]=g[side]
                 if g["status"]=="finished" and start<now:
@@ -262,7 +265,7 @@ def metric_pair(game,metric,period,sport):
 
 def base_rows(target,scope,mode,entity,now,cache=None):
     _,src,sport,league=SOURCES[scope]
-    lo=cutoff(date_local(now)).isoformat(); today=date_local(now).isoformat()
+    lo=history_start(date_local(now),sport).isoformat(); today=date_local(now).isoformat()
     if src=="sportscore":
         cache=cache if cache is not None else cache_for(target,scope,now)
         if not cache: return []
@@ -271,6 +274,7 @@ def base_rows(target,scope,mode,entity,now,cache=None):
             start=iso(game["start"])
             if game["status"]!="finished" or start>=now: continue
             d=start.astimezone(BOG).date()
+            if d.isoformat()<lo: continue
             year=d.year if d.month>=7 else d.year-1
             item={**game,"day":d.isoformat(),"season":f"{year}-{str(year+1)[-2:]}"}
             if mode=="player":
@@ -514,7 +518,7 @@ def day_board(target,scope,mode,metric,period,line,direction,now,day_offset=0,ve
                 if mode=="match" and side=="away": continue
                 team=game[side+"_key"]
                 upcoming[team]=game if team not in upcoming else None
-        elif game["status"]=="finished" and start<now:
+        elif game["status"]=="finished" and start<now and day>=history_start(date_local(now),sport):
             year=day.year if day.month>=7 else day.year-1
             item={**game,"day":day.isoformat(),"season":f"{year}-{str(year+1)[-2:]}"}
             if mode=="player":

@@ -14,9 +14,10 @@ import os
 import logging
 import re
 from golden_data.reference_history import cutoff,today_local,LEAGUES
+from golden_data.history_window import history_start
 
-VERSION = "score-elo-logistic-v1"
-CACHE_KEY = "gd-bot-training-v1"
+VERSION = "score-elo-logistic-v2"
+CACHE_KEY = "gd-bot-training-v2"
 MIN_TRAIN = 100
 MIN_TEST = 200
 REPORT_AGE_WARNING_HOURS = 48
@@ -116,10 +117,12 @@ def train(records,now):
     scopes=defaultdict(list)
     seen={}
     conflicts=set()
-    lo,hi=cutoff(today_local(now)).isoformat(),today_local(now).isoformat()
+    today=today_local(now)
+    lo,hi=cutoff(today).isoformat(),today.isoformat()
+    nba_lo=history_start(today,"nba").isoformat()
     for row in records:
         source,sport,comp,ident,day,home,away,h,a=row
-        if (source,sport) not in SOURCES or not lo<=day<=hi:
+        if (source,sport) not in SOURCES or not (nba_lo if sport=="nba" else lo)<=day<=hi:
             continue
         if type(h) is not int or type(a) is not int or min(h,a)<0 or home==away or not home or not away:
             raise ValueError("invalid final")
@@ -138,7 +141,7 @@ def train(records,now):
         results.append(report)
     digest=hashlib.sha256(json.dumps(sorted(seen.values()),ensure_ascii=False,separators=(",",":")).encode()).hexdigest()
     return {"version":VERSION,"trained_at":now.astimezone(timezone.utc).isoformat(),
-            "data_digest":digest,"window_start":lo,"window_end":hi,
+            "data_digest":digest,"window_start":lo,"nba_window_start":nba_lo,"window_end":hi,
             "status":"experimental","target":REPORT_TARGET,
             "method":REPORT_METHOD,
             "warning":REPORT_WARNING,
@@ -157,11 +160,14 @@ def db_records(target, now):
     from app.db import db_session
     today=today_local(now)
     dates=(cutoff(today).isoformat(),today.isoformat())
+    nba_lo=history_start(today,"nba").isoformat()
     with db_session(target) as db:
         ext=db.execute("""SELECT source,sport,competition,season,game_date,home_team,away_team,home_score,away_score
-                         FROM golden_reference_finals WHERE game_date BETWEEN ? AND ?""",dates).fetchall()
+                         FROM golden_reference_finals WHERE game_date BETWEEN ? AND ?
+                         AND (sport<>'nba' OR game_date>=?)""",(*dates,nba_lo)).fetchall()
         opened=db.execute("""SELECT source,sport,external_id,game_date,home_team,away_team,home_score,away_score
-                            FROM golden_open_games WHERE game_date BETWEEN ? AND ?""",dates).fetchall()
+                            FROM golden_open_games WHERE game_date BETWEEN ? AND ?
+                            AND (sport<>'nba' OR game_date>=?)""",(*dates,nba_lo)).fetchall()
     return [reference_record(r) for r in ext]+[(r["source"],r["sport"],r["sport"],r["external_id"],r["game_date"],
         r["home_team"],r["away_team"],r["home_score"],r["away_score"]) for r in opened]
 
@@ -251,7 +257,8 @@ def project_report(report,now,updated=None):
     if now.tzinfo is None or trained>now.astimezone(timezone.utc) or (updated is not None and trained!=_report_time(updated)):
         raise ValueError("inconsistent training timestamp")
     lo,hi=(_report_date(report[k]) for k in ("window_start","window_end"))
-    if hi!=today_local(trained) or lo!=cutoff(hi):
+    nba_lo=_report_date(report["nba_window_start"])
+    if hi!=today_local(trained) or lo!=cutoff(hi) or nba_lo!=history_start(hi,"nba"):
         raise ValueError("inconsistent training window")
     digest=report["data_digest"]
     if not isinstance(digest,str) or not re.fullmatch(r"[0-9a-f]{64}",digest):
@@ -282,7 +289,7 @@ def project_report(report,now,updated=None):
         date_keys=("first_day","fitted_until","validation_from","last_day")
         if any(k in s for k in date_keys):
             first,fitted,start,last=(_report_date(s[k]) for k in date_keys)
-            if not lo<=first<=fitted<start<=last<=hi:
+            if not (nba_lo if sport=="nba" else lo)<=first<=fitted<start<=last<=hi:
                 raise ValueError("inconsistent temporal split")
             dates={k:s[k] for k in date_keys}
             age=(current_day-last).days
@@ -296,7 +303,7 @@ def project_report(report,now,updated=None):
         raise ValueError("training total mismatch")
     age_hours=int((now.astimezone(timezone.utc)-trained).total_seconds()//3600)
     return {"version":VERSION,"status":"experimental","trained_at":trained.isoformat(),
-            "data_digest":digest,"window_start":lo.isoformat(),"window_end":hi.isoformat(),
+            "data_digest":digest,"window_start":lo.isoformat(),"nba_window_start":nba_lo.isoformat(),"window_end":hi.isoformat(),
             "target":REPORT_TARGET,"method":REPORT_METHOD,"warning":REPORT_WARNING,
             "min_validation_samples":MIN_TEST,"report_age_hours":age_hours,
             "report_age_warning":age_hours>=REPORT_AGE_WARNING_HOURS,
@@ -309,7 +316,12 @@ def read_report(target,now=None):
         row=db.execute("SELECT updated,data FROM model_cache WHERE name=?",(CACHE_KEY,)).fetchone()
     if not row:
         return None
-    return project_report(json.loads(row["data"]),now or datetime.now(timezone.utc),row["updated"])
+    present=now or datetime.now(timezone.utc)
+    report=project_report(json.loads(row["data"]),present,row["updated"])
+    # On season rollover, wait for a new fit instead of serving the old NBA window.
+    if report["nba_window_start"]!=history_start(today_local(present),"nba").isoformat():
+        return None
+    return report
 
 
 def sync():
