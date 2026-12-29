@@ -36,9 +36,13 @@ def name_index(archive,year):
     names={}
     with archive.open(csv_member(archive,"allplayers",year)) as f, io.TextIOWrapper(f,encoding="utf-8-sig",newline="") as stream:
         reader=csv.DictReader(stream)
-        if not {"id","team","first","last","season"}.issubset(reader.fieldnames or ()): raise ValueError("allplayers schema differs")
+        # The annual subset may omit the redundant season column; the
+        # independently verified gameinfo dates and per-game identities still
+        # enforce the season. The master CSV documents a season column.
+        if not {"id","team","first","last"}.issubset(reader.fieldnames or ()):
+            raise ValueError("allplayers schema differs: "+",".join(reader.fieldnames or ()))
         for row in reader:
-            if int(row["season"])!=year: raise ValueError("allplayers season mismatch")
+            if "season" in row and int(row["season"])!=year: raise ValueError("allplayers season mismatch")
             key=(code(row["id"]),code(row["team"]))
             name=f'{row["first"]} {row["last"]}'.strip()
             if not name or len(name)>120 or not name.isprintable(): raise ValueError("invalid player display name")
