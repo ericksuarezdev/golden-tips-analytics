@@ -8,6 +8,8 @@ import re
 
 from app.db import db_session
 from golden_data import detail_stats as d
+from golden_data.history_window import history_start
+from golden_data.reference_history import today_local
 
 ZONES={"restricted_area","paint","midrange","corner_3","above_break_3"}
 THREES={"corner_3","above_break_3"}
@@ -77,10 +79,10 @@ def due(target, now):
         return True
     with db_session(target) as db:
         return bool(db.execute("""SELECT 1 FROM golden_detail_games
-            WHERE source='dunkapi' AND competition='nba' AND metrics NOT LIKE ? AND source_url<>?
+            WHERE source='dunkapi' AND competition='nba' AND game_date>=? AND metrics NOT LIKE ? AND source_url<>?
             AND NOT EXISTS (SELECT 1 FROM golden_detail_runs
                 WHERE source='dunkapi' AND competition='nba-plays'
-                AND state<>'unchanged') LIMIT 1""", ('%"nba_events_v1"%',d.DUNK_SUMMARY_URL)).fetchone())
+                AND state<>'unchanged') LIMIT 1""", (history_start(today_local(now),'nba').isoformat(),'%"nba_events_v1"%',d.DUNK_SUMMARY_URL)).fetchone())
 
 
 def daily(target,now):
@@ -91,8 +93,8 @@ def daily(target,now):
     try:
         with db_session(target) as db:
             g=db.execute("""SELECT external_id,metrics,revision FROM golden_detail_games
-                WHERE source='dunkapi' AND competition='nba' AND metrics NOT LIKE ? AND source_url<>?
-                ORDER BY game_date DESC,external_id LIMIT 1""",('%"nba_events_v1"%',d.DUNK_SUMMARY_URL)).fetchone()
+                WHERE source='dunkapi' AND competition='nba' AND game_date>=? AND metrics NOT LIKE ? AND source_url<>?
+                ORDER BY game_date DESC,external_id LIMIT 1""",(history_start(today_local(now),'nba').isoformat(),'%"nba_events_v1"%',d.DUNK_SUMMARY_URL)).fetchone()
             if not g: state="unchanged"; return state
             roster=db.execute("""SELECT player_id,team,metrics FROM golden_detail_players
                 WHERE source='dunkapi' AND competition='nba' AND external_id=?""",(g["external_id"],)).fetchall()

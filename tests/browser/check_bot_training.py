@@ -37,7 +37,7 @@ def main():
                       ('{"matches":[{"date":"'+sample_day.isoformat()+'","team1":"A","team2":"B","score":{"ft":[2,1]}}]}').encode(),
                       "https://example.invalid",{},now)
         ref.save(target,m,r)
-        start=now_day-timedelta(days=800)
+        start=now_day-timedelta(days=700)
         rows=[("wiki-nba","nba","nba",str(i),(start+timedelta(days=i//2)).isoformat(),
               "A" if i%2 else "C","B" if i%2 else "D",100+i%3,101) for i in range(1300)]
         rows.extend(("openfootball-json","football","epl",str(i),(start+timedelta(days=i//2)).isoformat(),

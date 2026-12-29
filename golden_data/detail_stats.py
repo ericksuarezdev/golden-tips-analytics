@@ -15,6 +15,9 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 import re
 import time
+from zoneinfo import ZoneInfo
+
+from golden_data.history_window import history_start
 
 import requests
 from app.db import db_session, is_postgres
@@ -51,8 +54,7 @@ CREDITS = {"puck-nightly":"Puck Nightly · CC BY 4.0 · métricas propias selecc
 def compact(obj):
     return json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",",":"), allow_nan=False)
 def cutoff(day):
-    try: return day.replace(year=day.year-5)
-    except ValueError: return day.replace(year=day.year-5,day=28)
+    return history_start(day, "nhl")
 def clean(value, maxlen=120):
     if not isinstance(value,str) or not 0<len(value.strip())<=maxlen or not value.isprintable():
         raise ValueError("invalid identity")
@@ -74,9 +76,10 @@ def score(v):
     return n
 def mapped(row, fields):
     return {dst:v for dst,src in fields.items() if (v:=number(row.get(src))) is not None}
-def checked_day(value, now):
+def checked_day(value, now, sport=None):
     d=date.fromisoformat(value)
-    if not cutoff(now.date())<=d<now.date(): raise ValueError("outside completed historical window")
+    today=now.astimezone(ZoneInfo("America/Bogota")).date() if sport=="nba" else now.date()
+    if not history_start(today, sport)<=d<now.date(): raise ValueError("outside completed historical window")
     return d
 def season_for(day):
     y=day.year if day.month>=7 else day.year-1
@@ -98,7 +101,7 @@ def nba_list_finals(listed,start,end,now):
     rows={}
     for g in listed:
         if g.get("status")!="final": raise ValueError("not final NBA list entry")
-        gid=ident(g["game_id"]); day=checked_day(g["date"],now)
+        gid=ident(g["game_id"]); day=checked_day(g["date"],now,"nba")
         if not start<=day.isoformat()<=end: raise ValueError("NBA list date outside requested window")
         began=datetime.fromisoformat(g["starts_at"].replace("Z","+00:00"))
         if began.tzinfo is None or began>=now: raise ValueError("invalid NBA list start")
@@ -172,7 +175,7 @@ def normalize_api(source,league,payload,now):
         if g.get("status")!="final": raise ValueError("not final")
         if source=="strikerapi" and g.get("league")!=FOOT_LEAGUES[league]: raise ValueError("wrong competition")
         if source=="dunkapi" and league!="nba": raise ValueError("wrong competition")
-        gid=ident(g["game_id"]); day=checked_day(g["date"],now)
+        gid=ident(g["game_id"]); day=checked_day(g["date"],now,league)
         start=datetime.fromisoformat(g["starts_at"].replace("Z","+00:00"))
         if start.tzinfo is None or start>=now: raise ValueError("future or missing timezone")
         home,away=clean(g["home"]["name"]),clean(g["away"]["name"])
