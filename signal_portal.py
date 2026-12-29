@@ -286,5 +286,5 @@ def trends_board():
     return _trends_action(lambda target, now: day_board(
         target,args.get("scope","nba-recent"),args.get("mode","team"),
         args.get("metric","score"),args.get("period","game"),
-        float(args.get("line","0.5")),args.get("direction","over"),now))
-
+        float(args.get("line","0.5")),args.get("direction","over"),now,
+        int(args.get("day_offset","0")),args.get("venue","all"),args.get("season","")))

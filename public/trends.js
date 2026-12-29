@@ -17,7 +17,7 @@
    return caption;
  }
  const modeNames={team:"Equipo",match:"Total del partido",against:"Rival",player:"Jugador"};
- let mode="team",windowSize="10",catalog=null,catToken=0,seriesToken=0,summaryText="",requestTimer,boardToken=0,lastBoardKey="";
+ let mode="team",windowSize="10",catalog=null,catToken=0,seriesToken=0,summaryText="",requestTimer,boardToken=0,lastBoardKey="",boardDay="0",boardData=null;
  const get=async(path,params={})=>{
    const url="/signals/trends/"+path+"?"+new URLSearchParams(params);
    const response=await fetch(url,{cache:"no-store",credentials:"same-origin"});
@@ -67,7 +67,7 @@
      b.onclick=async()=>{mode="team";pressed("modes",mode);await loadCatalog(event.home_key,event.away_key);};}
  }
  async function loadCatalog(entity, opponent){
-   const t=++catToken; catalog=null;boardToken++;lastBoardKey="";$("board").replaceChildren();$("board-credit").textContent="";$("credit").textContent="";invalidate("Consultando cobertura…");$("status").textContent="Cargando catálogo…";
+   const t=++catToken; catalog=null;boardToken++;lastBoardKey="";boardData=null;$("board").replaceChildren();$("board-credit").textContent="";$("credit").textContent="";invalidate("Consultando cobertura…");$("status").textContent="Cargando catálogo…";
    for(const id of ["entity","opponent","season","metric","period"])$(id).disabled=true;
    $("search").value="";
    try{
@@ -82,6 +82,7 @@
      for(const id of ["opponent","season","metric","period"])$(id).disabled=!$(id).options.length;
      schedule();
      if(!data.entities.length||!Object.keys(data.metrics).length){
+       node($("board"),"p","Sin muestra verificable en esta vista.","muted");
        $("status").textContent="Cobertura no disponible para esta selección.";
        invalidate(mode==="player"?"No hay registros individuales verificables en esta fuente. Selecciona otra fuente con cobertura individual.":"Sin datos confirmados en esta fuente. Elige otro archivo histórico.");
        return;
@@ -92,6 +93,22 @@
  }
  const state=(v,line,direction)=>v===null?"na":v===line?"push":(direction==="over"?v>line:v<line)?"hit":"miss";
  function stat(parent,label,value,note,primary=false){const box=node(parent,"div",null,"stat"+(primary?" primary":""));node(box,"small",label);node(box,"strong",value);node(box,"span",note);}
+ function renderShotMix(mix){
+    const section=$("shotmix");section.hidden=!mix;
+    if(!mix)return;
+    const w=mix.window,s=mix.season;
+    $("mix-coverage").textContent=w.complete+" de "+w.games+" partidos con tiros completos en la ventana · Temporada "+(mix.season_id||"—")+": "+s.complete+" de "+s.games+" sin filtros de sede o rival.";
+    const bar=$("mixbar"),rows=$("mix-rows");bar.replaceChildren();rows.replaceChildren();
+    const total=w.parts.reduce((n,p)=>n+(p.points??0),0);
+    bar.hidden=!w.complete||total<=0;
+    const kinds={two:["Dobles","two-shot"],three:["Triples","three-shot"],free:["Libres","free-shot"]};
+    for(const part of w.parts){
+      const [name,cls]=kinds[part.kind],season=s.parts.find(x=>x.kind===part.kind);
+      if(total>0&&part.points>0){const seg=node(bar,"span",part.points/total>=.12?fmt(part.points):"",cls);seg.style.flex=String(part.points);seg.title=name+": "+fmt(part.points)+" puntos por partido";}
+      const tr=node(rows,"tr"),label=node(tr,"td");node(label,"i",null,"mix-key "+cls);node(label,"strong",name);
+      for(const x of [part,season]){const td=node(tr,"td");node(td,"strong",x?.points===null||x?.points===undefined?"—":fmt(x.points)+" pts");node(td,"small",x?.attempts===null||x?.attempts===undefined?"Sin dato":fmt(x.attempts)+" int. · "+pct(x.accuracy));}
+    }
+ }
  function render(data,params){
    const s=data.summary,line=Number(params.line),dir=params.direction,selection=chosen("entity"),metric=chosen("metric");
    $("subject").textContent=selection;
@@ -109,6 +126,10 @@
    for(const [label,v] of [["L5",data.windows["5"]],["L10",data.windows["10"]],["L20",data.windows["20"]],["H2H",data.h2h]]){
       const b=node(rates,"div",null,"window");node(b,"small",label);node(b,"strong",pct(v?.rate));node(b,"small",v?v.hits+"/"+v.resolved+" válidos":"Elige rival");
    }
+   const strip=$("streak-strip");strip.replaceChildren();
+   const a=node(strip,"span","Racha actual observada: ");node(a,"b",s.streak.current+" seguidos");
+   const b=node(strip,"span","Mayor en la ventana: ");node(b,"b",s.streak.longest+" seguidos");
+   renderShotMix(data.shooting);
    const rows=data.rows.slice(0,40).reverse(), chart=$("chart");chart.replaceChildren();chart.style.minWidth=rows.length?(rows.length*55+24)+"px":"100%";
    $("chart-count").textContent=rows.length+" de "+s.games+" partidos · últimos registros";
    if(!rows.length){node(chart,"p","No hay encuentros con estos filtros.","muted");}
@@ -129,8 +150,10 @@
         }
         const label=node(a,"div",v===null?"—":fmt(v),"v");label.style.bottom=Math.min(96,Math.max(0,scale(v===null?0:v)+2))+"%";
         const meta=node(c,"div",null,"meta");node(meta,"span",r.opponent,"op");node(meta,"span",(r.venue==="home"?"L · ":"V · ")+date(r.day));
+        if(r.score?.length===2&&r.score.every(Number.isFinite))node(meta,"span","L "+r.score[0]+"–"+r.score[1]+" V","score");
         if(r.minutes!==null)node(meta,"span",fmt(r.minutes)+" min");
-        c.title=r.opponent+" · "+date(r.day)+" · "+fmt(v);
+        if(r.shooting?.field)node(meta,"span",r.shooting.field.join("/")+" TC","shooting");
+        c.title=(r.team? r.team+" vs ":"")+r.opponent+" · "+date(r.day)+" · "+fmt(v)+(r.shooting?.field?" · "+r.shooting.field.join("/")+" tiros de campo":"");
       }
    }
    const list=$("game-list");list.replaceChildren();
@@ -138,12 +161,12 @@
       node(row,"span",date(r.day));node(row,"b",(r.venue==="home"?"L · ":"V · ")+r.opponent);
       node(row,"span",fmt(r.value));const kind=state(r.value,line,dir);node(row,"span",kind==="na"?"Sin dato":kind==="push"?"Igual":kind==="hit"?"Cumple":"No cumple","pill "+kind);
    }
-   $("context").textContent=(s.interval?"Intervalo descriptivo 95%: "+pct(s.interval[0])+" – "+pct(s.interval[1])+". ":"")+
+   $("context").textContent="Rachas sobre registros disponibles: un dato ausente, empate con la línea o incumplimiento corta la racha. "+(s.interval?"Intervalo descriptivo 95%: "+pct(s.interval[0])+" – "+pct(s.interval[1])+". ":"")+
       (mode==="match"?"Barra apilada cuando hay dos valores verificables: equipo seleccionado y rival. ":"")+"L = local · V = visitante. Se excluyen iguales a la línea del porcentaje.";
    $("warning").textContent=(s.resolved<5?"Muestra insuficiente: menos de 5 resultados resueltos. ":"")+(data.partial?"Captura parcial. ":"")+(data.truncated?"La consulta se limita a los últimos 1.000 encuentros. ":"")+"Frecuencia retrospectiva, no probabilidad estimada ni pronóstico. EV no disponible.";
    $("copy").disabled=!s.observed;
-   summaryText="Golden Trends · "+selection+" | "+metric+" | "+(dir==="over"?"Más de ":"Menos de ")+fmt(line)+
-       "\n"+pct(s.rate)+" ("+s.hits+"/"+s.resolved+" resueltos), promedio "+fmt(s.mean)+", "+s.missing+" sin dato, "+s.pushes+" iguales. "+
+   summaryText="Golden Tendencias · "+selection+" | "+metric+" | "+(dir==="over"?"Más de ":"Menos de ")+fmt(line)+
+       "\n"+pct(s.rate)+" ("+s.hits+"/"+s.resolved+" resueltos), promedio "+fmt(s.mean)+", "+s.missing+" sin dato, "+s.pushes+" iguales. Racha observada "+s.streak.current+". "+
        "\n"+$("credit").textContent+"\nFrecuencia histórica, no pronóstico.";
  }
  async function loadSeries(){
@@ -159,24 +182,34 @@
    catch(e){if(t===seriesToken){invalidate(e.message);$("status").textContent="Consulta no disponible.";}}
  }
  function queue(){seriesToken++;clearTimeout(requestTimer);$("copy").disabled=true;requestTimer=setTimeout(loadSeries,200);}
+ function paintBoard(data,params){
+   const parent=$("board");parent.replaceChildren();
+   const selection=$("board-streak").value;
+   const visible=data.cards.filter(r=>selection==="all" || (r.summary.streak.current>=Number(selection) && (selection!=="5"||r.summary.observed===5)));
+   $("board-credit").textContent=(data.credit?data.credit+" · ":"")+visible.length+" de "+data.cards.length+" fichas cargadas"+(data.total>data.cards.length?" ("+data.total+" con datos; límite de 60)":"")+" · "+date(data.day)+(data.captured?" · Captura "+time(data.captured):"");
+   if(!visible.length){node(parent,"p",data.cards.length?"Ninguna ficha cargada cumple el filtro de racha.":data.reason||"Sin cobertura para esta fecha.","muted");return;}
+   const fixtures=new Map();
+   for(const r of visible){
+     let group=fixtures.get(r.fixture_key);
+     if(!group){const shell=node(parent,"article",null,"fixture"),h=node(shell,"h3",r.home+" — "+r.away);node(h,"span",time(r.start));group=node(shell,"div",null,"fixture-cards");fixtures.set(r.fixture_key,group);}
+     const card=node(group,"button",null,"trendcard"),info=node(card,"div");
+     node(info,"h3",r.label);node(info,"small",mode==="player"?r.team+" · rival "+r.opponent:r.opponent);
+     const counts=node(card,"div",null,"trend-count");node(counts,"span",r.summary.hits+"/"+r.summary.resolved,"big");node(counts,"small",pct(r.summary.rate));
+     const mini=node(info,"div",null,"mini"),max=Math.max(1,...r.values.filter(v=>v!==null).map(Math.abs),Math.abs(Number(params.line)));
+     for(const v of r.values){const bar=node(mini,"i",null,state(v,Number(params.line),params.direction));bar.style.height=(v===null?12:Math.max(7,100*Math.abs(v)/max))+"%";bar.title=fmt(v);}
+     const detail=node(card,"div",null,"trend-detail");node(detail,"span",r.summary.streak.current+" seguidos","trend-streak");node(detail,"span",r.summary.observed+"/"+r.summary.games+" observados · "+r.summary.missing+" sin dato"+(r.summary.pushes?" · "+r.summary.pushes+" iguales":""));
+     card.onclick=()=>{$("search").value="";search(r.entity);$("opponent").value="";windowSize="5";pressed("windows","5");queue();$("analysis").scrollIntoView({behavior:"smooth",block:"start"});};
+   }
+ }
  async function loadBoard(params){
-   const q={scope:params.scope,mode:params.mode,metric:params.metric,period:params.period,line:params.line,direction:params.direction};
-   const key=JSON.stringify(q);if(lastBoardKey===key)return;lastBoardKey=key;
+   const q={scope:params.scope,mode:params.mode,metric:params.metric,period:params.period,line:params.line,direction:params.direction,day_offset:boardDay,venue:params.venue,season:params.season};
+   const key=JSON.stringify(q);if(lastBoardKey===key)return;lastBoardKey=key;boardData=null;
    const token=++boardToken,parent=$("board");parent.replaceChildren();$("board-credit").textContent="";
+   $("board-context").textContent=chosen("metric")+" · "+(params.direction==="over"?"Más de ":"Menos de ")+fmt(Number(params.line))+" · "+chosen("period")+" · "+chosen("venue")+" · "+chosen("season")+". No confirma alineaciones ni pronostica resultados.";
    if(!params.line.trim()||!Number.isFinite(Number(params.line))){node(parent,"p","Introduce una línea válida.","muted");return;}
    node(parent,"p","Consultando jornada…","muted");
    try{
-     const data=await get("board",q);if(token!==boardToken)return;parent.replaceChildren();
-     if(!data.cards.length){node(parent,"p",data.reason||"Sin cobertura para hoy.","muted");return;}
-     $("board-credit").textContent=data.credit+" · "+data.cards.length+" de "+data.total+" entidades con datos · "+date(data.day);
-     for(const r of data.cards){
-       const card=node(parent,"button",null,"trendcard");node(card,"h3",r.label);
-       node(card,"small",r.opponent+" · "+time(r.start));node(card,"span",pct(r.summary.rate),"big");
-       node(card,"small",r.summary.hits+"/"+r.summary.resolved+" resueltos · "+r.summary.observed+" observados");
-       const mini=node(card,"div",null,"mini"),max=Math.max(1,...r.values.filter(v=>v!==null).map(Math.abs),Math.abs(Number(params.line)));
-       for(const v of r.values){const bar=node(mini,"i",null,state(v,Number(params.line),params.direction));bar.style.height=(v===null?12:Math.max(7,100*Math.abs(v)/max))+"%";bar.title=fmt(v);}
-       card.onclick=()=>{$("search").value="";search(r.entity);$("opponent").value="";$("venue").value="all";$("season").value="";windowSize="5";pressed("windows","5");queue();$("analysis").scrollIntoView({behavior:"smooth",block:"start"});};
-     }
+     const data=await get("board",q);if(token!==boardToken)return;boardData={data,params};paintBoard(data,params);
    }catch(e){if(token===boardToken){parent.replaceChildren();node(parent,"p",e.message,"muted");lastBoardKey="";}}
  }
  async function loadProps(){
@@ -200,6 +233,8 @@
  for(const id of ["entity","direction","venue","season","opponent"])$(id).onchange=queue;
  $("search").oninput=()=>{search();queue()};$("line").oninput=queue;
  for(const [id,delta] of [["down",-.5],["up",.5]])$(id).onclick=()=>{$("line").value=Math.max(-10000,Math.min(10000,(Number($("line").value)||0)+delta));queue()};
+ $("board-days").querySelectorAll("button").forEach(b=>b.onclick=()=>{boardDay=b.dataset.value;pressed("board-days",boardDay);if(catalog&&$("metric").value)loadBoard(currentRequest());});
+ $("board-streak").onchange=()=>{if(boardData)paintBoard(boardData.data,boardData.params);};
  $("refresh-props").onclick=loadProps;
  $("copy").onclick=async()=>{if(!summaryText)return;try{await navigator.clipboard.writeText(summaryText);$("status").textContent="Resumen copiado.";}catch{$("status").textContent="No se pudo acceder al portapapeles.";}};
  async function init(){
