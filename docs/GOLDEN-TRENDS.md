@@ -19,3 +19,21 @@ Ruta: /signals/trends/ (solo Golden Personal). Enlaces desde menú, Golden Data 
 
 ## Validación
 tests/test_trends.py verifica fuente, deduplicación por identidad nativa (no mezcla), valores faltantes, igual a línea, localía/H2H, períodos, caché expirada, próximos eventos, yardas negativas, acceso privado y cuotas caducadas. tests/browser/check_trends.py verifica móvil 320/390 px y escritorio 1440 px con datos sintéticos y autenticación. No ejecutar con credenciales productivas.
+
+### MLB: archivo individual de Retrosheet
+
+La vista Jugador de MLB lee exclusivamente `golden_mlb_player_games`, unida a
+los partidos de temporada regular de `golden_open_games` por identidad nativa
+de fuente y partido. Los filtros de temporada, rival, sede y ventana histórica
+se aplican a las apariciones guardadas, no al calendario completo. La selección
+usa el identificador de Retrosheet y conserva juegos dobles en la misma fecha.
+Se distingue archivo inaccesible de archivo accesible sin filas; en ambos casos
+no se muestran datos individuales inventados.
+
+Las métricas de bateo y lanzamiento son claves distintas. Bases totales:
+H + 2B + 2×3B + 3×HR, solo si sencillos y extrabases son coherentes; hits +
+carreras + impulsadas exige los tres valores. Los outs de lanzamiento se
+muestran como enteros, no como un decimal de innings. Una ausencia de métrica
+de lanzador no es un cero de ponches. La muestra y las líneas son descriptivas,
+no pronósticos ni cuotas. Se muestra la atribución de la fuente CSV y no se
+consulta ningún proveedor para estas vistas.
