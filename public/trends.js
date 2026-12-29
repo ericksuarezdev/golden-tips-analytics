@@ -159,10 +159,45 @@
  }
  let profileToken=0, profileIdentity="", profileData=null, profileParams=null;
  const profileZone={restricted_area:"Área restringida",paint:"Pintura",midrange:"Media distancia",corner_3:"Triple de esquina",above_break_3:"Triple sobre el arco"};
- function exportGroup(){return profileData?.groups?.[$("profile-group").value]||profileData?.all;}
+ const pairStates=[["p","Jugó"],["a","No jugó"],["u","No consta"]];
+ function exportGroup(){
+   const key=$("profile-group").value;
+   return profileData?.pair_groups?.[key]||profileData?.groups?.[key]||profileData?.all;
+ }
+ function pairLabel(a,b){return "1.º "+a.toLowerCase()+" · 2.º "+b.toLowerCase();}
+ function updatePairButtons(){
+   $("profile-cohorts").querySelectorAll("button[data-pair]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.pair===$("profile-group").value)));
+ }
+ function pairMatrix(data){
+   if(!data.pair_groups)return;
+   const panel=node($("profile-cohorts"),"section",null,"profile-pair");
+   node(panel,"h4","Comparación exacta de dos compañeros");
+   const names=[$("profile-teammate"),$("profile-teammate2")].map(el=>el.selectedOptions[0]?.textContent?.split(" · ")[0]||"Compañero");
+   node(panel,"p","Filas: "+names[0]+" (1.º) · Columnas: "+names[1]+" (2.º). Toca una celda para ver sus partidos y jugadas.","profile-note");
+   const table=node(panel,"table",null,"profile-table profile-pair-table");
+   table.setAttribute("aria-label","Participación de los dos compañeros");
+   const head=node(node(table,"thead"),"tr");
+   node(head,"th","1.º / 2.º");
+   for(const [,label] of pairStates)node(head,"th",label).scope="col";
+   const body=node(table,"tbody");
+   for(const [a,first] of pairStates){
+     const tr=node(body,"tr");node(tr,"th",first).scope="row";
+     for(const [b,second] of pairStates){
+       const key="pair_"+a+b,g=data.pair_groups[key],td=node(tr,"td");
+       const button=node(td,"button",null,"pair-cell");
+       button.type="button";button.dataset.pair=key;button.setAttribute("aria-pressed","false");
+       button.setAttribute("aria-label",pairLabel(first,second)+" · "+g.games+" partidos");
+       node(button,"b",g.games+" PJ");
+       node(button,"span",g.summary.observed?fmt(g.summary.mean)+" "+(metricNames[profileParams.metric]||"prom."):"Sin dato");
+       node(button,"small","n="+g.summary.observed);
+       button.onclick=()=>{$("profile-group").value=key;paintProfileBars();paintProfileEvents();};
+     }
+   }
+   node(panel,"p","Media de la métrica elegida; n = partidos con esa métrica registrada. Las celdas son excluyentes. No consta no equivale a ausencia ni lesión.","profile-note");
+ }
  function updateExport(){ $("profile-export").disabled=!exportGroup()?.summary?.observed; }
  function paintProfileBars(){
-   updateExport();
+   updateExport();updatePairButtons();
    const g=exportGroup(),out=$("profile-bars");out.replaceChildren();
    if(!g?.series.length){node(out,"p","No hay partidos confirmados en este grupo.","muted");return;}
    const max=Math.max(1,...g.series.map(r=>r.value??0));
@@ -257,8 +292,14 @@
          for(const k of ["with","without","unknown"]){const g=data.groups[k].summary,td=node(rate,"td",pct(g.rate));node(td,"small",g.hits+"/"+g.resolved);}
          node($("profile-cohorts"),"p","A/I = anotados/intentos por partido; % sobre intentos observados; n = partidos con ambos valores.","profile-note");
          $("profile-cohort-chart").hidden=false;
-         $("profile-group").options[0].textContent=teammate2?"Con ambos":"Con compañero";
-         $("profile-group").options[1].textContent=teammate2?"Alguno no jugó (confirmado)":"No jugó (confirmado)";
+         const selectedGroup=$("profile-group").value;
+         const groups=[{id:"with",label:teammate2?"Con ambos":"Con compañero"},
+           {id:"without",label:teammate2?"Alguno no jugó (confirmado)":"No jugó (confirmado)"},
+           {id:"unknown",label:"Sin registro"},{id:"all",label:"Toda la muestra"}];
+         if(data.pair_groups)for(const [a,first] of pairStates)for(const [b,second] of pairStates)
+           groups.push({id:"pair_"+a+b,label:pairLabel(first,second)});
+         fill("profile-group",groups,null,selectedGroup);
+         pairMatrix(data);
          paintProfileBars();
       }
       paintProfileEvents();

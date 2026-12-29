@@ -79,6 +79,42 @@ class ProfileContextTests(unittest.TestCase):
             self.assertEqual(limited["groups"]["with"]["events"]["shot_games"],0)
             self.assertEqual(limited["groups"]["without"]["events"]["shot_games"],1)
 
+    def test_two_teammates_nine_disjoint_cells_and_filters(self):
+        with TemporaryDirectory() as root:
+            target=str(Path(root)/"pairs.db")
+            today=NOW.astimezone(ZoneInfo("America/Bogota")).date()
+            for i,key in enumerate(p.PAIR_KEYS):
+                day=today-timedelta(days=i+1)
+                status=key.removeprefix("pair_")
+                metrics={"home":{"pts":100},"away":{"pts":90}}
+                dnp=[{"id":pid,"name":pid,"team":"Alpha"} for pid,st in zip(("a","b"),status) if st=="a"]
+                if dnp: metrics["nba_dnp_v1"]=dnp
+                g=d.game_record("dunkapi","nba",key,day,"Alpha","Beta",100,90,metrics,
+                                "https://dunkapi.com/docs/get-game","https://dunkapi.com/docs/usage-rights",key,NOW)
+                star={"minutes":30,"reb":i}
+                if key!="pair_uu": star["pts"]=i
+                rows=[d.player_record(g,"star","Context Player","Alpha",star,NOW)]
+                for pid,st in zip(("a","b"),status):
+                    if st=="p": rows.append(d.player_record(g,pid,pid,"Alpha",{"minutes":20},NOW))
+                d.save(target,[g],rows)
+            def call(a="a",b="b",window="all"):
+                return p.profile(target,"nba-dunk","star","pts",window,"all","","",0,a,3.5,"over",NOW,b)
+            result=call()
+            self.assertEqual(result["all"]["games"],9)
+            self.assertEqual({k:v["games"] for k,v in result["pair_groups"].items()},dict.fromkeys(p.PAIR_KEYS,1))
+            self.assertEqual([result["groups"][k]["games"] for k in ("with","without","unknown")],[1,5,3])
+            self.assertEqual(result["pair_groups"]["pair_pp"]["summary"]["mean"],0)
+            self.assertIsNone(result["pair_groups"]["pair_uu"]["summary"]["mean"])
+            self.assertEqual(result["pair_groups"]["pair_uu"]["summary"]["observed"],0)
+            self.assertEqual(result["pair_groups"]["pair_ap"]["series"][0]["value"],3)
+            self.assertEqual(call("b","a")["pair_groups"]["pair_pa"]["series"][0]["value"],3)
+            limited=call(window="5")
+            self.assertEqual(sum(v["games"] for v in limited["pair_groups"].values()),5)
+            self.assertEqual(limited["pair_groups"]["pair_uu"]["games"],0)
+            self.assertIsNone(call(b="")["pair_groups"])
+            self.assertEqual(p.participation("a",{"a"},{"a"}),"u")
+            self.assertEqual(p.participation("a",set(),set()),"u")
+
     def test_missing_and_zero_shooting_are_distinct(self):
         vals=p.shooting_summary([({}, "A", {"fgm":0,"fga":0,"tpm":0,"tpa":0}),
                                  ({}, "A", {"fgm":2,"fga":1,"tpm":1,"tpa":1})])

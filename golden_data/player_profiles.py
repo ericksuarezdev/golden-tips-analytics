@@ -43,6 +43,16 @@ PORTRAITS = {
 }
 ZONES = ("restricted_area","paint","midrange","corner_3","above_break_3")
 PROFILE_METRICS = ("pts","reb","ast","tpm","oreb","dreb","minutes","pra")
+# Each teammate is independently observed as played (p), explicit DNP (a),
+# or unknown (u). The 3x3 partition is exhaustive and disjoint.
+PAIR_KEYS = tuple("pair_"+a+b for a in "pau" for b in "pau")
+
+def participation(pid, present, absent):
+    if pid in present and pid not in absent:
+        return "p"
+    if pid in absent and pid not in present:
+        return "a"
+    return "u"
 
 def portrait(name):
     key = "".join(c for c in unicodedata.normalize("NFKD",name.casefold()) if not unicodedata.combining(c))
@@ -175,14 +185,20 @@ def profile(target,scope,entity,metric,window,venue,opponent,season,min_minutes,
     counts=Counter(x for group_ in participants.values() for x in group_)
     options=[{"id":pid,"label":name,"shared":counts[pid]} for pid,name in sorted(names.items(),key=lambda r:(-counts[r[0]],r[1].casefold(),r[0]))]
     groups={"with":[],"without":[],"unknown":[]}
+    pairs={key:[] for key in PAIR_KEYS} if teammate2 else None
     if teammate:
         for row in raw:
             gid=row[0]["id"]
             selected={x for x in (teammate,teammate2) if x}
             category="with" if selected <= participants[gid] else "without" if selected & dnp[gid] else "unknown"
             groups[category].append(row)
+            if pairs is not None:
+                first=participation(teammate,participants[gid],dnp[gid])
+                second=participation(teammate2,participants[gid],dnp[gid])
+                pairs["pair_"+first+second].append(row)
     overall=group(raw,metric,line,direction,scope,entity,rosters)
     return {"name":player_name,"teams":sorted(teams),"portrait":portrait(player_name) if player_name else None,
             "all":overall,"teammates":options,"selected":teammate,"selected2":teammate2,
             "groups":{key:group(rows,metric,line,direction,scope,entity,rosters) for key,rows in groups.items()} if teammate else None,
+            "pair_groups":{key:group(rows,metric,line,direction,scope,entity,rosters) for key,rows in pairs.items()} if pairs is not None else None,
             "events":overall["events"],"credit":t.CREDITS[t.SOURCES[scope][1]],"min_minutes":min_minutes}
