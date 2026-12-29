@@ -13,6 +13,7 @@ Ruta: /signals/trends/ (solo Golden Personal). Enlaces desde menú, Golden Data 
 
 ## Golden Players: contextos con y sin compañeros
 - El selector de cohortes aplica la misma muestra a la gráfica, ficha descargable y módulo de tiros/jugadas; incluye toda la ventana, presencia, DNP explícito y no consta. No se infiere lesión ni coincidencia de minutos en cancha.
+- Con dos compañeros, una matriz 3×3 separa cada estado (jugó, no jugó explícitamente, no consta) por identidad nativa. Las nueve muestras son mutuamente excluyentes y suman la ventana filtrada; las categorías agregadas siguen disponibles. Cada celda muestra partidos, media de la métrica elegida y tamaño observado. Seleccionarla actualiza gráfica, ficha y contexto de jugadas sin tomar datos de otras cohortes.
 - TC, dobles, triples y libres: anotados e intentados por partido sobre parejas válidas, acierto ponderado por intentos y cobertura por métrica. Los ceros observados se distinguen de datos ausentes; no se reconstruyen coordenadas a partir del box score.
 - DunkAPI: las zonas, destinatarios de asistencias y contexto del rebote proceden exclusivamente de juegos reconciliados dentro de la cohorte. Se informa la cobertura por tipo, los destinatarios de identidad no verificable y cuántos rebotes se vinculan al tiro fallado anterior frente al total registrado en esos juegos. No son coordenadas del rebote.
 - Las pruebas usan datos sintéticos y no consumen créditos. El despliegue puede mostrar volumen de tiro real incluso cuando todavía no existen jugadas avanzadas capturadas.
