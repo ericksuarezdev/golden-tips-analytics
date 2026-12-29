@@ -33,7 +33,7 @@ window.livePanel=ctx=>{
  const shortDate=day=>new Intl.DateTimeFormat("es-CO",{day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(day));
  const todayUrl="/jornada/?liga="+(nba?"nba":league==="laliga"?"laliga":"epl");
  const personal=document.body.dataset.personalMode==="1";
- const menu=go(0,"Inicio")+`<a href="${todayUrl}">${icon(1)}Jornada y H2H</a>`+`<a href="/datos/?liga=${nba?"nba":league==="laliga"?"laliga":"epl"}">${icon(3)}Golden Data</a>`+go(1,"Partidos del archivo")+go(3,"Tabla")+go(13)+'<span class="navTitle">Análisis</span>'+go(6)+go(7)+go(11)+go(9)+'<a href="/radar/">'+icon(5)+'Golden Radar</a>'+(personal?'<a href="/signals/trends/">'+icon(6)+'Golden Trends</a><a href="/signals/training/">'+icon(5)+'Golden Bot</a><a href="/signals/">'+icon(5)+'Golden Signals</a><a href="/archivo/historial/">'+icon(3)+'Cobertura histórica</a>':'')+'<span class="navTitle">Información</span>'+go(12)+go(15);
+ const menu=go(0,"Inicio")+`<a href="${todayUrl}">${icon(1)}Jornada y H2H</a>`+`<a href="/datos/?liga=${nba?"nba":league==="laliga"?"laliga":"epl"}">${icon(3)}Golden Data</a>`+(nba?'<a href="/datos/?liga=nba#comparar">'+icon(6)+'Comparar jugadores NBA</a>':"")+go(1,"Partidos del archivo")+go(3,"Tabla")+go(13)+'<span class="navTitle">Análisis</span>'+go(6)+go(7)+go(11)+go(9)+'<a href="/radar/">'+icon(5)+'Golden Radar</a>'+(personal?'<a href="/signals/trends/">'+icon(6)+'Golden Trends</a><a href="/signals/training/">'+icon(5)+'Golden Bot</a><a href="/signals/">'+icon(5)+'Golden Signals</a><a href="/archivo/historial/">'+icon(3)+'Cobertura histórica</a>':'')+'<span class="navTitle">Información</span>'+go(12)+go(15);
  const n=results.length,avg=n?results.reduce((a,m)=>a+m.hg+m.ag,0)/n:0;
  const latestResult=results.reduce((latest,m)=>typeof m.day==="string"&&m.day>latest?m.day:latest,"");
  const coverageDate=latestResult?` · Último marcador: ${esc(latestResult)}`:" · Sin marcadores verificados";
@@ -413,5 +413,6 @@ function spider(a,b,recent,block){
  const chart=`<svg role="img" aria-label="Perfil relativo de los dos equipos" viewBox="0 0 340 274">${[.25,.5,.75,1].map(k=>poly(()=>k,"#444")).join("")}${[aa,bb].map((v,j)=>poly(i=>v[i]/(Math.max(aa[i],bb[i])||1),j?"#ffd700":"#26c289")).join("")}${names.map((s,i)=>`<text transform="translate(${pt(i,119)})" text-anchor="middle" fill="#ccc" font-size="12">${s}</text>`).join("")}</svg>`;
  return block("Perfil de equipos","Escala relativa",`<p class="legend"><span>● ${esc(a.name)}</span>　● ${esc(b.name)}</p>`+chart+'<p>Mejor valor del par en el borde. Defensa premia recibir menos. Forma mide victorias en los últimos cinco partidos.</p>');
 }
+
 
 

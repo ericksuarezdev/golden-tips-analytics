@@ -256,6 +256,27 @@ const goldenTracker = (() => {
     const wins=(list,t)=>list.filter(m=>result(m,t)>0).length;
     const recent=[a,b].map(t=>games.filter(m=>m.h===t||m.a===t).slice(0,5));
     box.replaceChildren();
+    const age=m=>(Date.parse(day)-Date.parse(m.day))/86400000;
+    const fresh=recent.map(list=>list.filter(m=>age(m)>0 && age(m)<=45));
+    const direct=h2h.filter(m=>age(m)>0 && age(m)<=365).slice(0,5);
+    const formPoints=6*(fresh[0].length+fresh[1].length);
+    const directPoints=4*direct.length;
+    const priced=odds.length===(nba?2:3) && odds.every(o=>Number.isFinite(o.p)&&o.p>0&&o.p<=1)
+      && Math.abs(odds.reduce((sum,o)=>sum+o.p,0)-1)<0.001;
+    const coverage=formPoints+directPoints+(priced?20:0);
+    const score=node(box,"section","","coverageScore");
+    node(score,"h3","Golden Score · Cobertura");
+    node(score,"strong",coverage+" / 100");
+    node(score,"p","Mide los datos disponibles para este partido. No representa la probabilidad de ganar.");
+    const breakdown=node(score,"details");
+    node(breakdown,"summary","Cómo se calcula");
+    node(breakdown,"p","Forma · "+formPoints+"/60. Seis puntos por partido en los 45 días previos, hasta cinco por equipo.");
+    node(breakdown,"p","H2H · "+directPoints+"/20. Cuatro puntos por cruce en los 365 días previos, hasta cinco.");
+    node(breakdown,"p","Cuotas · "+(priced?20:0)+"/20. Se requiere un mercado completo al cargar la jornada.");
+    node(breakdown,"small","Criterio experimental. Un mismo partido puede aportar a forma y H2H.");
+    if(partial)node(score,"p","Faltan temporadas. La cobertura puede cambiar al recuperar el archivo.");
+    if(!fresh[0].length || !fresh[1].length)
+      node(score,"p","Sin partidos recientes en el archivo para "+teams.filter((_,i)=>!fresh[i].length).join(" y ")+".");
     node(box,"h3","Enfrentamientos directos · H2H");
     node(box,"small",(nba?"NBA · Fase regular":"Liga seleccionada")+" · "+(loaded.join(" · ")||"Sin temporadas disponibles"));
     if(partial)node(box,"small","Carga parcial. Faltan temporadas por consultar.");
@@ -274,8 +295,8 @@ const goldenTracker = (() => {
       });
     }else node(box,"p","Sin enfrentamientos directos en el archivo consultado.");
     const note=node(box,"section","","note");
-    node(note,"h3","Recomendaciones");
-    const ranked=odds.slice().sort((x,y)=>y.p-x.p);
+    node(note,"h3","Golden Insights · Recomendaciones");
+    const ranked=(priced?odds:[]).slice().sort((x,y)=>y.p-x.p);
     if(ranked.length>1){
       const gap=ranked[0].p-ranked[1].p;
       node(note,"p",gap<0.05?"Mercado parejo. Hay menos de 5 puntos porcentuales entre las dos primeras opciones.":"Favorito del mercado · "+ranked[0].name+" ("+(ranked[0].p*100).toFixed(1)+" % sin margen).");
@@ -284,7 +305,14 @@ const goldenTracker = (() => {
       const mean=h2h.reduce((s,m)=>s+m.hg+m.ag,0)/h2h.length;
       node(note,"p","Revisa el total de "+(nba?"puntos":"goles")+". En estos "+h2h.length+" cruces, ambos equipos sumaron en promedio "+mean.toFixed(1)+" por partido.");
     }else node(note,"p","Hay menos de tres cruces registrados. Evita sacar conclusiones del H2H por sí solo.");
-    const old=recent.some(list=>!list.length||Date.parse(day)-Date.parse(list[0].day)>45*86400000);
+    fresh.forEach((list,i)=>{
+      if(list.length<3)return;
+      const id=i===0?a:b;
+      const scored=list.reduce((sum,m)=>sum+(m.h===id?m.hg:m.ag),0);
+      const allowed=list.reduce((sum,m)=>sum+(m.h===id?m.ag:m.hg),0);
+      node(note,"p",teams[i]+" · "+list.length+" partidos recientes. Promedios de "+(scored/list.length).toFixed(1)+" "+(nba?"puntos":"goles")+" a favor y "+(allowed/list.length).toFixed(1)+" en contra.");
+    });
+    const old=fresh.some(list=>list.length<5);
     if(old||partial||recent.some(list=>list.length<5)){
       node(note,"p","Faltan resultados recientes o completos. Consulta las últimas novedades antes de decidir tu pronóstico.");
     }else{
@@ -292,6 +320,7 @@ const goldenTracker = (() => {
       node(note,"p",Math.abs(x-y)>=2?"Compara la forma de "+teams[x>y?0:1]+". Ganó "+Math.max(x,y)+" de sus últimos 5 partidos registrados frente a "+Math.min(x,y)+" de su rival.":"La diferencia de victorias en los últimos cinco es mínima. Revisa también quién juega en casa.");
     }
     node(note,"small","Orientación estadística. El mercado y el historial no garantizan el resultado.");
+    if(nba)node(note,"a","Comparar jugadores recientes ↗").href="/datos/?liga=nba#comparar";
     const compare=trends(box,games,teams,nba,day,loaded);
     const leaders=nba && window.goldenLeaders?.(box,data.squads,teams,key);
     const formTitle=node(box,"h3","Últimos partidos registrados");
@@ -385,3 +414,4 @@ const goldenTracker = (() => {
     });
   });
 })();
+

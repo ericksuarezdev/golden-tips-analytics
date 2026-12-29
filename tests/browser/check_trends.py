@@ -54,8 +54,9 @@ def main():
                             url=f"http://127.0.0.1:{server.server_port}/signals/trends/"
                             unauth=browser.new_context()
                             assert unauth.request.get(url).status==401
-                            for suffix in ("options","catalog","series","props","board"):
+                            for suffix in ("options","catalog","series","props","board","player-profile"):
                                 assert unauth.request.get(url+suffix).status==401
+                            assert unauth.request.get(url.replace("trends/","portraits/bey.jpg")).status==401
                             unauth.close()
                             for width in (320,390,1440):
                                 context=browser.new_context(viewport={"width":width,"height":950},
@@ -103,6 +104,13 @@ def main():
                                 expect(page.locator("#mix-coverage")).to_contain_text("10 de 10 partidos")
                                 expect(page.locator("#mix-rows tr")).to_have_count(3)
                                 expect(page.locator("#mix-rows tr").first).to_contain_text("10 pts")
+                                expect(page.locator("#player-profile")).to_be_visible()
+                                expect(page.locator("#profile-kpis .stat")).to_have_count(8)
+                                page.locator("#profile-teammate").select_option(index=1)
+                                expect(page.locator("#profile-cohorts")).to_contain_text("Sin jugar")
+                                expect(page.locator("#profile-bars>div")).to_have_count(10)
+                                expect(page.locator("#profile-events")).to_contain_text("Sin destinatarios verificados")
+                                assert context.request.get(url.replace("trends/","portraits/bey.jpg")).status==200
                                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), page.evaluate("""() => ({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,internal:[...document.querySelectorAll('body *')].filter(e=>e.scrollWidth>e.clientWidth+1 && e.clientWidth>0 && !e.closest('.chart-wrap,.metric-chips,.sport-strip')).map(e=>[e.tagName,e.id,e.className,e.clientWidth,e.scrollWidth]).slice(0,15),overflow:[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1 && !e.closest('.chart-wrap,.metric-chips,.sport-strip')).map(e=>[e.tagName,e.id,e.className,Math.round(e.getBoundingClientRect().right)]).slice(0,15)})""")
                                 page.locator('#sports button[data-value="football"]').click()
                                 expect(page.locator("#scope")).to_have_value("epl-history")
@@ -117,5 +125,6 @@ def main():
                         finally:browser.close()
                 finally:server.shutdown();thread.join(timeout=5);server.server_close()
 if __name__=="__main__":main()
+
 
 

@@ -33,7 +33,7 @@ def private_only():
 def headers(response):
     response.headers["Content-Security-Policy"] = (
         "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; "
-        "connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+        "connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Cache-Control"] = "private, no-store"
@@ -288,3 +288,21 @@ def trends_board():
         args.get("metric","score"),args.get("period","game"),
         float(args.get("line","0.5")),args.get("direction","over"),now,
         int(args.get("day_offset","0")),args.get("venue","all"),args.get("season","")))
+
+
+@portal.get("/signals/portraits/<filename>")
+def player_portrait(filename):
+    from golden_data.player_profiles import PORTRAITS
+    if filename not in {entry[0] for entry in PORTRAITS.values()}: abort(404)
+    return send_from_directory(ROOT / "portraits", filename, conditional=False)
+
+
+@portal.get("/signals/trends/player-profile")
+def trends_player_profile():
+    from golden_data.player_profiles import profile
+    args=request.args
+    return _trends_action(lambda target, now: profile(
+        target,args.get("scope","nba-recent"),args.get("entity",""),args.get("metric","pts"),
+        args.get("window","10"),args.get("venue","all"),args.get("opponent",""),args.get("season",""),
+        float(args.get("min_minutes","0")),args.get("teammate",""),float(args.get("line","0.5")),
+        args.get("direction","over"),now))
