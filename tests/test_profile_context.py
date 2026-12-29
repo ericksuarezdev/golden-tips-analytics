@@ -1,0 +1,106 @@
+"""Cohort-level NBA shooting and verified advanced context, no network."""
+from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from golden_data import detail_stats as d, player_profiles as p
+
+
+NOW=datetime(2026,12,29,12,tzinfo=timezone.utc)
+
+
+def make_fixture(target, now=NOW):
+    # Native IDs and explicit no-play flags from a synthetic saved box score.
+    # The second game has no record for the absent player's minutes besides DNP.
+    today=now.astimezone(ZoneInfo("America/Bogota")).date()
+    for day, ident, mode, stats, event in (
+        (today-timedelta(days=2),"with","with",
+         {"minutes":30,"pts":18,"reb":6,"ast":2,"fgm":7,"fga":14,"tpm":2,"tpa":5,"ftm":2,"fta":2},
+         {"zones":{"corner_3":{"made":2,"attempts":3},"above_break_3":{"made":0,"attempts":2},"midrange":{"made":5,"attempts":9}},"assists":{"peer":2},"rebound_context":{"paint":2}}),
+        (today-timedelta(days=3),"without","without",
+         {"minutes":34,"pts":20,"reb":8,"ast":3,"fgm":7,"fga":15,"tpm":3,"tpa":7,"ftm":3,"fta":4},
+         {"zones":{"above_break_3":{"made":3,"attempts":7},"paint":{"made":4,"attempts":8}},"assists":{"other":3},"rebound_context":{"midrange":3}}),
+        (today-timedelta(days=4),"unknown","unknown",
+         {"minutes":22,"pts":9,"reb":3,"ast":0,"fgm":3,"fga":8,"tpm":None,"tpa":None},
+         None),
+    ):
+        stats={k:v for k,v in stats.items() if v is not None}
+        metrics={"home":{"pts":100},"away":{"pts":90}}
+        if mode=="without":
+            metrics["nba_dnp_v1"]=[{"id":"peer","name":"Peer Player","team":"Alpha"}]
+        if event is not None:
+            metrics["nba_events_v1"]={"star":event}
+        g=d.game_record("dunkapi","nba",ident,day,"Alpha","Beta",100,90,metrics,
+                        "https://dunkapi.com/docs/get-game","https://dunkapi.com/docs/usage-rights",ident,now)
+        rows=[d.player_record(g,"star","Context Player","Alpha",stats,now)]
+        if mode=="with":
+            rows.append(d.player_record(g,"peer","Peer Player","Alpha",{"minutes":20,"pts":5},now))
+        if mode=="without":
+            rows.append(d.player_record(g,"other","Other Player","Alpha",{"minutes":24,"pts":9},now))
+        d.save(target,[g],rows)
+
+
+class ProfileContextTests(unittest.TestCase):
+    def test_shooting_and_plays_partition_on_native_cohorts(self):
+        with TemporaryDirectory() as root:
+            target=str(Path(root)/"data.db")
+            make_fixture(target)
+            result=p.profile(target,"nba-dunk","star","pts","10","all","","",0,"peer",18.5,"over",NOW)
+            self.assertEqual([result["groups"][k]["games"] for k in ("with","without","unknown")],[1,1,1])
+            w,wo,u=(result["groups"][k] for k in ("with","without","unknown"))
+            self.assertEqual(w["shooting"]["three"]["attempts_per_game"],5)
+            self.assertEqual(wo["shooting"]["three"]["attempts_per_game"],7)
+            self.assertEqual(u["shooting"]["three"]["games"],0)
+            self.assertIsNone(u["shooting"]["three"]["attempts"])
+            self.assertEqual(u["shooting"]["field"]["attempts"],8)
+            self.assertEqual(w["events"]["zones"]["corner_3"],{"made":2,"attempts":3})
+            self.assertNotIn("paint",w["events"]["zones"])
+            self.assertEqual(wo["events"]["zones"]["above_break_3"],{"made":3,"attempts":7})
+            self.assertNotIn("corner_3",wo["events"]["zones"])
+            self.assertEqual(w["events"]["recipients"],{"peer":{"name":"Peer Player","count":2}})
+            self.assertEqual(wo["events"]["recipients"],{"other":{"name":"Other Player","count":3}})
+            self.assertEqual(w["events"]["rebounds_linked"],2)
+            self.assertEqual(w["events"]["rebounds_total"],6)
+            self.assertEqual(wo["events"]["rebounds_total"],8)
+            self.assertEqual(u["events"]["shot_games"],0)
+            self.assertEqual(u["events"]["assist_games"],0)
+            self.assertEqual(result["all"]["shooting"]["three"]["games"],2)
+            self.assertAlmostEqual(result["all"]["shooting"]["three"]["accuracy"],5/12)
+            self.assertEqual(result["events"],result["all"]["events"])
+            self.assertEqual(result["events"]["shot_games"],2)
+            self.assertEqual(result["events"]["games"],3)
+            self.assertEqual(result["events"]["rebounds_linked"],5)
+            self.assertEqual(result["events"]["rebounds_total"],14)
+            self.assertEqual(result["events"]["assists_total"],5)
+            limited=p.profile(target,"nba-dunk","star","pts","10","all","","",31,"peer",18.5,"over",NOW)
+            self.assertEqual(limited["all"]["games"],1)
+            self.assertEqual(limited["groups"]["with"]["events"]["shot_games"],0)
+            self.assertEqual(limited["groups"]["without"]["events"]["shot_games"],1)
+
+    def test_missing_and_zero_shooting_are_distinct(self):
+        vals=p.shooting_summary([({}, "A", {"fgm":0,"fga":0,"tpm":0,"tpa":0}),
+                                 ({}, "A", {"fgm":2,"fga":1,"tpm":1,"tpa":1})])
+        self.assertEqual(vals["field"]["games"],1)
+        self.assertEqual(vals["field"]["attempts_per_game"],0)
+        self.assertIsNone(vals["field"]["accuracy"])
+        self.assertEqual(vals["three"]["games"],2)
+        self.assertEqual(vals["three"]["accuracy"],1)
+        self.assertEqual(vals["free"]["games"],0)
+        self.assertIsNone(vals["free"]["made_per_game"])
+
+    def test_no_advanced_claim_in_recent_source_and_missing_receiver(self):
+        row=({"id":"g","metrics":{"nba_events_v1":{"star":{"assists":{"unmapped":1},
+              "rebound_context":{"paint":2}}}}},"A",{"reb":1})
+        self.assertEqual(p.event_context([row],"nba-recent","star",{})["assist_games"],0)
+        from collections import defaultdict
+        result=p.event_context([row],"nba-dunk","star",defaultdict(list))
+        self.assertEqual(result["assists_total"],1)
+        self.assertEqual(result["unmapped_assists"],1)
+        self.assertEqual(result["recipients"],{})
+        self.assertEqual(result["rebound_games"],0)
+
+
+if __name__=="__main__":
+    unittest.main()

@@ -14,6 +14,8 @@ import json
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 from app.db import db_session
+sys.path.insert(0,str(ROOT/"tests"))
+from test_profile_context import make_fixture
 
 PASSWORD="synthetic-trends-test-only"
 
@@ -40,6 +42,7 @@ def main():
                 ("openfootball-json","epl","football","2026-27",(now-timedelta(days=2)).date().isoformat(),"Club A","Club B",2,1,1,0))
             db.execute("""CREATE TABLE golden_player_prop_observations(source TEXT,event_id TEXT,observed_at TEXT,start_time TEXT,
                 home_team TEXT,away_team TEXT,metric TEXT,player TEXT,line REAL,payload TEXT)""")
+        make_fixture(target,now)
         with patch.dict(os.environ,{"GOLDEN_PERSONAL_MODE":"1","APP_PASSWORD":PASSWORD,"GOLDEN_DAY_DATABASE_URL":target}):
             from signal_portal import portal
             from personal_access import protect_personal
@@ -120,6 +123,39 @@ def main():
                                 assert data.startswith(b"\x89PNG\r\n\x1a\n") and len(data)>10000
                                 assert dl.value.suggested_filename.endswith(".png")
                                 expect(page.locator("#profile-events")).to_contain_text("Sin destinatarios verificados")
+                                expect(page.locator("#profile-events")).to_contain_text("Tiro por partido (box score)")
+                                expect(page.locator("#profile-cohorts")).to_contain_text("3P A/I")
+                                page.select_option("#profile-group","unknown")
+                                expect(page.locator("#profile-event-sample")).to_contain_text("Sin registro · 0 partidos")
+                                expect(page.locator("#profile-export")).to_be_disabled()
+                                page.select_option("#profile-group","all")
+                                expect(page.locator("#profile-event-sample")).to_contain_text("Toda la muestra · 10 partidos")
+                                expect(page.locator("#profile-export")).to_be_enabled()
+                                # Synthetic persisted DunkAPI data: verify advanced data follows
+                                # the requested cohort, not the overall sample.
+                                page.select_option("#scope","nba-dunk")
+                                expect(page.locator("#profile-name")).to_have_text("Context Player")
+                                page.select_option("#profile-teammate","peer")
+                                expect(page.locator("#profile-event-sample")).to_contain_text("Con compañero · 1 partido")
+                                expect(page.locator("#profile-events")).to_contain_text("Peer Player")
+                                expect(page.locator("#profile-events")).not_to_contain_text("Other Player")
+                                expect(page.locator('#profile-events [data-zone="corner_3"] b')).to_have_text("2/3")
+                                expect(page.locator("#profile-events")).to_contain_text("2/6 rebotes vinculados")
+                                page.select_option("#profile-group","without")
+                                expect(page.locator("#profile-event-sample")).to_contain_text("No jugó (confirmado) · 1 partido")
+                                expect(page.locator("#profile-events")).to_contain_text("Other Player")
+                                expect(page.locator("#profile-events")).not_to_contain_text("Peer Player")
+                                expect(page.locator('#profile-events [data-zone="above_break_3"] b')).to_have_text("3/7")
+                                expect(page.locator("#profile-events")).to_contain_text("3/8 rebotes vinculados")
+                                page.select_option("#profile-group","unknown")
+                                expect(page.locator("#profile-events")).to_contain_text("Sin destinatarios verificados")
+                                expect(page.locator("#profile-events")).not_to_contain_text("Other Player")
+                                page.select_option("#profile-group","all")
+                                expect(page.locator("#profile-event-sample")).to_contain_text("Toda la muestra · 3 partidos")
+                                expect(page.locator("#profile-events")).to_contain_text("Peer Player")
+                                expect(page.locator("#profile-events")).to_contain_text("Other Player")
+                                expect(page.locator("#profile-events")).to_contain_text("5/14 rebotes vinculados")
+
                                 assert context.request.get(url.replace("trends/","portraits/bey.jpg")).status==200
                                 assert context.request.get(url.replace("trends/","portraits/luka-doncic.jpg")).status==200
                                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), page.evaluate("""() => ({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,internal:[...document.querySelectorAll('body *')].filter(e=>e.scrollWidth>e.clientWidth+1 && e.clientWidth>0 && !e.closest('.chart-wrap,.metric-chips,.sport-strip')).map(e=>[e.tagName,e.id,e.className,e.clientWidth,e.scrollWidth]).slice(0,15),overflow:[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1 && !e.closest('.chart-wrap,.metric-chips,.sport-strip')).map(e=>[e.tagName,e.id,e.className,Math.round(e.getBoundingClientRect().right)]).slice(0,15)})""")

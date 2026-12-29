@@ -54,10 +54,69 @@ def portrait(name):
             "license_url":("https://creativecommons.org/publicdomain/zero/1.0/" if lic=="CC0" else
                 "https://creativecommons.org/licenses/"+("by-sa/" if "SA" in lic else "by/")+lic.split()[-1]+"/")}
 
-def group(rows,metric,line,direction):
+def shooting_summary(rows):
+    """Per-type box-score sample. Missing pairs remain unavailable, not zero.
+
+    Each type uses its own validated makes/attempts denominator; precision is
+    weighted by attempts, not the mean of per-game percentages.
+    """
+    pairs=[t.shooting_context(player) for _,_,player in rows]
+    result={}
+    for kind in ("field","two","three","free"):
+        valid=[p[kind] for p in pairs if p[kind] is not None]
+        n=len(valid)
+        made=sum(p[0] for p in valid)
+        attempts=sum(p[1] for p in valid)
+        result[kind]={"games":n, "made_per_game":made/n if n else None,
+                      "attempts_per_game":attempts/n if n else None,
+                      "accuracy":made/attempts if attempts else None,
+                      "made":made if n else None,"attempts":attempts if n else None}
+    return result
+
+def event_context(rows,scope,entity,rosters):
+    """One selected cohort, never borrow advanced observations from another."""
+    events={"games":len(rows),"shot_games":0,"assist_games":0,"rebound_games":0,
+            "zones":{},"recipients":{},"rebound_context":{},
+            "assists_total":0,"unmapped_assists":0,"rebounds_linked":0,"rebounds_total":0}
+    if scope!="nba-dunk":
+        return events
+    for g,team,p in rows:
+        e=g.get("metrics",{}).get("nba_events_v1",{}).get(entity,{})
+        if e.get("zones") is not None:
+            events["shot_games"]+=1
+            for zone,stat in e["zones"].items():
+                dest=events["zones"].setdefault(zone,{"made":0,"attempts":0})
+                for k in dest:dest[k]+=stat[k]
+        if e.get("assists") is not None:
+            events["assist_games"]+=1
+            for pid,n in e["assists"].items():
+                events["assists_total"]+=n
+                name=next((name for ident,name,_ in rosters[(g["id"],team)] if ident==pid),None)
+                if name:
+                    item=events["recipients"].setdefault(pid,{"name":name,"count":0})
+                    item["count"]+=n
+                else:
+                    events["unmapped_assists"]+=n
+        if e.get("rebound_context") is not None:
+            # The collector reconciles the linked count against the player's
+            # total rebounds. Report coverage only on those games; origin is
+            # the preceding missed shot, not the actual rebound coordinates.
+            reb=t.val(p,"reb")
+            linked=sum(e["rebound_context"].values())
+            if reb is None or not 0<linked<=reb:
+                continue
+            events["rebound_games"]+=1
+            events["rebounds_linked"]+=linked
+            events["rebounds_total"]+=reb
+            for zone,n in e["rebound_context"].items():
+                events["rebound_context"][zone]=events["rebound_context"].get(zone,0)+n
+    return events
+
+def group(rows,metric,line,direction,scope,entity,rosters):
     vals={k:[t.val(p,k) for g,team,p in rows if t.val(p,k) is not None] for k in PROFILE_METRICS}
     series=t.result_rows(rows,metric,"game","player","nba")
     return {"games":len(rows),"stats":{k:{"mean":mean(v) if v else None,"n":len(v)} for k,v in vals.items()},
+            "shooting":shooting_summary(rows),"events":event_context(rows,scope,entity,rosters),
             "summary":t.summary(series,line,direction),"series":[{k:r[k] for k in ("day","opponent","minutes","value")} for r in series[:40]]}
 
 def profile(target,scope,entity,metric,window,venue,opponent,season,min_minutes,teammate,line,direction,now,teammate2=""):
@@ -122,27 +181,8 @@ def profile(target,scope,entity,metric,window,venue,opponent,season,min_minutes,
             selected={x for x in (teammate,teammate2) if x}
             category="with" if selected <= participants[gid] else "without" if selected & dnp[gid] else "unknown"
             groups[category].append(row)
-    events={"shot_games":0,"assist_games":0,"rebound_games":0,"zones":{},"recipients":{},"rebound_context":{}}
-    if scope=="nba-dunk":
-        for g,team,p in raw:
-            e=g.get("metrics",{}).get("nba_events_v1",{}).get(entity,{})
-            if e.get("zones") is not None:
-                events["shot_games"]+=1
-                for zone,stat in e["zones"].items():
-                    dest=events["zones"].setdefault(zone,{"made":0,"attempts":0})
-                    for k in dest:dest[k]+=stat[k]
-            if e.get("assists") is not None:
-                events["assist_games"]+=1
-                for pid,n in e["assists"].items():
-                    name=next((name for ident,name,_ in rosters[(g["id"],team)] if ident==pid),None)
-                    if name:
-                        item=events["recipients"].setdefault(pid,{"name":name,"count":0})
-                        item["count"]+=n
-            if e.get("rebound_context") is not None:
-                events["rebound_games"]+=1
-                for zone,n in e["rebound_context"].items():
-                    events["rebound_context"][zone]=events["rebound_context"].get(zone,0)+n
+    overall=group(raw,metric,line,direction,scope,entity,rosters)
     return {"name":player_name,"teams":sorted(teams),"portrait":portrait(player_name) if player_name else None,
-            "all":group(raw,metric,line,direction),"teammates":options,"selected":teammate,"selected2":teammate2,
-            "groups":{key:group(rows,metric,line,direction) for key,rows in groups.items()} if teammate else None,
-            "events":events,"credit":t.CREDITS[t.SOURCES[scope][1]],"min_minutes":min_minutes}
+            "all":overall,"teammates":options,"selected":teammate,"selected2":teammate2,
+            "groups":{key:group(rows,metric,line,direction,scope,entity,rosters) for key,rows in groups.items()} if teammate else None,
+            "events":overall["events"],"credit":t.CREDITS[t.SOURCES[scope][1]],"min_minutes":min_minutes}
