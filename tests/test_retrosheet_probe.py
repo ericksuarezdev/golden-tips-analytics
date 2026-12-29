@@ -1,9 +1,10 @@
 import csv, io, unittest, zipfile
 from scripts.probe_retrosheet_csv import IDENTITY,METRICS,inspect,integer
 
-def archive(duplicate=False, omit=False):
+def archive(duplicate=False, omit=False, mismatch=False):
     blob=io.BytesIO()
     with zipfile.ZipFile(blob,"w") as z:
+        z.writestr("2026/gameinfo.csv","gid,visteam,hometeam,date,number,gametype,vruns,hruns\nBOS202604010,"+("BAL" if mismatch else "NYA")+",BOS,20260401,0,regular,2,3\n")
         for role,metrics in METRICS.items():
             fields=list(IDENTITY+metrics)
             if omit: fields=fields[:-1]
@@ -30,6 +31,14 @@ class ProbeTests(unittest.TestCase):
             self.assertNotIn(metrics[0],table["metric_presence"])
             self.assertEqual(table["metric_presence"][metrics[1]],2)
         self.assertNotIn("example01",str(result))
+    def test_gameinfo_matches_identity_and_doubleheader(self):
+        result=inspect(archive(),2026,verify_games=True)
+        self.assertEqual(result["regular_final_gameinfo_rows"],1)
+        for role in METRICS:
+            self.assertEqual(result["tables"][role]["counts"]["regular_gameinfo_matched"],1)
+        result=inspect(archive(mismatch=True),2026,verify_games=True)
+        for role in METRICS:
+            self.assertEqual(result["tables"][role]["counts"]["regular_gameinfo_mismatch"],1)
     def test_schema_changes_fail_closed(self):
         with self.assertRaises(ValueError): inspect(archive(omit=True),2026)
     def test_numbers(self):

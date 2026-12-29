@@ -13,7 +13,7 @@ import json
 import re
 import urllib.request
 import zipfile
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlparse
 
@@ -52,19 +52,55 @@ def integer(val):
     if value>1000: raise ValueError("count exceeds plausible bound")
     return value
 
-def inspect(raw, year):
+def normalized_date(value):
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return datetime.strptime(value,"%Y%m%d").date()
+
+def csv_member(archive, role, year):
+    matches=[m for m in archive.infolist() if re.fullmatch(fr"(?:{year})?{role}(?:{year})?\.csv",PurePosixPath(m.filename).name.lower())]
+    if len(matches)!=1: raise ValueError(f"{role}: missing or ambiguous CSV")
+    if matches[0].file_size>MAX_MEMBER: raise ValueError(f"{role}: expansion too large")
+    return matches[0]
+
+def game_index(archive, year):
+    fields=("gid","visteam","hometeam","date","number","gametype","vruns","hruns")
+    eligible={}
+    with archive.open(csv_member(archive,"gameinfo",year)) as binary, io.TextIOWrapper(binary,encoding="utf-8-sig",newline="") as f:
+        reader=csv.DictReader(f)
+        if not set(fields).issubset(reader.fieldnames or ()): raise ValueError("gameinfo schema differs")
+        for row in reader:
+            if any(row.get(k) is None for k in fields): raise ValueError("gameinfo malformed")
+            if row["gametype"]!="regular": continue
+            day=normalized_date(row["date"])
+            if day.year!=year: raise ValueError("gameinfo season mismatch")
+            number=integer(row["number"])
+            home,away=row["hometeam"],row["visteam"]
+            if number not in (0,1,2,3) or not home or not away or home==away: raise ValueError("gameinfo identity")
+            scores=integer(row["hruns"]),integer(row["vruns"])
+            if None in scores: continue
+            if not row["gid"] or row["gid"] in eligible: raise ValueError("gameinfo duplicate")
+            # Existing Golden Retrosheet GL key is date-home-doubleheader.
+            external_id=f"{day:%Y%m%d}-{home}-{number}"
+            eligible[row["gid"]]=(external_id,home,away,*scores,day.isoformat(),number)
+    if not eligible or len({r[0] for r in eligible.values()})!=len(eligible): raise ValueError("no games or duplicate Golden key")
+    return eligible
+
+
+def inspect(raw, year, *, verify_games=False):
     if len(raw)>MAX_ZIP: raise ValueError("archive too large")
     result={"year":year,"compressed_bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest(),"tables":{}}
     keysets={}
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
         members=archive.infolist()
         if len(members)>30: raise ValueError("unexpected archive member count")
+        games=game_index(archive,year) if verify_games else None
+        if games is not None:
+            result["regular_final_gameinfo_rows"]=len(games)
         for role,fields in METRICS.items():
             # Accept an optional year prefix/suffix, but never extract a file.
-            matches=[m for m in members if re.fullmatch(fr"(?:{year})?{role}(?:{year})?\.csv",PurePosixPath(m.filename).name.lower())]
-            if len(matches)!=1: raise ValueError(f"{role}: missing or ambiguous CSV")
-            member=matches[0]
-            if member.file_size>MAX_MEMBER: raise ValueError(f"{role}: expansion too large")
+            member=csv_member(archive,role,year)
             counts=collections.Counter()
             phases=collections.Counter()
             present=collections.Counter()
@@ -89,6 +125,11 @@ def inspect(raw, year):
                     if not all(key) or not row["date"] or not row["opp"]:
                         counts["missing_identity"]+=1
                         continue
+                    if games is not None and row["gametype"]=="regular":
+                        g=games.get(key[0])
+                        if g is None or (row["team"],row["opp"]) not in ((g[1],g[2]),(g[2],g[1])) or normalized_date(row["date"]).isoformat()!=g[5]:
+                            counts["regular_gameinfo_mismatch"]+=1
+                        else: counts["regular_gameinfo_matched"]+=1
                     if key in unique:
                         counts["duplicate_identity"]+=1
                     unique.add(key)
@@ -119,7 +160,7 @@ def main():
         if args.archive.stat().st_size>MAX_ZIP: raise ValueError("archive too large")
         raw=args.archive.read_bytes()
     else: raw=fetch(args.year)
-    result=inspect(raw,args.year)
+    result=inspect(raw,args.year,verify_games=True)
     result["archive_url"]=url
     print(json.dumps(result,indent=2,sort_keys=True))
 
