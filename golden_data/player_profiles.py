@@ -43,6 +43,9 @@ PORTRAITS = {
 }
 ZONES = ("restricted_area","paint","midrange","corner_3","above_break_3")
 PROFILE_METRICS = ("pts","reb","ast","tpm","oreb","dreb","minutes","pra")
+RATE_METRICS = ("pts","reb","ast","tpm","oreb","dreb","stl","blk","tov","pra")
+RATE_MIN_GAMES = 5
+RATE_MIN_MINUTES = 60
 # Each teammate is independently observed as played (p), explicit DNP (a),
 # or unknown (u). The 3x3 partition is exhaustive and disjoint.
 PAIR_KEYS = tuple("pair_"+a+b for a in "pau" for b in "pau")
@@ -81,6 +84,44 @@ def shooting_summary(rows):
                       "attempts_per_game":attempts/n if n else None,
                       "accuracy":made/attempts if attempts else None,
                       "made":made if n else None,"attempts":attempts if n else None}
+    return result
+
+def valid_minutes(value):
+    minutes=t.num(value)
+    return minutes if minutes is not None and 0<minutes<=80 else None
+
+
+def count_stat(player,metric):
+    """Only non-negative integer counting stats; every PRA component must exist."""
+    if not isinstance(player,dict):
+        return None
+    keys=("pts","reb","ast") if metric=="pra" else (metric,)
+    values=[t.num(player.get(key)) for key in keys]
+    return sum(values) if all(v is not None and v>=0 and v==int(v) for v in values) else None
+
+
+def productivity(rows):
+    """Per-36 counting rates on matched minutes and stats, pooled by minutes.
+
+    Each metric gets its own sample. A zero count is a valid observation;
+    missing/invalid stats or minutes cannot contribute either numerator or
+    denominator. A small-sample label is descriptive, not a forecast.
+    """
+    result={}
+    for metric in RATE_METRICS:
+        observed=[]
+        for _,_,player in rows:
+            minutes=valid_minutes(t.val(player,"minutes"))
+            count=count_stat(player,metric)
+            if minutes is not None and count is not None:
+                observed.append((count,minutes))
+        games=len(observed)
+        minutes=sum(m for _,m in observed)
+        total=sum(v for v,_ in observed)
+        result[metric]={"games":games,"minutes":minutes if games else None,
+                        "per_game":total/games if games else None,
+                        "per36":36*total/minutes if games else None,
+                        "small_sample":bool(games and (games<RATE_MIN_GAMES or minutes<RATE_MIN_MINUTES))}
     return result
 
 def event_context(rows,scope,entity,rosters):
@@ -126,7 +167,8 @@ def group(rows,metric,line,direction,scope,entity,rosters):
     vals={k:[t.val(p,k) for g,team,p in rows if t.val(p,k) is not None] for k in PROFILE_METRICS}
     series=t.result_rows(rows,metric,"game","player","nba")
     return {"games":len(rows),"stats":{k:{"mean":mean(v) if v else None,"n":len(v)} for k,v in vals.items()},
-            "shooting":shooting_summary(rows),"events":event_context(rows,scope,entity,rosters),
+            "shooting":shooting_summary(rows),"productivity":productivity(rows),
+            "events":event_context(rows,scope,entity,rosters),
             "summary":t.summary(series,line,direction),"series":[{k:r[k] for k in ("day","opponent","minutes","value")} for r in series[:40]]}
 
 def profile(target,scope,entity,metric,window,venue,opponent,season,min_minutes,teammate,line,direction,now,teammate2=""):
@@ -142,8 +184,8 @@ def profile(target,scope,entity,metric,window,venue,opponent,season,min_minutes,
     raw=t.base_rows(target,scope,"player",entity,now)
     eligible=[]; seen=set()
     for g,team,p in sorted(raw,key=lambda r:(r[0]["day"],r[0]["id"]),reverse=True):
-        m=t.val(p,"minutes")
-        if g["id"] in seen or m is None or m<=0 or m<min_minutes: continue
+        m=valid_minutes(t.val(p,"minutes"))
+        if g["id"] in seen or m is None or m<min_minutes: continue
         if team not in (g["home_key"],g["away_key"]): continue
         if season and g["season"]!=season: continue
         home=team==g["home_key"]

@@ -207,9 +207,37 @@
       node(cell,"span",date(r.day).slice(0,5));cell.title=r.opponent+" · "+fmt(r.minutes)+" min";
    }
  }
+ function paintProfileRates(group){
+   const panel=$("profile-role");panel.replaceChildren();
+   if(!group)return;
+   node(panel,"h4","Productividad por 36 minutos");
+   const labels=[["pts","Puntos"],["reb","Rebotes"],["ast","Asistencias"],["tpm","Triples"],
+      ["oreb","Reb. ofensivos"],["dreb","Reb. defensivos"],["stl","Robos"],["blk","Tapones"],
+      ["tov","Pérdidas"],["pra","PRA"]];
+   if(!labels.some(([key])=>group.productivity?.[key]?.games)){
+      node(panel,"p","Sin estadísticas y minutos válidos en este grupo.","muted");return;
+   }
+   node(panel,"p","Cuenta total ÷ minutos válidos × 36. La media por partido usa exactamente la misma muestra de cada métrica.","profile-note");
+   const table=node(panel,"table",null,"profile-table profile-rate-table");
+   table.setAttribute("aria-label","Producción por partido y por 36 minutos de la muestra seleccionada");
+   const head=node(node(table,"thead"),"tr");
+   for(const label of ["Métrica","Por partido","Por 36 min","Muestra"])node(head,"th",label);
+   const body=node(table,"tbody");
+   for(const [key,label] of labels){
+      const v=group.productivity?.[key],row=node(body,"tr");row.dataset.metric=key;
+      node(row,"th",label);
+      node(row,"td",fmt(v?.per_game));
+      node(row,"td",fmt(v?.per36),"profile-rate-value");
+      const sample=node(row,"td",v?.games?v.games+"/"+group.games+" PJ":"—");
+      if(v?.games){node(sample,"small",fmt(v.minutes)+" min");if(v.small_sample)node(sample,"small","Muestra limitada","profile-rate-small");}
+      else node(sample,"small","Sin dato");
+   }
+   node(panel,"p","Muestra limitada: menos de 5 partidos válidos o 60 minutos. Normalización descriptiva, no proyección de puntos ni prueba causal de una ausencia.","profile-note");
+ }
  function paintProfileEvents(){
    const data=profileData,group=exportGroup(),grid=$("profile-events");
    grid.replaceChildren();
+   paintProfileRates(group);
    if(!data||!group){$("profile-event-sample").textContent="";return;}
    const label=data.groups?$("profile-group").selectedOptions[0]?.textContent:"Toda la muestra";
    $("profile-event-sample").textContent=label+" · "+group.games+(group.games===1?" partido.":" partidos.")+" Cada métrica indica su propia cobertura; no se mezclan fuentes ni grupos.";
@@ -252,7 +280,7 @@
    if(reset||identity!==profileIdentity){profileIdentity=identity;$("profile-teammate").replaceChildren();node($("profile-teammate"),"option","Elegir jugador").value="";$("profile-min").value="0";fill("profile-teammate2",[],"Ninguno");$("profile-teammate2").disabled=true;}
    const teammate=$("profile-teammate").value, teammate2=teammate?$("profile-teammate2").value:"", min_minutes=$("profile-min").value||"0";
    $("profile-status").textContent="Consultando perfil…";$("profile-cohorts").replaceChildren();$("profile-cohort-chart").hidden=true;$("profile-event-sample").textContent="";
-   $("profile-kpis").replaceChildren();$("profile-events").replaceChildren();$("profile-photo").replaceChildren();$("profile-credit").replaceChildren();$("profile-name").textContent=chosen("entity");$("profile-team").textContent="";
+   $("profile-kpis").replaceChildren();$("profile-role").replaceChildren();$("profile-events").replaceChildren();$("profile-photo").replaceChildren();$("profile-credit").replaceChildren();$("profile-name").textContent=chosen("entity");$("profile-team").textContent="";
    try{
       const data=await get("player-profile",{...params,min_minutes,teammate,teammate2});
       if(token!==profileToken||identity!==currentRequest().scope+"|"+currentRequest().entity)return;
@@ -281,6 +309,14 @@
          for(const [k,label] of [["pts","PTS"],["reb","REB"],["ast","AST"],["tpm","3PM"],["minutes","MIN"]]){
             const tr=node(body,"tr");node(tr,"th",label);for(const typ of ["with","without","unknown"]){const v=data.groups[typ].stats[k],td=node(tr,"td",fmt(v.mean));node(td,"small","n="+v.n);}
          }
+         for(const [k,label] of [["pts","PTS / 36 min"],["reb","REB / 36 min"],["ast","AST / 36 min"]]){
+            const tr=node(body,"tr");node(tr,"th",label);
+            for(const typ of ["with","without","unknown"]){
+               const v=data.groups[typ].productivity?.[k],td=node(tr,"td",fmt(v?.per36),"profile-rate-value");
+               node(td,"small",v?.games?"n="+v.games+" · "+fmt(v.minutes)+" min":"Sin dato");
+               if(v?.small_sample)node(td,"small","Muestra limitada","profile-rate-small");
+            }
+         }
          for(const [kind,label] of [["field","TC"],["two","2P"],["three","3P"],["free","TL"]]){
             const tr=node(body,"tr");node(tr,"th",label+" A/I");
             for(const typ of ["with","without","unknown"]){
@@ -290,7 +326,7 @@
          }
          const rate=node(body,"tr");node(rate,"th","Frecuencia histórica");
          for(const k of ["with","without","unknown"]){const g=data.groups[k].summary,td=node(rate,"td",pct(g.rate));node(td,"small",g.hits+"/"+g.resolved);}
-         node($("profile-cohorts"),"p","A/I = anotados/intentos por partido; % sobre intentos observados; n = partidos con ambos valores.","profile-note");
+         node($("profile-cohorts"),"p","A/I = anotados/intentos por partido; % sobre intentos observados; n = partidos válidos. Tasas por 36 minutos sobre los minutos de esa métrica; no prueban impacto causal.","profile-note");
          $("profile-cohort-chart").hidden=false;
          const selectedGroup=$("profile-group").value;
          const groups=[{id:"with",label:teammate2?"Con ambos":"Con compañero"},
@@ -352,6 +388,11 @@
         text(label,pos+17,446,205,23,700,colors.muted);
         text(fmt(stat.mean),pos+17,493,205,37,850,colors.gold);
         text("n="+stat.n,pos+17,522,205,19,500,colors.muted);pos+=251;
+      }
+      const rates=[["pts","PTS"],["reb","REB"],["ast","AST"]].filter(([k])=>g.productivity?.[k]?.games);
+      if(rates.length){
+        const line36=rates.map(([k,label])=>{const v=g.productivity[k];return label+" "+fmt(v.per36)+" (n="+v.games+")";}).join(" · ");
+        text("Por 36 min: "+line36+(rates.some(([k])=>g.productivity[k].small_sample)?" · muestra limitada":""),45,565,990,18,600,colors.muted);
       }
       const metric=chosen("metric"),line=Number(params.line),rows=g.series.slice(0,10).reverse(),range=Math.max(1,line,...rows.map(r=>r.value??0))*1.18;
       text(metric+" · últimos "+rows.length+" registros",45,599,990,32,800);
