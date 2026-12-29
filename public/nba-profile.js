@@ -158,15 +158,18 @@
       return res.json();
     }
     (async()=>{
-      const {seasons}=await get("seasons");
-      const years=seasons.filter(s=>s.competition_id===league&&s.season>="2021-22"&&s.season!==year);
+      const {seasons,nba_window}=await get("seasons");
+      const active=nba_window?.seasons;
+      if(!Array.isArray(active)){status="Ventana activa no verificada; se conserva solo la ficha seleccionada.";return;}
+      if(!active.includes(year)){status="Archivo anterior, fuera de las tres temporadas activas; no se combina con rendimientos actuales.";return;}
+      const years=seasons.filter(s=>s.competition_id===league&&active.includes(s.season)&&s.season!==year);
       const results=await Promise.allSettled(years.map(async s=>{
         const data=await get("season?"+new URLSearchParams({league,season:s.season}));
         return data.players.filter(p=>p[0]===player[0]).map(p=>({p,year:s.season}));
       }));
       for(const r of results)if(r.status==="fulfilled")career.push(...r.value);
       career.sort((a,b)=>b.year.localeCompare(a.year));
-      status=results.some(r=>r.status==="rejected")?"Consulta parcial. Vuelve a abrir la ficha para reintentar.":"Desde 2021-22 · Solo temporadas con promedios disponibles.";
+      status=(results.some(r=>r.status==="rejected")||!active.every(y=>y===year||years.some(s=>s.season===y)))?"Ventana activa · Consulta parcial: "+active.join(" · ")+". Solo temporadas con datos disponibles.":"Ventana activa · "+active.join(" · ")+" · Solo temporadas con promedios disponibles.";
     })().catch(()=>status="No se pudo consultar el resto de temporadas.").finally(()=>{if(dialog.open&&(tab===2||tab===0&&!body.querySelector("details[open]")))render()});
   }
   function validate(rows,year){

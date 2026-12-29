@@ -28,8 +28,9 @@ window.livePanel=ctx=>{
  const comp=seasons.find(s=>s.competition_id===league).name;
  const current=seasons.filter(s=>s.competition_id.startsWith("nba")===nba);
  const leagues=[...new Map(current.map(s=>[s.competition_id,s.name]))];
- const seasonOptions=current.filter(s=>s.competition_id===league).map(s=>[s.season,s.season]);
- const other=seasons.find(s=>nba?s.competition_id==="epl"&&s.season==="2025-26":s.competition_id==="nba");
+ const seasonOptions=current.filter(s=>s.competition_id===league).map(s=>[s.season,s.season+(s.legacy?" · Archivo anterior":"")]);
+ const other=seasons.find(s=>nba?s.competition_id==="epl"&&s.season==="2025-26":s.competition_id==="nba"&&!s.legacy)
+   ||seasons.find(s=>nba?s.competition_id==="epl":s.competition_id==="nba");
  const shortDate=day=>new Intl.DateTimeFormat("es-CO",{day:"numeric",month:"short",timeZone:"UTC"}).format(new Date(day));
  const todayUrl="/jornada/?liga="+(nba?"nba":league==="laliga"?"laliga":"epl");
  const personal=document.body.dataset.personalMode==="1";

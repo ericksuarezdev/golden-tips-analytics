@@ -3,7 +3,7 @@
   if (!document.querySelector('[data-page="archive"]')) return;
   titles.archive = "Ligas y favoritos";
   let view=0, updateTeam;
-  let group, selected, rival, favorites = new Set();
+  let group, selected, rival, includeLegacyNBA=false, favorites = new Set();
   try { favorites = new Set(JSON.parse(localStorage.getItem("gta-stars") || "[]")); } catch {}
   const options = (items, active) => items.map(([key,label]) =>
     `<option value="${esc(key)}" ${key===active?"selected":""}>${esc(label)}</option>`).join("");
@@ -16,9 +16,13 @@
       "Las temporadas verificadas están separadas de la demostración.",
       '<button class="btn primary" data-mode="real">Ver datos reales</button>');
     const requestId=renderPage.token;
-    const {seasons} = await api("/golden-data/seasons");
-    if (!seasons.length) return empty("Sin temporadas","No hay registros autorizados.");
-    const groups = seasons.map(s=>[s.competition_id+"/"+s.season,s.name+" · "+s.season]);
+    const payload = await api("/golden-data/seasons");
+    const active=Array.isArray(payload.nba_window?.seasons)?payload.nba_window.seasons:[];
+    const allSeasons=payload.seasons.map(s=>({...s,legacy:s.competition_id.startsWith("nba")&&active.length>0&&!active.includes(s.season)}));
+    if (!allSeasons.length) return empty("Sin temporadas","No hay registros autorizados.");
+    const legacyNBA=allSeasons.some(s=>s.legacy),hasActiveNBA=allSeasons.some(s=>s.competition_id.startsWith("nba")&&active.includes(s.season));
+    const seasons=allSeasons.filter(s=>!s.legacy||includeLegacyNBA||!hasActiveNBA);
+    const groups = seasons.map(s=>[s.competition_id+"/"+s.season,s.name+" · "+s.season+(s.legacy?" · Archivo anterior":"")]);
     const latestNBA=groups.find(([key])=>key.startsWith("nba/"));
     if(!group&&state.sport==="nba"&&latestNBA)group=latestNBA[0];
     if (!group && window.livePanel && groups.some(([key])=>key==="epl/2025-26")) group="epl/2025-26";
@@ -71,8 +75,8 @@
     const chooseTeam=(id,label,i)=>`<label>${label}<select id="${id}">${options(names,teams[i]?.name)}</select></label>`;
     const winners=teams.filter(t=>t.played).sort((a,b)=>b.elo-a.elo);
     const creditLine='<p class="source-credit">'+esc(credit)+'</p>';
-    const otherSeason=nba?"nba/2025-26":"epl/2025-26";
-    const noPlayers=!groups.some(([id])=>id===otherSeason)?"<p>Sin registros individuales autorizados.</p>":`<p>Esta temporada no incluye datos individuales autorizados.</p><button type="button" class="btn primary" data-players-season="${otherSeason}">Ver ${nba?"NBA 2025-26":"Premier League 2025-26"}</button>`;
+    const alternateSeason=nba?seasons.find(s=>s.competition_id==="nba"&&active.includes(s.season)&&s.season!==season):seasons.find(s=>s.competition_id==="epl"&&s.season==="2025-26");
+    const noPlayers=!alternateSeason?"<p>Sin registros individuales autorizados.</p>":`<p>Esta temporada no incluye datos individuales autorizados.</p><button type="button" class="btn primary" data-players-season="${esc(alternateSeason.competition_id+"/"+alternateSeason.season)}">Ver ${esc(alternateSeason.name+" "+alternateSeason.season)}</button>`;
     const standingsNote=playoff?"Victorias acumuladas en eliminatorias. No incluye temporada regular.":nba?
       "Temporada regular · orden por victorias y diferencia de puntos":
       "Tres puntos por victoria. Incluye eliminatorias disponibles y no aplica sanciones oficiales.";
@@ -80,11 +84,13 @@
     const saved=teams.filter(t=>favorites.has(t.name));
     const sources=Object.entries(revisions).map(([name,id])=>
       `<a rel="noopener noreferrer" target="_blank" href="https://en.wikipedia.org/w/index.php?oldid=${encodeURIComponent(id)}">${esc(name)} ↗</a>`).join("");
-    const annual=nba?seasons.filter(s=>s.competition_id==="nba"&&s.season>="2021-22"):[];
     const seasonLink=s=>s?`<button class="st-year" data-players-season="${esc(s.competition_id+"/"+s.season)}">${s.total} ↗</button>`:"—";
-    const history=annual.length?panel("NBA · Cinco temporadas","Partidos cotejados por fase. Selecciona una cifra para abrir la temporada.",
-      table(["Temporada","Regular","Cobertura","Playoffs"],annual.map(s=>row([esc(s.season),seasonLink(s),pct(s.total/1230),
-        seasonLink(seasons.find(r=>r.season===s.season&&r.competition_id==="nba-playoffs"))])))):"";
+    const history=nba&&active.length?panel("NBA · Tres temporadas activas","Archivo clásico: partidos cotejados por fase. Una temporada sin registros en este archivo no se reemplaza por otra más antigua.",
+      table(["Temporada","Regular","Cobertura","Playoffs"],active.map(year=>{
+        const regular=seasons.find(s=>s.competition_id==="nba"&&s.season===year);
+        return row([esc(year),seasonLink(regular),regular?pct(regular.total/1230):"Sin datos",
+          seasonLink(seasons.find(r=>r.season===year&&r.competition_id==="nba-playoffs"))]);
+      }))+ '<p><a href="/datos/?liga=nba">Consultar Golden Data actualizado ↗</a></p>'):"";
     const screens=[
       ["Resumen",summary([["Equipos",teams.length],["Finalizados",results.length],["Programados",upcoming.length],modern&&!playoff?["Sin cotejar",1230-results.length]:["Sin confirmar",matches.length-results.length-upcoming.length]])+
         '<div class="st-split">'+tab("Últimos resultados",fixtures(results.slice(0,5)))+
@@ -116,7 +122,9 @@
     ];
     const nav='<nav class="st-nav" aria-label="Secciones del archivo">'+screens.map(([name],i)=>
       `<button type="button" data-view="${i}" aria-pressed="${view===i}">${name}</button>`).join("")+'</nav>';
-    const coverage=modern&&!playoff?`<p class="source-credit">Fase regular · ${results.length} de 1.230 partidos cotejados. Clasificación parcial.</p>`:"";
+    const windowNote=nba&&active.length?`<p class="source-credit" id="nba-window-note">${active.includes(season)?"Ventana NBA activa":"Archivo anterior · fuera de la ventana NBA activa"}: ${esc([...active].reverse().join(" · "))}. Los registros antiguos se conservan por separado.</p>`:"";
+    const legacyToggle=nba&&legacyNBA&&hasActiveNBA?`<p><button type="button" class="btn" id="nba-legacy-toggle" aria-pressed="${includeLegacyNBA}">${includeLegacyNBA?"Ocultar archivo anterior":"Mostrar archivo anterior"}</button></p>`:"";
+    const coverage=windowNote+legacyToggle+(modern&&!playoff?`<p class="source-credit">Fase regular · ${results.length} de 1.230 partidos cotejados. Clasificación parcial.</p>`:"");
     const switcher=latestNBA&&!nba?`<button type="button" class="btn" data-players-season="${esc(latestNBA[0])}">NBA · ${esc(latestNBA[1].split(" · ").pop())} ↗</button>`:"";
     const html='<div class="archive">' +heading(playoff?"NBA · Playoffs":nba?"NBA · Temporada regular":"Archivo de fútbol",
       "Último marcador · "+(results[0]?.day||"—"),switcher)+coverage+controls+nav+
@@ -156,6 +164,11 @@
     document.querySelectorAll(e.target.id==="matchFilter"?"[data-screen='1'] tbody tr,[data-screen='2'] tbody tr":"#seasonPlayers tbody tr").forEach(tr=>tr.hidden=!tr.textContent.toLowerCase().includes(q));
   });
   document.addEventListener("click",e=>{
+    if(e.target.closest("#nba-legacy-toggle")){
+      includeLegacyNBA=!includeLegacyNBA;
+      if(!includeLegacyNBA&&group?.startsWith("nba")){group=undefined;state.sport="nba";}
+      selected=rival=null;renderPage();return;
+    }
     const alternate=e.target.closest("[data-players-season]");
     if(alternate){
       const picker=byId("seasonGroup");

@@ -10,7 +10,7 @@ from unittest.mock import patch
 from app.db import db_session
 from golden_data import bot_training as bot, detail_stats as detail
 from golden_data import nba_play_context as plays, reference_history as ref, trends
-from golden_data.history_window import history_start
+from golden_data.history_window import history_start, nba_seasons
 
 ROOT = Path(__file__).resolve().parents[1]
 NOW = datetime(2026, 12, 29, 12, tzinfo=timezone.utc)
@@ -21,6 +21,9 @@ class HistoryWindowTests(unittest.TestCase):
         self.assertEqual(history_start(date(2026, 12, 29), "nba"), date(2024, 7, 1))
         self.assertEqual(history_start(date(2027, 6, 30), "nba"), date(2024, 7, 1))
         self.assertEqual(history_start(date(2027, 7, 1), "nba"), date(2025, 7, 1))
+        self.assertEqual(nba_seasons(date(2026,12,29)),["2026-27","2025-26","2024-25"])
+        self.assertEqual(nba_seasons(date(2027,6,30)),["2026-27","2025-26","2024-25"])
+        self.assertEqual(nba_seasons(date(2027,7,1)),["2027-28","2026-27","2025-26"])
         self.assertEqual(history_start(date(2028, 2, 29), "football"), date(2023, 2, 28))
         for sport in ("football", "nhl", "mlb", "nfl", "tennis", "table_tennis"):
             self.assertEqual(history_start(date(2026, 12, 29), sport), date(2021, 12, 29))

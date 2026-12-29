@@ -36,6 +36,15 @@ def test_archive(browser, width):
     expect(page.locator("#intro")).to_contain_text("NBA" if width <= 850 else "Archivo")
     expect(page.locator(".st-view[data-screen='6']" if width <= 850 else ".st-view[data-screen='0']")).to_be_visible()
     expect(page.locator(".dock a")).to_have_attribute("href","/jornada/?liga=nba")
+    expect(page.locator("#nba-window-note")).to_contain_text("Ventana NBA activa")
+    assert not any("Archivo anterior" in x for x in page.locator("#campaign option").all_text_contents())
+    page.locator("#nba-legacy-toggle").click()
+    old=page.locator("#campaign option").filter(has_text="Archivo anterior").first
+    expect(old).to_be_attached()
+    page.locator("#campaign").select_option(old.get_attribute("value"))
+    expect(page.locator("#nba-window-note")).to_contain_text("fuera de la ventana NBA activa")
+    page.locator("#nba-legacy-toggle").click()
+    expect(page.locator("#nba-window-note")).to_contain_text("Ventana NBA activa")
     no_overflow(page)
     assert not errors, errors
     page.close()

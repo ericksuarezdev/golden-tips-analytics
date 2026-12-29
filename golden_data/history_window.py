@@ -15,3 +15,8 @@ def history_start(today, sport):
         return today.replace(year=today.year - 5)
     except ValueError:  # Leap day.
         return today.replace(year=today.year - 5, day=28)
+
+def nba_seasons(today):
+    """Active labels, newest first; no substitution by older available data."""
+    first=history_start(today,"nba").year
+    return [f"{year}-{(year+1)%100:02d}" for year in range(first+2,first-1,-1)]

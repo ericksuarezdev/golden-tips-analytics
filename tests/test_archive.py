@@ -55,7 +55,13 @@ class ArchiveTests(unittest.TestCase):
 
     def test_coverage_and_validation(self):
         seed(self.target)
-        groups = self.get("seasons").json["seasons"]
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        from golden_data.history_window import nba_seasons, history_start
+        payload=self.get("seasons").json
+        today=datetime.now(ZoneInfo("America/Bogota")).date()
+        self.assertEqual(payload["nba_window"],{"start":history_start(today,"nba").isoformat(),"seasons":nba_seasons(today)})
+        groups = payload["seasons"]
         self.assertEqual(len(groups), 36)
         self.assertEqual(sum(r["total"] for r in groups), 17711)
         data = self.get("season?league=epl&season=2024-25").json
