@@ -346,6 +346,111 @@ const goldenTracker = (() => {
     node(panel,"small","No es una probabilidad de victoria ni una señal de apuesta. Depende de la cobertura del archivo; no compara distintas ligas.");
     return panel;
   }
+  // Vecinos históricos basados únicamente en la información anterior a cada fecha.
+  function similarHistory(games,ids,day,nba){
+    const recent=new Map(),candidates=[],msDay=86400000;
+    const cut=Date.parse(day);
+    const ordered=games.filter(m=>m.day<day).slice().sort((a,b)=>
+      a.day.localeCompare(b.day)||a.h.localeCompare(b.h)||a.a.localeCompare(b.a));
+    function form(t,d){
+      const rows=recent.get(t)||[];
+      if(rows.length<5||Date.parse(d)-Date.parse(rows[0].day)>60*msDay)return null;
+      let scored=0,allowed=0,formRate=0;
+      for(const m of rows){
+        const [x,y]=m.h===t?[m.hg,m.ag]:[m.ag,m.hg];
+        scored+=x;allowed+=y;formRate+=x>y?1:x===y?1/3:0;
+      }
+      return [scored/5,allowed/5,formRate/5];
+    }
+    function vector(h,a,d){
+      const home=form(h,d),away=form(a,d);
+      return h!==a&&home&&away?[...home,...away]:null;
+    }
+    for(let i=0;i<ordered.length;){
+      const d=ordered[i].day,start=i;
+      // Primero capturar características de TODA la jornada; luego actualizar resultados.
+      while(i<ordered.length&&ordered[i].day===d){
+        const m=ordered[i++],age=(cut-Date.parse(d))/msDay;
+        if(age>0&&age<=365){
+          const features=vector(m.h,m.a,d);
+          if(features)candidates.push({m,features});
+        }
+      }
+      for(let j=start;j<i;j++){
+        const m=ordered[j];
+        for(const t of [m.h,m.a]){
+          const rows=recent.get(t)||[];
+          rows.push(m);
+          if(rows.length>5)rows.shift();
+          recent.set(t,rows);
+        }
+      }
+    }
+    const target=vector(ids[0],ids[1],day);
+    if(!target||!candidates.length)return {target,eligible:candidates.length,matches:[]};
+    // Escalas estimadas exclusivamente en los candidatos anteriores al partido.
+    // Suelos para no amplificar ruido cuando la variación observada es mínima.
+    const scales=target.map((_,j)=>{
+      const mean=candidates.reduce((s,c)=>s+c.features[j],0)/candidates.length;
+      const sd=Math.sqrt(candidates.reduce((s,c)=>s+(c.features[j]-mean)**2,0)/candidates.length);
+      return Math.max(sd,j%3===2?0.15:nba?5:0.5);
+    });
+    const ranked=candidates.map(c=>({...c,distance:Math.sqrt(c.features.reduce((s,v,j)=>s+((v-target[j])/scales[j])**2,0)/target.length)}))
+      .filter(c=>c.distance<=1).sort((a,b)=>a.distance-b.distance||
+        b.m.day.localeCompare(a.m.day)||a.m.h.localeCompare(b.m.h)||a.m.a.localeCompare(b.m.a));
+    return {target,eligible:candidates.length,matches:ranked.slice(0,30)};
+  }
+  function similarPanel(box,data,ids,nba,day){
+    const panel=node(box,"section","","similarPanel");
+    node(panel,"h3","Golden Similar · Partidos similares");
+    node(panel,"small","Misma liga · 365 días anteriores · Forma previa de 5 partidos por equipo");
+    const sample=similarHistory(data.games,ids,day,nba);
+    if(data.partial)node(panel,"small","Archivo parcial · Los casos pueden cambiar al recuperar temporadas.","draw");
+    if(!sample.target){
+      node(panel,"p","Sin comparación disponible: se necesitan cinco partidos por equipo en los 60 días anteriores.");
+      return panel;
+    }
+    const n=sample.matches.length;
+    node(panel,"small",n+" casos seleccionados de "+sample.eligible+" evaluables.");
+    if(n<10){
+      node(panel,"p","Menos de 10 casos suficientemente parecidos. No se calculan frecuencias.");
+      return panel;
+    }
+    const rows=sample.matches.map(c=>c.m);
+    const home=rows.filter(m=>m.hg>m.ag).length,away=rows.filter(m=>m.hg<m.ag).length;
+    const distribution=nba?[["Local",home],["Visitante",away]]:[["Local",home],["Empate",n-home-away],["Visitante",away]];
+    const cards=node(panel,"div","","similarCards");
+    distribution.forEach(([label,count])=>{
+      const card=node(cards,"div",label);
+      node(card,"strong",Math.round(100*count/n)+" %");
+      node(card,"small",count+"/"+n);
+    });
+    const avg=rows.reduce((s,m)=>s+m.hg+m.ag,0)/n;
+    node(panel,"p","Total medio observado · "+avg.toFixed(1)+" "+(nba?"puntos":"goles"));
+    if(!nba){
+      const btts=rows.filter(m=>m.hg>0&&m.ag>0).length;
+      const over=rows.filter(m=>m.hg+m.ag>2.5).length;
+      node(panel,"p","Ambos marcaron · "+btts+"/"+n+"  |  Más de 2,5 goles · "+over+"/"+n);
+    }
+    node(panel,"small","Frecuencias históricas de los vecinos, no probabilidades calibradas del próximo partido.");
+    const detail=node(panel,"details");
+    node(detail,"summary","Ver "+n+" partidos y método");
+    const table=node(detail,"table");
+    const headers=node(node(table,"thead"),"tr");
+    ["Fecha / encuentro","Final","Distancia"].forEach(t=>node(headers,"th",t).setAttribute("scope","col"));
+    const body=node(table,"tbody");
+    sample.matches.forEach(({m,distance})=>{
+      const row=node(body,"tr");
+      const name=node(row,"td",m.home+" – "+m.away);
+      node(name,"small",date(m.day));
+      node(row,"td",m.hg+"–"+m.ag);
+      node(row,"td",distance.toFixed(2));
+    });
+    node(detail,"p","Se comparan seis variables: medias a favor y en contra e índice de resultados (victoria=1, empate=1/3, derrota=0) para cada equipo, según su rol local o visitante en el encuentro; la forma incluye todas las sedes. Se necesitan cinco partidos en los 60 días previos. Solo se calculan características con fechas anteriores a cada encuentro.");
+    node(detail,"p","Distancia cuadrática media normalizada por la desviación de cada variable entre candidatos (suelo 0,15 para forma, "+(nba?"5 puntos":"0,5 goles")+" para marcadores). Menor distancia = más similitud. Máximo 1,00; hasta 30 casos, mínimo 10. En empate se prioriza la fecha más reciente. No ajusta por lesiones ni cambios de plantilla.");
+    node(panel,"small","Método experimental; casos relacionados entre sí y cobertura no completa pueden sesgar la muestra.");
+    return panel;
+  }
   function display(box,data,teams,nba,odds,day){
     const {games,loaded,partial,credits}=data;
     const [a,b]=teams.map(key);
@@ -376,6 +481,7 @@ const goldenTracker = (() => {
     if(!fresh[0].length || !fresh[1].length)
       node(score,"p","Sin partidos recientes en el archivo para "+teams.filter((_,i)=>!fresh[i].length).join(" y ")+".");
     const power=powerPanel(box,data,teams,[a,b],day);
+    const similar=similarPanel(box,data,[a,b],nba,day);
     node(box,"h3","Enfrentamientos directos · H2H");
     node(box,"small",(nba?"NBA · Fase regular":"Liga seleccionada")+" · "+(loaded.join(" · ")||"Sin temporadas disponibles"));
     if(partial)node(box,"small","Carga parcial. Faltan temporadas por consultar.");
@@ -438,7 +544,7 @@ const goldenTracker = (() => {
     });
     const links=document.createElement("div");
     links.className="jumpLinks";
-    for(const [label,target] of [["Comparar",compare],["Fuerza",power],["Recomendaciones",note],...(leaders?[["Jugadores",leaders]]:[]),["Forma",formTitle],["Cuotas",box.nextElementSibling]]){
+    for(const [label,target] of [["Comparar",compare],["Fuerza",power],["Similares",similar],["Recomendaciones",note],...(leaders?[["Jugadores",leaders]]:[]),["Forma",formTitle],["Cuotas",box.nextElementSibling]]){
       const jump=node(links,"button",label);
       jump.onclick=()=>{
         target.tabIndex=-1;
