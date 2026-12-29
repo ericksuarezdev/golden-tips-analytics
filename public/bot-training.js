@@ -3,6 +3,7 @@ const el=id=>document.getElementById(id);
 const int=new Intl.NumberFormat("es-CO",{maximumFractionDigits:0});
 const decimal=new Intl.NumberFormat("es-CO",{minimumFractionDigits:3,maximumFractionDigits:3});
 const percent=new Intl.NumberFormat("es-CO",{style:"percent",maximumFractionDigits:1});
+const relativePercent=new Intl.NumberFormat("es-CO",{style:"percent",maximumFractionDigits:2,signDisplay:"exceptZero"});
 const points=new Intl.NumberFormat("es-CO",{minimumFractionDigits:1,maximumFractionDigits:1});
 const names={epl:"Premier League",laliga:"La Liga",bundesliga:"Bundesliga",championship:"Championship",eredivisie:"Eredivisie",primeira:"Primeira Liga","serie-a":"Serie A","ligue-1":"Ligue 1",nba:"NBA regular","nba-playoffs":"NBA playoffs",nfl:"NFL",mlb:"MLB"};
 const sources={"openfootball-json":"OpenFootball","wiki-nba":"Wikipedia","nflverse":"nflverse","retrosheet":"Retrosheet"};
@@ -23,7 +24,8 @@ function bar(card,label,value,baseline){
     fill.style.width=(Math.min(1,Math.max(0,value))*100)+"%";
 }
 function stat(parent,label,value){
-    const d=append(parent,"div",label);
+    const d=append(parent,"div");
+    append(d,"span",label);
     append(d,"strong",value);
 }
 function pointGap(value,signed=false){
@@ -45,7 +47,7 @@ function renderScope(x){
         bar(card,"Brier · modelo",m.brier,false);bar(card,"Brier · referencia",m.baseline_brier,true);
         const scores=append(card,"div",null,"detail");
         stat(scores,"Log loss · modelo",decimal.format(m.log_loss));stat(scores,"Log loss · referencia",decimal.format(m.baseline_log_loss));
-        stat(scores,"Mejora Brier relativa",Number.isFinite(m.brier_skill)?percent.format(m.brier_skill):"—");
+        stat(scores,"Mejora Brier relativa",Number.isFinite(m.brier_skill)?relativePercent.format(m.brier_skill):"—");
         const lowerBrier=m.brier<m.baseline_brier,lowerLog=m.log_loss<m.baseline_log_loss;
         append(card,"p",x.status!=="evaluated"?"Métricas exploratorias: muestra por debajo del mínimo.":
             lowerBrier&&lowerLog?"Menor error retrospectivo en ambas métricas":
