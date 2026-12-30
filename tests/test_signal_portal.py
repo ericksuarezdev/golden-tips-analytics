@@ -69,9 +69,10 @@ class SignalPortalTests(unittest.TestCase):
 
     def test_personal_navigation_marker(self):
         home = self.client.get("/", headers=self.headers)
-        self.assertEqual(home.status_code, 302)
-        self.assertEqual(home.headers["Location"], "/signals/trends/")
-        workspace = self.client.get(home.headers["Location"], headers=self.headers)
+        self.assertEqual(home.status_code, 200)
+        self.assertIn(b'href="/signals/trends/"', home.data)
+        self.assertEqual(self.client.get("/signals/trends/").status_code, 401)
+        workspace = self.client.get("/signals/trends/", headers=self.headers)
         self.assertEqual(workspace.status_code, 200)
         self.assertIn(b'Centro de an', workspace.data)
         response = self.client.get("/archivo/", headers=self.headers)
