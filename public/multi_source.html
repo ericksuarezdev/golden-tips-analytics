@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="es-CO"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Golden Data · {{ titles[scope] }}</title>
+<title>Golden Data · {{ titles[scope] }}</title>{% if golden_mark %}<link rel="icon" href="{{ golden_mark }}">{% endif %}
 <link rel="stylesheet" href="/archivo/stitch-theme.css">
 <style>
 *{box-sizing:border-box}body{margin:0 auto;max-width:1120px;padding:20px;background:#0c1117;color:#eef3f9;font:14px/1.5 Inter,system-ui,sans-serif}
@@ -23,8 +23,8 @@ details{margin:9px 0;padding:10px 14px}summary{cursor:pointer;color:#f5cc68;font
 .duel i{height:5px;border-radius:4px;background:#ffda83;display:block;margin:5px 0 0 auto}.duel strong:last-child i{background:#83e5db;margin-left:0}
 .jump{display:inline-flex;align-items:center;min-height:44px;margin-right:16px}
 @media(max-width:600px){.versus{grid-template-columns:minmax(0,1fr)}.duo b{font-size:15px}.versus select{font-size:16px}}
-</style></head><body>
-<header><a href="/?sport={{ 'nba' if scope=='nba' else 'football' }}">← Golden Tips</a><a href="/jornada/?liga={{ scope if not german else 'epl' }}">Jornada y cuotas{% if german %} · Premier League{% endif %}</a><b>Golden Data</b></header>
+.gt-brand{display:inline-flex!important;align-items:center!important;gap:9px!important;line-height:1.08!important;text-decoration:none!important;text-align:left;flex:none;max-width:100%;color:#f1f5f9!important}.gt-brand img{width:43px;height:43px;object-fit:contain;border-radius:10px;flex:none}.gt-brand strong{display:block;font-size:18px!important;font-weight:850;color:#f1f5f9!important;letter-spacing:.06em!important}.gt-brand small{display:block;font-size:9px!important;color:#e8bd59!important;font-weight:750;letter-spacing:.14em!important;margin-top:4px;white-space:nowrap}.gt-brand:hover strong{color:#e8bd59!important}.gt-brand:focus-visible{outline:2px solid #e8bd59;outline-offset:3px}@media(max-width:440px){.gt-brand img{width:36px;height:36px}.gt-brand strong{font-size:15px!important}.gt-brand small{font-size:8px!important}}</style></head><body>
+<header><a class="gt-brand" href="{{ golden_home|default('/') }}">{% if golden_mark %}<img alt="" src="{{ golden_mark }}" width="45" height="45">{% endif %}<span><strong>GOLDEN</strong><small>TIPS ANALYTICS</small></span></a><a href="/jornada/?liga={{ scope if not german else 'epl' }}">Jornada y cuotas{% if german %} · Premier League{% endif %}</a><b>Golden Data</b></header>
 <h1>{{ titles[scope] }}</h1>
 <p>Datos complementarios · Captura {{ stamp(captured) }} (hora de Colombia)</p>
 <nav aria-label="Competición">{% for key,label in titles.items() %}<a href="/datos/?liga={{ key }}" {% if key==scope %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
