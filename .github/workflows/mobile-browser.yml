@@ -48,3 +48,6 @@ jobs:
 
       - name: Test Golden Trends on mobile and desktop with synthetic fixtures
         run: python tests/browser/check_trends.py
+
+      - name: Test searchable home dashboard and chart values
+        run: python tests/browser/check_home_dashboard.py
