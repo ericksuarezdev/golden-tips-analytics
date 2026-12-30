@@ -112,19 +112,37 @@ def _private_headers(headers):
     return clean
 
 
-def protect_personal(app, *, clock=monotonic):
-    """Return the original app if disabled; fail at startup on unsafe config."""
+def protect_personal(app, *, clock=monotonic, landing_page=None):
+    """Fail closed; optionally serve an explicitly supplied static public landing."""
     if not personal_mode_enabled():
         return app
     password = os.environ.get("APP_PASSWORD", "")
     if not 12 <= len(password) <= 256 or not password.strip():
         raise RuntimeError("Personal mode requires APP_PASSWORD with 12–256 characters.")
+    if landing_page is not None and not isinstance(landing_page, bytes):
+        raise TypeError("landing_page must contain static HTML bytes.")
     expected = password.encode("utf-8")
     limiter = _AttemptLimiter(clock)
 
     def guarded(environ, start_response):
         method = environ.get("REQUEST_METHOD", "")
-        # Only the established health URL, and only read-only requests, is exempt.
+        # Exact, queryless root serves only the static opt-in welcome.
+        # No downstream application dispatch or user/provider history.
+        if (landing_page is not None and environ.get("PATH_INFO") == "/"
+                and not environ.get("SCRIPT_NAME") and not environ.get("QUERY_STRING")
+                and method in {"GET", "HEAD"}):
+            start_response("200 OK", [
+                ("Content-Type", "text/html; charset=utf-8"),
+                ("Content-Length", str(len(landing_page))),
+                ("Cache-Control", "no-store"),
+                ("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; "
+                 "base-uri 'none'; frame-ancestors 'none'; form-action 'none'"),
+                ("Referrer-Policy", "no-referrer"),
+                ("X-Content-Type-Options", "nosniff"),
+                ("X-Frame-Options", "DENY"),
+            ])
+            return [] if method == "HEAD" else [landing_page]
+        # Only the established health URL is otherwise exempt.
         is_health = (environ.get("PATH_INFO") == "/api/health"
                      and method in {"GET", "HEAD"})
         if not is_health:

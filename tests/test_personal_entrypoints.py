@@ -32,17 +32,25 @@ class PersonalEntrypointTests(unittest.TestCase):
             # Fresh namespace, without changing the imported run module in other tests.
             standalone = runpy.run_path(str(ROOT / "run.py"))["app"]
         client = Client(standalone, Response)
-        for path in ("/", "/jornada/", "/datos/", "/archivo/golden-data/seasons",
+        for path in ("/?sport=nba", "/index.html", "/signals/trends/", "/jornada/", "/datos/", "/archivo/golden-data/seasons",
                      "/radar/", "/beta/"):
             with self.subTest(path=path):
                 response = client.get(path)
                 self.assertEqual(response.status_code, 401)
                 self.assertEqual(response.headers["Cache-Control"], "private, no-store")
         self.assertEqual(client.get("/api/health").status_code, 200)
-        home = client.get("/", headers={"Authorization": authorization()})
-        self.assertEqual(home.status_code, 302)
-        self.assertEqual(home.headers["Location"], "/signals/trends/")
-        self.assertEqual(home.headers["Cache-Control"], "private, no-store")
+        home = client.get("/")
+        self.assertEqual(home.status_code, 200)
+        self.assertIn("Iniciar sesión", home.get_data(as_text=True))
+        self.assertIn('href="/signals/trends/"', home.get_data(as_text=True))
+        self.assertNotIn("WWW-Authenticate", home.headers)
+        self.assertEqual(home.headers["Cache-Control"], "no-store")
+        self.assertEqual(client.head("/").data, b"")
+        self.assertEqual(client.post("/").status_code, 401)
+        owner_home = client.get("/", headers={"Authorization": authorization()})
+        self.assertEqual(owner_home.data, home.data)
+        with patch.dict(os.environ, {"GOLDEN_PERSONAL_MODE": "1", "APP_PASSWORD": PASSWORD}):
+            self.assertEqual(client.get("/signals/trends/", headers={"Authorization": authorization()}).status_code, 200)
         response = client.get("/radar/", headers={"Authorization": authorization()})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["Cache-Control"], "private, no-store")

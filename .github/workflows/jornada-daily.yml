@@ -47,10 +47,15 @@ jobs:
           set -euo pipefail
           base='https://golden-tips-analytics-v8.onrender.com'
           headers="$RUNNER_TEMP/golden-private-response.headers"
-          trap 'rm -f "$headers"' EXIT
+          trap 'rm -f "$headers" "$RUNNER_TEMP/golden-welcome.html"' EXIT
+          # The static welcome is intentionally public; its destination is protected.
+          curl --disable --proto '=https' --fail --silent --show-error --max-time 10 \
+            --max-redirs 0 --max-filesize 65536 --output "$RUNNER_TEMP/golden-welcome.html" "$base/"
+          grep -Fq 'Iniciar sesión' "$RUNNER_TEMP/golden-welcome.html"
+          rm -f "$RUNNER_TEMP/golden-welcome.html"
           # GET only; no credentials, redirects or protected response bodies in logs.
           routes=(
-            '/' '/jornada/' '/datos/' '/archivo/historial/' '/archivo/golden-data/seasons' '/archivo/golden-data/references'
+            '/signals/trends/' '/jornada/' '/datos/' '/archivo/historial/' '/archivo/golden-data/seasons' '/archivo/golden-data/references'
             '/radar/' '/beta/' '/signals/' '/signals/journal/'
             '/api/analytics/signals/journal/events' '/api/analytics/signals/journal/metrics'
             '/signals/training/status' '/signals/training/nba-market-audit'
