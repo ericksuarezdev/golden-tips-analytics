@@ -33,7 +33,7 @@ def private_only():
 def headers(response):
     response.headers["Content-Security-Policy"] = (
         "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; "
-        "connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+        "connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Cache-Control"] = "private, no-store"
@@ -221,6 +221,16 @@ def nba_market_audit():
     if result is None:
         return jsonify(status="pending", source_mode="owner_aggregate_cache")
     return jsonify(result)
+
+
+@portal.get("/signals/home/")
+def home_page():
+    return send_from_directory(ROOT, "home.html", conditional=False)
+
+
+@portal.get("/signals/home.js")
+def home_script():
+    return send_from_directory(ROOT, "home.js", conditional=False)
 
 
 @portal.get("/signals/trends/")
