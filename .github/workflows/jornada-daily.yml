@@ -50,7 +50,7 @@ jobs:
           trap 'rm -f "$headers"' EXIT
           # GET only; no credentials, redirects or protected response bodies in logs.
           routes=(
-            '/' '/jornada/' '/datos/' '/archivo/historial/' '/archivo/golden-data/seasons'
+            '/' '/jornada/' '/datos/' '/archivo/historial/' '/archivo/golden-data/seasons' '/archivo/golden-data/references'
             '/radar/' '/beta/' '/signals/' '/signals/journal/'
             '/api/analytics/signals/journal/events' '/api/analytics/signals/journal/metrics'
             '/signals/training/status' '/signals/training/nba-market-audit'

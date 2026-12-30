@@ -1,7 +1,7 @@
 """Owner-only view of reviewed Golden Data finals; no provider calls or writes."""
 import logging
 import os
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from flask import abort, jsonify, request
@@ -70,6 +70,63 @@ def read_references(target, league, before, today):
             "status": "available" if matches else "empty"}
 
 
+def recent_snapshot(snapshot, league, before, now):
+    """Separate, cached SportScore finals. Never combine them into the reference sample."""
+    unavailable = {"status": "unavailable"}
+    if not isinstance(snapshot, dict) or league not in SOURCES:
+        return unavailable
+    bog = ZoneInfo("America/Bogota")
+    try:
+        captured = datetime.fromisoformat(snapshot["captured"].replace("Z", "+00:00"))
+        if captured.tzinfo is None or now.tzinfo is None:
+            return unavailable
+        captured = captured.astimezone(timezone.utc)
+        now = now.astimezone(timezone.utc)
+        if not now - timedelta(hours=36) <= captured <= now:
+            return unavailable
+        if captured.astimezone(bog).date() > before:
+            return unavailable
+        games = snapshot["games"]
+        if not isinstance(games, list) or len(games) > 1500:
+            return unavailable
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return unavailable
+    nba = league == "nba"
+    lookback = 60 if nba else 15
+    active = history_start(now.astimezone(bog).date(), "nba" if nba else "football")
+    matches = []
+    for game in games:
+        try:
+            if game.get("status") != "finished":
+                continue
+            kickoff = datetime.fromisoformat(game["start"].replace("Z", "+00:00"))
+            if kickoff.tzinfo is None or not captured-timedelta(days=lookback) <= kickoff <= captured:
+                continue
+            day = kickoff.astimezone(bog).date()
+            if not active <= day < before:
+                continue
+            home, away = game["home"], game["away"]
+            if not all(isinstance(t,str) and 0 < len(t.strip()) <= 120 and t.isprintable() for t in (home,away)):
+                continue
+            if home.strip().casefold() == away.strip().casefold():
+                continue
+            score = game["score"]
+            if not isinstance(score,list) or len(score)!=2 or not all(
+                    type(v) is int and 0 <= v <= (300 if nba else 40) for v in score):
+                continue
+            if nba and (min(score)==0 or score[0]==score[1]):
+                continue
+            y=day.year-(day.month<7)
+            matches.append({"day":day.isoformat(),"home":home.strip(),"away":away.strip(),
+                            "hg":score[0],"ag":score[1],"season":f"{y}-{(y+1)%100:02d}",
+                            "status":"finished"})
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+    return {"status":"available" if matches else "empty","matches":matches,
+            "captured":captured.isoformat(),"start":active.isoformat(),
+            "partial":snapshot.get("partial") is not False,"lookback":lookback}
+
+
 def reference_finals():
     if not personal_mode_enabled():
         abort(404)
@@ -84,9 +141,20 @@ def reference_finals():
     target = os.getenv("GOLDEN_DAY_DATABASE_URL") or os.getenv("DATABASE_URL", "")
     if not is_postgres(target):
         return jsonify(status="unavailable"), 503
+    now = datetime.now(timezone.utc)
+    today = now.astimezone(ZoneInfo("America/Bogota")).date()
     try:
-        today = datetime.now(ZoneInfo("America/Bogota")).date()
-        return jsonify(**read_references(target, league, before, today))
+        payload = read_references(target, league, before, today)
     except Exception as exc:
         LOG.warning("Matchday reference history: %s", type(exc).__name__)
-        return jsonify(status="unavailable"), 503
+        payload = {"status":"unavailable"}
+    try:
+        # Existing read-only cache and enable flags; no scheduling or provider requests.
+        from golden_data.multi_source import get_snapshot
+        payload["recent"] = recent_snapshot(get_snapshot(league, now), league, before, now)
+    except Exception as exc:
+        LOG.warning("Matchday supplemental history: %s", type(exc).__name__)
+        payload["recent"] = {"status":"unavailable"}
+    if payload["status"] == "unavailable" and payload["recent"]["status"] != "available":
+        return jsonify(payload), 503
+    return jsonify(payload)

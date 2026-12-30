@@ -184,6 +184,7 @@ const goldenTracker = (() => {
     const candidate=refResult.status==="fulfilled"?refResult.value:null;
     const reference=candidate&&["available","empty"].includes(candidate.status)&&
       Array.isArray(candidate.matches)?candidate:null;
+    const recent=candidate?.recent?.status==="available"&&Array.isArray(candidate.recent.matches)?candidate.recent:null;
     const {seasons=[],nba_window=reference?.window}=archive;
     const nba=league==="nba";
     const expected=nba?(Array.isArray(nba_window?.seasons)?nba_window.seasons.filter(y=>day>=y.slice(0,4)+"-07-01"):[]):null;
@@ -209,10 +210,10 @@ const goldenTracker = (() => {
         entries.push({match,year:match.season,reference:true});
       });
     }
-    if(!reference&&(archiveResult.status!=="fulfilled"||(years.length&&!archiveLoaded)))throw Error("archivo");
+    if(!reference&&!recent&&(archiveResult.status!=="fulfilled"||(years.length&&!archiveLoaded)))throw Error("archivo");
     const {games,conflicts,referenceCount}=reconcileGames(entries,nba,day,nba_window?.start);
     games.forEach(m=>{if(m.reference)loaded.add(m.year)});
-    return {squads,games,credits,loaded:[...loaded].sort().reverse(),referenceCount,conflicts,
+    return {squads,games,credits,loaded:[...loaded].sort().reverse(),referenceCount,conflicts,recent,
       referenceStatus:reference?.status||"unavailable",
       partial:archiveResult.status!=="fulfilled"||archiveLoaded<years.length||
         !reference||conflicts>0||(nba&&(!expected.length||expected.some(y=>!loaded.has(y))))};
@@ -611,6 +612,38 @@ const goldenTracker = (() => {
     node(panel,"small","Método experimental; casos relacionados entre sí y cobertura no completa pueden sesgar la muestra.");
     return panel;
   }
+  function recentSourcePanel(box,data,teams,ids,nba,day){
+    if(!data.recent)return null;
+    const panel=node(box,"section","","recentSource");
+    node(panel,"h3","Forma reciente · SportScore");
+    const when=new Date(data.recent.captured);
+    const stamp=Number.isFinite(when.getTime())?when.toLocaleString("es-CO",{timeZone:"America/Bogota",dateStyle:"short",timeStyle:"short"}):"Fecha no disponible";
+    node(panel,"small","Caché de "+data.recent.lookback+" días · Actualizada "+stamp+" (Colombia)"+(data.recent.partial?" · Cobertura parcial":""));
+    const entries=data.recent.matches.map(match=>({match,year:match.season}));
+    const {games,conflicts}=reconcileGames(entries,nba,day,data.recent.start);
+    const samples=ids.map(t=>games.filter(g=>g.h===t||g.a===t).slice(0,5));
+    const grid=node(panel,"div","","formGrid");
+    samples.forEach((list,i)=>{
+      const t=ids[i],col=node(grid,"div",teams[i]);
+      node(col,"small",list.length?list.length+" registros recientes":"Sin registros en esta fuente");
+      if(!list.length)return;
+      let wins=0,own=0,rival=0;
+      for(const g of list){
+        const local=g.h===t,[x,y]=local?[g.hg,g.ag]:[g.ag,g.hg];
+        wins+=Number(x>y);own+=x;rival+=y;
+        const row=node(col,"small");
+        node(row,"b",(x>y?"V ":x<y?"D ":"E ")+x+" – "+y,x>y?"win":x<y?"loss":"draw");
+        node(row,"span",(local?"vs. ":"en ")+(local?g.away:g.home));
+        node(row,"div",date(g.day));
+      }
+      const f=n=>(n/list.length).toLocaleString("es-CO",{maximumFractionDigits:1});
+      node(col,"small",wins+"/"+list.length+" victorias · Media "+f(own)+" a favor / "+f(rival)+" en contra.","recentSourceMean");
+    });
+    if(conflicts)node(panel,"small",conflicts+" encuentros excluidos por discrepancia interna.","draw");
+    node(panel,"small","Muestra independiente. No se mezcla con la referencia, Golden Power, Golden Similar ni las tendencias anteriores.");
+    node(panel,"a","Fuente: SportScore").href="https://sportscore.com/";
+    return panel;
+  }
   function display(box,data,teams,nba,odds,day){
     const {games,loaded,partial,credits}=data;
     const [a,b]=teams.map(key);
@@ -690,6 +723,7 @@ const goldenTracker = (() => {
     }
     node(note,"small","Orientación estadística. El mercado y el historial no garantizan el resultado.");
     if(nba)node(note,"a","Comparar jugadores recientes ↗").href="/datos/?liga=nba#comparar";
+    const recentSource=recentSourcePanel(box,data,teams,[a,b],nba,day);
     const compare=trends(box,games,teams,nba,day,loaded);
     const leaders=nba && window.goldenLeaders?.(box,data.squads,teams,key);
     const formTitle=node(box,"h3","Últimos partidos registrados");
@@ -708,7 +742,7 @@ const goldenTracker = (() => {
     });
     const links=document.createElement("div");
     links.className="jumpLinks";
-    for(const [label,target] of [["Comparar",compare],["Tendencias",compare.querySelector(".teamMarket")],["Fuerza",power],["Similares",similar],["Recomendaciones",note],...(leaders?[["Jugadores",leaders]]:[]),["Forma",formTitle],["Cuotas",box.nextElementSibling]]){
+    for(const [label,target] of [["Comparar",compare],["Tendencias",compare.querySelector(".teamMarket")],...(recentSource?[["Forma reciente",recentSource]]:[]),["Fuerza",power],["Similares",similar],["Recomendaciones",note],...(leaders?[["Jugadores",leaders]]:[]),["Forma",formTitle],["Cuotas",box.nextElementSibling]]){
       const jump=node(links,"button",label);
       jump.onclick=()=>{
         target.tabIndex=-1;

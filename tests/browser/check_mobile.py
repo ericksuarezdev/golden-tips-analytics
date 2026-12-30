@@ -90,9 +90,22 @@ def test_tracker(browser, width):
     games=[dict(day=(kickoff.date()-timedelta(days=n)).isoformat(),home=game["home"],
                 away=game["away"],hg=2,ag=1,status="finished") for n in (5,10,15,15,0)]
     page.route(BASE+"/archivo/golden-data/season?*",lambda r:r.fulfill(json={"matches":games}))
+    recent_day=(kickoff.date()-timedelta(days=4)).isoformat()
+    page.route(BASE+"/archivo/golden-data/references?*",lambda r:r.fulfill(json={
+        "status":"empty","matches":[],"credits":[],
+        "recent":{"status":"available","start":"2020-01-01","captured":now.isoformat(),
+                  "partial":True,"lookback":15,"matches":[{
+                    "day":recent_day,"home":game["home"],"away":game["away"],"hg":7,"ag":1,
+                    "status":"finished","season":f"{y}-{str(y+1)[-2:]}"}]}
+    }))
+
     page.goto(BASE+"/jornada/?liga=epl")
     page.locator(".gameCard summary").click()
     expect(page.locator(".coverageScore strong")).to_have_text("48 / 100")
+    expect(page.locator(".recentSource")).to_contain_text("SportScore")
+    expect(page.locator(".recentSource").locator(".formGrid b").first).to_have_text("V 7 – 1")
+    expect(page.locator(".recentSource")).to_contain_text("Muestra independiente")
+
     expect(page.locator(".note")).to_contain_text("3 partidos recientes")
     expect(page.locator(".powerPanel")).to_contain_text("Fuerza no disponible")
     expect(page.locator(".similarPanel")).to_contain_text("Sin comparación disponible")
