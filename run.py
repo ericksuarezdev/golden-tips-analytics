@@ -6,6 +6,7 @@ import json
 import os
 import re
 from personal_access import personal_mode_enabled, protect_personal
+from golden_brand import MARK
 
 PERSONAL_MODE = personal_mode_enabled()
 
@@ -25,6 +26,14 @@ PAGE = Path(__file__).with_name("public").joinpath("index.html").read_bytes().re
 RADAR = Path(__file__).with_name("public").joinpath("radar.html").read_bytes().replace(
     b'<main>', b'<main><a style="display:block;color:#ffd700;padding:12px" href="/">&larr; Golden Tips</a>', 1
 ).replace(b'let view="home",', b'let view="radar",', 1)
+if PERSONAL_MODE:
+    # Refresh legacy views too; retain their existing routes and functionality.
+    def rebrand_legacy(page):
+        image = ('<img alt="Golden" width="48" height="48" src="' + MARK + '">').encode("ascii")
+        page = re.sub(rb'(<button class="brand" data-view="home">)(?:<img[^>]+>|<svg[^>]*>.*?</svg>)',
+                      lambda match: match.group(1) + image, page, count=1, flags=re.DOTALL)
+        return page.replace(b'<main>', b'<main><a style="display:block;padding:12px;color:#e8bd59;font-weight:750" href="/signals/home/">Inicio de Golden &rarr;</a>', 1)
+    PAGE, RADAR = rebrand_legacy(PAGE), rebrand_legacy(RADAR)
 RADAR_GZ = gzip.compress(RADAR, compresslevel=6)
 COMPRESSED = gzip.compress(PAGE, compresslevel=6)
 POLICY = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
@@ -40,7 +49,7 @@ def public_app(environ, start_response):
     # Golden Personal opens the actual analysis workspace; archive links with a
     # sport query remain backward compatible and /archivo/ stays available.
     if PERSONAL_MODE and path in ("/", "/index.html") and method in ("GET", "HEAD") and not environ.get("QUERY_STRING"):
-        start_response("302 Found", [("Location", "/signals/trends/"), ("Content-Length", "0")])
+        start_response("302 Found", [("Location", "/signals/home/"), ("Content-Length", "0")])
         return []
     if path in ('/', '/index.html', '/jornada/', '/copas/', '/datos/', '/archivo') or path.startswith('/archivo/'):
         from public_archive import archive
