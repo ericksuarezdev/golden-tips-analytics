@@ -214,14 +214,14 @@ def test_welcome(browser, width):
     page=browser.new_page(viewport={"width":width,"height":844})
     welcome=(Path(__file__).resolve().parents[2]/"public"/"welcome.html").read_text()
     page.route(BASE+"/",lambda r:r.fulfill(status=200,content_type="text/html; charset=utf-8",body=welcome))
-    page.route(BASE+"/signals/trends/",lambda r:r.fulfill(status=401,body="Authentication required."))
+    page.route(BASE+"/signals/home/",lambda r:r.fulfill(status=401,body="Authentication required."))
     page.goto(BASE+"/")
     expect(page.get_by_role("heading",level=1)).to_be_visible()
     expect(page.get_by_role("link",name="Iniciar sesión")).to_be_visible()
-    expect(page.get_by_role("link",name="Iniciar sesión")).to_have_attribute("href","/signals/trends/")
+    expect(page.get_by_role("link",name="Iniciar sesión")).to_have_attribute("href","/signals/home/")
     expect(page.get_by_text("Sin datos reales",exact=False)).to_be_visible()
     no_overflow(page)
-    with page.expect_response(lambda r:r.url==BASE+"/signals/trends/") as result:
+    with page.expect_response(lambda r:r.url==BASE+"/signals/home/") as result:
         page.get_by_role("link",name="Iniciar sesión").click()
     assert result.value.status==401
     page.close()

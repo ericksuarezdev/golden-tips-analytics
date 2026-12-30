@@ -1,9 +1,11 @@
 """Read-only public archive. No private Flask routes or provider databases."""
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
 from flask import Flask, Response, abort, request, send_from_directory
 from personal_access import personal_mode_enabled, protect_personal
+from golden_brand import MARK
 from golden_data.bootstrap import seed
 from golden_data.matchday import matchday
 from golden_data.matchday_reference import reference_finals
@@ -35,6 +37,14 @@ def snapshot_target():
                 path.replace(target)
                 archive.config["SNAPSHOT_DB"] = str(target)
         return archive.config["SNAPSHOT_DB"]
+
+
+@archive.context_processor
+def golden_identity():
+    # This selects only a navigation URL; the startup WSGI boundary still
+    # validates personal mode and protects all real routes independently.
+    # Synthetic legacy rendering can temporarily set RENDER without personal mode.
+    return {"golden_mark": MARK, "golden_home": "/signals/home/" if os.getenv("GOLDEN_PERSONAL_MODE") == "1" else "/"}
 
 
 @archive.before_request

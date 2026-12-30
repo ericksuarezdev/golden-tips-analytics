@@ -10,7 +10,7 @@ const crest=name=>{
  return `<span class="crest" style="--h:${hue}" aria-hidden="true">${esc(code.toUpperCase())}</span>`;
 };
 const monogram=name=>'<span class="monogram" aria-hidden="true">'+esc(name.replace(/\b(FC|CF|AC|SC|AFC)\b/g,"").trim().split(/\s+/).filter(s=>s!=="&").slice(0,2).map(s=>s[0]).join("").toUpperCase()||name.slice(0,2))+'</span>';
-const logo=()=>`<a href="/" class="logo"><img alt="" src="${document.querySelector('link[rel=icon]').href}"><span>GOLDEN TIPS<small>ANALYTICS</small></span></a>`;
+const logo=()=>`<a href="${document.body.dataset.personalMode==="1"?"/signals/home/":"/"}" class="logo"><img alt="" src="${document.querySelector('link[rel=icon]').href}"><span>GOLDEN<small>TIPS ANALYTICS</small></span></a>`;
 let selectResult,updateRecent,refreshView,matchIndex=0,activeGroup="",lookup=[],updateCompare;
 function chart(values,base){
  const max=Math.max(...values,base,1)*1.12;

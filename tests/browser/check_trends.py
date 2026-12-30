@@ -70,12 +70,34 @@ def main():
                             for suffix in ("options","catalog","series","props","board","player-profile"):
                                 assert unauth.request.get(url+suffix).status==401
                             assert unauth.request.get(url.replace("trends/","portraits/bey.jpg")).status==401
+                            assert unauth.request.get(url.replace("trends/","home/")).status==401
+                            assert unauth.request.get(url.replace("trends/","home.js")).status==401
                             unauth.close()
                             for width in (320,390,1440):
                                 context=browser.new_context(viewport={"width":width,"height":950},
                                     http_credentials={"username":"admin","password":PASSWORD})
                                 page=context.new_page();errors=[]
                                 page.on("pageerror",lambda error:errors.append(str(error)))
+                                # Real authenticated new dashboard and deep link, using persisted synthetic data.
+                                page.goto(url.replace("trends/","home/"))
+                                expect(page.get_by_role("heading",name="Tu centro deportivo")).to_be_visible()
+                                expect(page.locator('[data-metric="pts"]')).to_be_visible()
+                                page.locator('[data-day="1"]').click()
+                                expect(page.locator("#board .trend").first).to_be_visible()
+                                page.locator('[data-metric="reb"]').click()
+                                expect(page.locator("#line")).to_have_value("5.5")
+                                expect(page.locator("#board .trend").first).to_be_visible()
+                                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+                                first=page.locator("#board .trend").first
+                                selected=first.locator("h3").inner_text()
+                                assert "metric=reb" in first.get_attribute("href")
+                                first.click()
+                                expect(page.locator("#subject")).to_contain_text(selected)
+                                expect(page.locator("#metric")).to_have_value("reb")
+                                expect(page.locator("#line")).to_have_value("5.5")
+                                expect(page.locator("#chart .sample")).to_have_count(5)
+                                page.goto(url+"?vista=player&sport=nba&scope=nba-recent&entity=missing-id&metric=pts")
+                                expect(page.locator("#empty")).to_contain_text("Selecciona una entidad")
                                 page.goto(url)
                                 expect(page.locator("#subject")).to_have_text("Alpha")
                                 expect(page.locator('#sports button[data-value="nba"]')).to_have_attribute("aria-pressed","true")
