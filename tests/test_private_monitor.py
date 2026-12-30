@@ -90,8 +90,9 @@ class PrivateSurfaceWorkflowTests(unittest.TestCase):
     def test_all_anonymous_routes_require_owner_challenge_and_no_store(self):
         result=self.execute("private")
         self.assertEqual(result.returncode,0,result.stderr)
-        self.assertEqual(result.stdout.count("Private surface OK:"),16)
-        for route in ("/jornada/","/datos/","/signals/training/nba-market-audit","/signals/trends/board"):
+        self.assertEqual(result.stdout.count("Private surface OK:"),17)
+        for route in ("/jornada/","/datos/","/archivo/golden-data/references",
+                      "/signals/training/nba-market-audit","/signals/trends/board"):
             self.assertIn("Private surface OK: "+route,result.stdout)
 
     def test_exposure_redirect_bad_cache_wrong_challenge_and_network_fail_closed(self):
