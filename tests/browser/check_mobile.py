@@ -209,9 +209,50 @@ def test_player_context(browser, width):
     no_overflow(page)
     page.close()
 
+def test_welcome(browser, width):
+    from pathlib import Path
+    page=browser.new_page(viewport={"width":width,"height":844})
+    welcome=(Path(__file__).resolve().parents[2]/"public"/"welcome.html").read_text()
+    page.route(BASE+"/",lambda r:r.fulfill(status=200,content_type="text/html; charset=utf-8",body=welcome))
+    page.route(BASE+"/signals/trends/",lambda r:r.fulfill(status=401,body="Authentication required."))
+    page.goto(BASE+"/")
+    expect(page.get_by_role("heading",level=1)).to_be_visible()
+    expect(page.get_by_role("link",name="Iniciar sesión")).to_be_visible()
+    expect(page.get_by_role("link",name="Iniciar sesión")).to_have_attribute("href","/signals/trends/")
+    expect(page.get_by_text("Sin datos reales",exact=False)).to_be_visible()
+    no_overflow(page)
+    with page.expect_response(lambda r:r.url==BASE+"/signals/trends/") as result:
+        page.get_by_role("link",name="Iniciar sesión").click()
+    assert result.value.status==401
+    page.close()
+
+def test_workspace_navigation(browser, width):
+    from pathlib import Path
+    page=browser.new_page(viewport={"width":width,"height":844})
+    trends=(Path(__file__).resolve().parents[2]/"public"/"trends.html").read_text()
+    page.route(BASE+"/signals/trends/",lambda r:r.fulfill(status=200,content_type="text/html; charset=utf-8",body=trends))
+    page.route(BASE+"/signals/trends.js",lambda r:r.fulfill(status=200,content_type="application/javascript",body=""))
+    page.goto(BASE+"/signals/trends/")
+    nav=page.get_by_role("navigation",name="Accesos rápidos")
+    expect(nav).to_be_visible()
+    expect(nav.get_by_role("link")).to_have_count(4)
+    expect(nav.get_by_role("link",name="Jugadores NBA",exact=False)).to_have_attribute("href","/signals/trends/?vista=player&sport=nba")
+    page.locator("#result").evaluate("(el)=>el.hidden=false")
+    page.locator("#player-profile").evaluate("(el)=>el.hidden=false")
+    details=page.locator("#player-profile details")
+    expect(details).to_have_count(2)
+    details.first.locator("summary").click()
+    expect(page.locator("#profile-teammate")).to_be_visible()
+    details.first.locator("summary").click()
+    expect(page.locator("#profile-teammate")).to_be_hidden()
+    no_overflow(page)
+    page.close()
+
 with sync_playwright() as p:
     browser=p.chromium.launch()
     for width in (320,390,768,1366):
+        test_welcome(browser,width)
+        test_workspace_navigation(browser,width)
         test_archive(browser,width)
         test_matchday(browser,width)
         test_tracker(browser,width)
