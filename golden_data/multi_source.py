@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import logging
+import math
 import os
 from pathlib import Path
 import re
@@ -501,43 +502,94 @@ def get_snapshot(scope, now):
         LOG.warning("Supplemental cache %s %s",scope,type(exc).__name__)
         return None
 
-def trend_rows(games, window=5):
-    """Recent observed games only, never infer missing/DNP values or mix names across teams."""
-    players={}
-    for game in sorted(games,key=lambda g:g["start"],reverse=True):
-        for p in game.get("box",{}).get("players",[]):
-            key=(p["team_key"],p["name"].casefold())
-            item=players.setdefault(key,dict(name=p["name"],team=p["team"],games=[]))
-            if len(item["games"])<window:
-                item["games"].append({**p,"day":dt(game["start"]).astimezone(BOG).strftime("%d/%m")})
+def trend_rows(games, window=5, venue="all", now=None):
+    """Observed, completed games only; filter before slicing and reject duplicates.
+
+    Missing venue is included only in the unfiltered view. A conflicting copy
+    of a match is excluded rather than choosing an arbitrary set of stats.
+    """
+    unique, conflicts = {}, set()
+    for game in games:
+        try:
+            when = dt(game["start"])
+            if game.get("status") != "finished" or (now is not None and when >= now):
+                continue
+            key = (when, game.get("home_key") or game["home"],
+                   game.get("away_key") or game["away"])
+            if key in unique and unique[key] != game:
+                conflicts.add(key)
+            unique[key] = game
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+
+    def valid_number(value, maximum):
+        return type(value) in (int, float) and math.isfinite(value) and 0 <= value <= maximum
+
+    players = {}
+    for (when, _, _), game in sorted(unique.items(), key=lambda entry: entry[0][0], reverse=True):
+        key = (when, game.get("home_key") or game["home"], game.get("away_key") or game["away"])
+        if key in conflicts:
+            continue
+        entries = (game.get("box") or {}).get("players") or []
+        seen, duplicates = {}, set()
+        for p in entries:
+            if not isinstance(p, dict):
+                continue
+            if not all(isinstance(p.get(k), str) and p[k].strip()
+                       for k in ("team_key", "name", "team")):
+                continue
+            identity = (p["team_key"], p["name"].casefold())
+            if identity in seen and seen[identity] != p:
+                duplicates.add(identity)
+            seen[identity] = p
+        for identity, p in seen.items():
+            if identity in duplicates or not all(valid_number(p.get(k), 400)
+                                                   for k in ("pts", "reb", "ast")):
+                continue
+            if not valid_number(p.get("minutes"), 80) or not p["minutes"]:
+                continue
+            if p["team_key"] == game.get("home_key"):
+                side, opponent = "home", game.get("away")
+            elif p["team_key"] == game.get("away_key"):
+                side, opponent = "away", game.get("home")
+            else:
+                side, opponent = "unknown", None
+            if venue != "all" and side != venue:
+                continue
+            item = players.setdefault(identity, dict(name=p["name"], team=p["team"], games=[]))
+            if len(item["games"]) < window:
+                item["games"].append({**p, "day": when.astimezone(BOG).strftime("%d/%m/%Y"),
+                                      "venue": side, "opponent": opponent})
+
     for item in players.values():
-        rows=item["games"]
-        item["count"]=len(rows)
-        item["pra"]=round(sum(p["pts"]+p["reb"]+p["ast"] for p in rows)/len(rows),1)
-        item["shooting"]=[]
-        for label,made,attempted in (("Campo","fgm","fga"),("Triples","tpm","tpa"),("Libres","ftm","fta")):
-            pairs=[(p[made],p[attempted]) for p in rows
-                   if made in p and attempted in p and 0<=p[made]<=p[attempted]]
-            hits=sum(a for a,b in pairs)
-            attempts=sum(b for a,b in pairs)
+        rows = item["games"]
+        item["count"] = len(rows)
+        item["pra"] = round(sum(p["pts"]+p["reb"]+p["ast"] for p in rows)/len(rows), 1)
+        item["shooting"] = []
+        for label, made, attempted in (("Campo","fgm","fga"),("Triples","tpm","tpa"),("Libres","ftm","fta")):
+            pairs = [(p[made],p[attempted]) for p in rows
+                     if valid_number(p.get(made), 200) and valid_number(p.get(attempted), 200)
+                     and p[made] <= p[attempted]]
+            hits = sum(a for a,b in pairs)
+            attempts = sum(b for a,b in pairs)
             item["shooting"].append(dict(label=label,n=len(pairs),hits=hits,attempts=attempts,
                                          pct=round(hits*100/attempts,1) if attempts else None))
-        item["extras"]=[]
-        for label,key in (("Robos","stl"),("Tapones","blk"),("Pérdidas","to"),
-                          ("Reb. ofensivos","oreb"),("Reb. defensivos","dreb")):
-            values=[p[key] for p in rows if p.get(key) is not None]
+        item["extras"] = []
+        for label, key in (("Robos","stl"),("Tapones","blk"),("Pérdidas","to"),
+                           ("Reb. ofensivos","oreb"),("Reb. defensivos","dreb")):
+            values = [p[key] for p in rows if valid_number(p.get(key), 200)]
             if values:
                 item["extras"].append((label,round(sum(values)/len(values),1),len(values)))
         for metric in ("pts","reb","ast","minutes"):
-            item[metric]=round(sum(p[metric] for p in rows)/len(rows),1)
+            item[metric] = round(sum(p[metric] for p in rows)/len(rows),1)
     return sorted(players.values(),key=lambda p:(-p["count"],-p["pts"],p["name"]))
 
-def display(scope,now,snapshot,window=5):
+def display(scope,now,snapshot,window=5,venue="all"):
     data=snapshot or {}
     games=data.get("games",[])
     upcoming=[g for g in games if g["status"]=="upcoming" and now<dt(g["start"])<=now+timedelta(days=7)]
     finals=[g for g in games if g["status"]=="finished" and now-timedelta(days=3)<=dt(g["start"])<=now]
-    return dict(upcoming=upcoming,finals=list(reversed(finals)),players=trend_rows(games,window) if scope=="nba" else [],
+    return dict(upcoming=upcoming,finals=list(reversed(finals)),players=trend_rows(games,window,venue,now) if scope=="nba" else [],
                 game_count=len(games),final_count=sum(g["status"]=="finished" for g in games),
                 box_count=sum(bool(g.get("box")) for g in games),partial=data.get("partial",True),
                 captured=data.get("captured"),teams_read=data.get("teams_read"),teams_expected=data.get("teams_expected"))
@@ -571,6 +623,8 @@ def comparison(players, left, right):
     """Resolve stable player/team pairs even when query filters change."""
     roster = {}
     for p in players:
+        if not p.get("games"):
+            continue
         identity = [p["games"][0]["team_key"], p["name"].casefold()]
         code = hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:20]
         roster[code] = p
@@ -605,8 +659,9 @@ def page():
     def stamp(value):
         return dt(value).astimezone(BOG).strftime("%d/%m/%Y · %H:%M") if value else "Sin captura"
     window={"5":5,"10":10,"20":20}.get(request.args.get("ventana"),5)
-    view=display(scope,now,get_snapshot(scope,now),window)
-    view.update(window=window,german=scope in GERMAN)
+    venue = {"all":"all","home":"home","away":"away"}.get(request.args.get("localia"),"all")
+    view=display(scope,now,get_snapshot(scope,now),window,venue)
+    view.update(window=window,venue=venue,german=scope in GERMAN)
     query=request.args.get("jugador","")[:100].strip()
     view["max_sample"]=max((p["count"] for p in view["players"]),default=0)
     view["player_total"]=len(view["players"])
