@@ -49,7 +49,8 @@ class PersonalEntrypointTests(unittest.TestCase):
         self.assertEqual(client.post("/").status_code, 401)
         owner_home = client.get("/", headers={"Authorization": authorization()})
         self.assertEqual(owner_home.data, home.data)
-        self.assertEqual(client.get("/signals/trends/", headers={"Authorization": authorization()}).status_code, 200)
+        with patch.dict(os.environ, {"GOLDEN_PERSONAL_MODE": "1", "APP_PASSWORD": PASSWORD}):
+            self.assertEqual(client.get("/signals/trends/", headers={"Authorization": authorization()}).status_code, 200)
         response = client.get("/radar/", headers={"Authorization": authorization()})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["Cache-Control"], "private, no-store")
