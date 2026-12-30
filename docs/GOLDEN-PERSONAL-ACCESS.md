@@ -77,7 +77,7 @@ Referencia: https://render.com/docs/environment-variables#render_git_commit.
 Comparar la revisión observada con el commit esperado; no asumir que una
 respuesta anterior al auto-deploy representa el código nuevo.
 
-La misma acción programada y manual comprueba 16 rutas clave sin credenciales,
+La misma acción programada y manual verifica la portada estática y comprueba 17 rutas clave sin credenciales,
 mediante GET HTTPS sin redirecciones. Exige HTTP 401, desafío Basic Golden
 Personal, `Cache-Control: private, no-store` y `Vary: Authorization`. Descarta
 el cuerpo de respuesta, no guarda cabeceras ni usa contraseñas, y falla si
@@ -247,3 +247,16 @@ consenso retrospectivo de NBA no es una señal predictiva de Golden Bot.
 ### Arranque privado obligatorio en Render
 
 En Render (`RENDER=true`), `GOLDEN_PERSONAL_MODE=1` es obligatorio: si falta o no es `1`, el arranque HTTP falla antes de habilitar el archivo público. También se exige `APP_PASSWORD` conforme a la validación existente. El archivo local, fuera de Render, conserva su modo anterior. El servicio comprobado usa `run:app`; este control es compartido por los puntos de entrada Flask y WSGI. No aplicar automáticamente el Blueprint histórico `render.yaml` ni sustituir las conexiones de base de datos del servicio existente: su comando y configuración deben revisarse contra producción por separado.
+
+## Portada pública sin datos y acceso personal
+
+En el servicio desplegado `run:app`, solo GET/HEAD de la raíz exacta sin consulta
+sirven `public/welcome.html`, una página estática sin datos ni dependencias de red.
+El botón Iniciar sesión dirige a `/signals/trends/`, que conserva el desafío
+HTTP Basic existente; no se almacenan ni se transmiten contraseñas mediante
+un formulario nuevo. El modo local de archivo y la fábrica Flask no cambian.
+Las rutas de datos, API, scripts privados, variantes de la raíz y escrituras
+siguen protegidas. La portada usa una ilustración etiquetada, no estadísticas
+reales ni fotos de terceros. En la aplicación privada, navegación rápida, paleta
+Golden y bloques desplegables de compañero/contexto simplifican el flujo sin
+modificar cálculos, filtros ni reglas de cobertura.
