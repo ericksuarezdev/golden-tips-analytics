@@ -164,6 +164,36 @@ h3{font:750 17px/1.3 Manrope,system-ui,sans-serif;letter-spacing:-.025em;margin:
 .similarCards small{margin:4px 0 0}.similarPanel table{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums;font-size:12px}
 .similarPanel th,.similarPanel td{padding:7px 3px;border-bottom:1px solid #344455;vertical-align:top;text-align:right;overflow-wrap:anywhere}
 .similarPanel th:first-child,.similarPanel td:first-child{text-align:left;width:56%}.similarPanel td small{margin:3px 0 0}
+.teamMarket{border-top:1px solid #344455;margin-top:20px;padding-top:14px;overflow-wrap:anywhere}
+.teamMarket h4{font:700 17px/1.3 Inter,system-ui,sans-serif;color:#f1f5f9;margin:0 0 5px}
+.teamMarket p{color:#c2cfdd;font-size:13px;margin:6px 0 12px}
+.teamMarketControls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-bottom:12px}
+.teamMarketControls label{display:grid;align-content:start;gap:4px;cursor:default;min-width:0}
+.teamMarketControls label:first-child{grid-column:1/-1}
+.teamMarketControls label span{font-size:12px;color:#bac9d9}
+.teamMarketControls input,.teamMarketControls select{min-width:0;width:100%;min-height:44px;border:1px solid #465970;background:#1b2938;color:#f1f5f9;border-radius:8px;padding:8px;font:600 14px/1.2 Inter,system-ui,sans-serif;box-sizing:border-box}
+.teamMarketControls input[aria-invalid=true]{border-color:#ffa497}
+.teamMarketGrid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.teamMarketCard{min-width:0;background:#162331;border:1px solid #344455;border-radius:11px;padding:10px;color:#f1f5f9}
+.teamMarketCard h5{font-size:14px;margin:0 0 8px;color:#ffda88}
+.teamMarketSummary{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.teamMarketSummary strong{font:700 26px/1 Inter,system-ui,sans-serif;color:#f1f5f9}
+.teamMarketSummary span{color:#c2cfdd;font-size:13px}
+.teamMarketNumbers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:8px 0}
+.teamMarketNumbers>div{background:#101921;padding:6px;border-radius:7px;min-width:0}
+.teamMarketNumbers small{margin:0!important}.teamMarketNumbers b{font-size:14px;font-variant-numeric:tabular-nums}
+.teamMarketCard details summary{color:#e8bd59;font-size:12px;font-weight:650;padding:7px 0;cursor:pointer}
+.teamMarketPlotRow{display:grid;grid-template-columns:minmax(64px,1fr) minmax(45px,0.9fr) minmax(38px,0.5fr);align-items:center;gap:9px;padding:7px 0;border-top:1px solid #344455;font-size:11px}
+.teamMarketPlotRow small{font:400 10px/1.3 Inter,system-ui,sans-serif;margin:2px 0 0!important}
+.teamMarketTrack{height:14px;border-radius:5px;background:#243547;position:relative;min-width:0;margin:0 4px}
+.teamMarketTrack i{position:absolute;display:block;top:0;transform:translateX(-50%)}
+.teamMarketTrack .lineMark{width:2px;height:14px;background:#e8bd59}
+.teamMarketTrack .valueMark{width:9px;height:9px;border-radius:50%;top:2.5px;border:1px solid #101921}
+.teamMarketTrack .valueMark.hit{background:#82e5c9}.teamMarketTrack .valueMark.miss{background:#ffa497}.teamMarketTrack .valueMark.push{background:#ffda88}
+.teamMarketValue{text-align:right;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums}
+.teamMarketValue.hit{color:#82e5c9}.teamMarketValue.miss{color:#ffa497}.teamMarketValue.push{color:#ffda88}
+.teamMarketValue small{color:inherit}
+@media(min-width:1120px){.teamMarketGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.teamMarketControls{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)}.teamMarketControls label:first-child{grid-column:auto}}
 </style><script defer src="/archivo/matchday.js"></script><link rel="stylesheet" href="/archivo/nba-profile.css"><script defer src="/archivo/nba-profile.js"></script><link rel="stylesheet" href="/archivo/golden-mobile.css"></head><body data-page="matchday" class="golden-mobile">
 <header><a href="/{% if league=='nba' %}?sport=nba{% endif %}">← Golden Tips</a><a href="/datos/?liga={{ league }}">Golden Data</a><a href="/copas/">Copas ↗</a><b>JORNADA</b></header>
 <div class="eyebrow">JORNADA · HORA DE COLOMBIA</div>

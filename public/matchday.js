@@ -218,6 +218,130 @@ const goldenTracker = (() => {
         !reference||conflicts>0||(nba&&(!expected.length||expected.some(y=>!loaded.has(y))))};
   }
   const date=d=>d.split("-").reverse().join("/");
+  // Derive the requested season from the fixture, not the newest available archive.
+  function fixtureSeason(day){
+    const y=Number(day.slice(0,4))-(Number(day.slice(5,7))<7?1:0);
+    return y+"-"+String(y+1).slice(-2);
+  }
+  function teamHistory(games,ids,range,venue,day){
+    const season=fixtureSeason(day);
+    return ids.map((t,i)=>games.filter(m=>m.day<day&&
+      (venue?(i?m.a:m.h)===t:m.h===t||m.a===t)&&
+      (range!=="season"||m.year===season)&&
+      (range!=="h2h"||[m.h,m.a].includes(ids[1-i]))
+    ).sort((a,b)=>b.day.localeCompare(a.day)||a.h.localeCompare(b.h)||a.a.localeCompare(b.a))
+      .slice(0,range==="season"?games.length:range==="h2h"?10:Number(range)));
+  }
+  function marketMetrics(nba){
+    const unit=nba?"Puntos":"Goles",max=nba?300:40;
+    return [
+      {id:"total",label:unit+" totales del partido",min:0,max:2*max,initial:nba?220.5:2.5},
+      {id:"for",label:unit+" del equipo",min:0,max,initial:nba?110.5:1.5},
+      {id:"against",label:unit+" concedidos",min:0,max,initial:nba?110.5:1.5},
+      {id:"margin",label:"Diferencia del marcador",min:-max,max,initial:0}
+    ];
+  }
+  function marketHistory(list,team,metric,line,side){
+    if(!Number.isFinite(line)||!["total","for","against","margin"].includes(metric)||
+      !["over","under"].includes(side))return null;
+    const rows=[];
+    for(const m of list){
+      if(m.h!==team&&m.a!==team||![m.hg,m.ag].every(v=>Number.isInteger(v)&&v>=0))continue;
+      const home=m.h===team;
+      const [own,rival]=home?[m.hg,m.ag]:[m.ag,m.hg];
+      const value=metric==="total"?own+rival:metric==="for"?own:metric==="against"?rival:own-rival;
+      const status=value===line?"push":(side==="over"?value>line:value<line)?"hit":"miss";
+      rows.push({day:m.day,opponent:home?m.away:m.home,home,value,status});
+    }
+    const n=rows.length;
+    if(!n)return {rows,n,hit:0,push:0,miss:0,streak:0,mean:null,median:null,sd:null,min:null,max:null};
+    const values=rows.map(r=>r.value).sort((a,b)=>a-b);
+    const mean=values.reduce((a,b)=>a+b,0)/n;
+    const median=(values[Math.floor((n-1)/2)]+values[Math.floor(n/2)])/2;
+    let streak=0;
+    for(const r of rows){if(r.status!==rows[0].status)break;streak++}
+    const hit=rows.filter(r=>r.status==="hit").length,push=rows.filter(r=>r.status==="push").length;
+    return {rows,n,hit,push,miss:n-hit-push,streak,streakType:rows[0].status,mean,median,
+      sd:Math.sqrt(values.reduce((a,v)=>a+(v-mean)**2,0)/n),min:values[0],max:values.at(-1)};
+  }
+  function teamMarkets(parent,teams,ids,nba,day){
+    const panel=node(parent,"section","","teamMarket");
+    node(panel,"h4","Tendencias con línea ajustable");
+    node(panel,"p","Compara la misma línea hipotética para ambos equipos.");
+    const metrics=marketMetrics(nba);
+    let selected=metrics[0],lists=[[],[]];
+    const controls=node(panel,"div","","teamMarketControls");
+    function field(labelText,tag,aria){
+      const label=node(controls,"label");
+      node(label,"span",labelText);
+      const input=node(label,tag);
+      input.setAttribute("aria-label",aria);
+      return input;
+    }
+    const market=field("Métrica","select","Mercado histórico del equipo");
+    for(const metric of metrics){const option=node(market,"option",metric.label);option.value=metric.id}
+    const side=field("Condición","select","Condición de la línea");
+    for(const [value,label] of [["over","Más de"],["under","Menos de"]]){
+      const option=node(side,"option",label);option.value=value;
+    }
+    const line=field("Línea","input","Línea histórica de equipo");
+    line.type="number";line.inputMode="decimal";line.step="0.5";
+    const configure=()=>{line.min=String(selected.min);line.max=String(selected.max);line.value=String(selected.initial)};
+    configure();
+    const out=node(panel,"div","","teamMarketResults");out.setAttribute("aria-live","polite");
+    const fmt=n=>n.toLocaleString("es-CO",{maximumFractionDigits:1});
+    const labels={hit:"Cumplió",miss:"No cumplió",push:"Igualó"};
+    function draw(){
+      out.replaceChildren();
+      const value=line.valueAsNumber;
+      if(!Number.isFinite(value)||value<selected.min||value>selected.max||!Number.isInteger(value*2)){
+        line.setAttribute("aria-invalid","true");
+        node(out,"p","Ingresa una línea válida en pasos de 0,5 entre "+selected.min+" y "+selected.max+".","draw");
+        return;
+      }
+      line.removeAttribute("aria-invalid");
+      const stats=lists.map((list,i)=>marketHistory(list,ids[i],selected.id,value,side.value));
+      const values=stats.flatMap(s=>s.rows.map(r=>r.value));
+      const low=Math.min(value,...values),high=Math.max(value,...values);
+      const scale=v=>high===low?50:100*(v-low)/(high-low);
+      const grid=node(out,"div","","teamMarketGrid");
+      stats.forEach((s,i)=>{
+        const card=node(grid,"section","","teamMarketCard");
+        node(card,"h5",teams[i]);
+        if(!s.n){node(card,"p","Sin resultados válidos para este filtro.");return}
+        const top=node(card,"div","","teamMarketSummary");
+        node(top,"strong",s.hit+"/"+s.n,"teamMarketRate");
+        node(top,"span",fmt(100*s.hit/s.n)+" % observado");
+        node(card,"small","Cumplió "+s.hit+" · No cumplió "+s.miss+" · Igualó "+s.push,"teamMarketOutcomes");
+        node(card,"small","Racha registrada: "+s.streak+" · "+labels[s.streakType]);
+        const summary=node(card,"div","","teamMarketNumbers");
+        for(const [label,v] of [["Media",s.mean],["Mediana",s.median],["Desv.",s.sd],["Rango",fmt(s.min)+"–"+fmt(s.max)]]){
+          const item=node(summary,"div");node(item,"small",label);node(item,"b",typeof v==="number"?fmt(v):v);
+        }
+        if(s.n<5||Date.parse(day)-Date.parse(s.rows[0].day)>45*86400000)
+          node(card,"small","Muestra pequeña o último resultado hace más de 45 días.","draw");
+        const detail=node(card,"details");detail.open=true;
+        node(detail,"summary","Últimos "+Math.min(10,s.n)+" registros");
+        node(detail,"small","Marcador dorado = línea "+fmt(value)+" · Escala "+fmt(low)+" a "+fmt(high));
+        s.rows.slice(0,10).forEach(r=>{
+          const row=node(detail,"div","","teamMarketPlotRow");
+          const name=node(row,"div",r.opponent);
+          node(name,"small",date(r.day)+" · "+(r.home?"Local":"Visitante"));
+          const track=node(row,"div","","teamMarketTrack");
+          track.setAttribute("aria-hidden","true");
+          node(track,"i","","lineMark").style.left=scale(value)+"%";
+          node(track,"i","","valueMark "+r.status).style.left=scale(r.value)+"%";
+          const actual=node(row,"div",fmt(r.value),"teamMarketValue "+r.status);
+          node(actual,"small",labels[r.status]);
+        });
+      });
+      node(out,"small","El denominador incluye igualdades; se cuentan aparte y no como acierto. Racha = misma condición consecutiva en el archivo filtrado. Desv. = desviación poblacional. Sin cuota ni probabilidad futura.");
+      if(selected.id==="margin")node(out,"small","Diferencia = marcador del equipo menos el del rival; no aplica reglas de hándicap de una casa.");
+    }
+    market.onchange=()=>{selected=metrics.find(m=>m.id===market.value)||metrics[0];configure();draw()};
+    side.onchange=draw;line.oninput=draw;
+    return {panel,update(rows){lists=rows;draw()}};
+  }
   function trends(box,games,teams,nba,day,loaded){
     const panel=node(box,"section","","trends");
     node(panel,"h3","Comparar equipos");
@@ -239,16 +363,14 @@ const goldenTracker = (() => {
     check.onchange=()=>{venue=check.checked;draw()};
     const out=node(panel,"div");
     out.setAttribute("aria-live","polite");
+    const markets=teamMarkets(panel,teams,ids,nba,day);
     const fmt=n=>n.toLocaleString("es-CO",{maximumFractionDigits:1});
     function draw(){
       buttons.forEach((b,i)=>b.setAttribute("aria-pressed",String(windows[i][0]===range)));
       out.replaceChildren();
-      const lists=ids.map((t,i)=>games.filter(m=>
-        (venue?(i?m.a:m.h)===t:m.h===t||m.a===t)&&
-        (range!=="season"||m.year===loaded[0])&&
-        (range!=="h2h"||[m.h,m.a].includes(ids[1-i]))
-      ).slice(0,range==="season"?games.length:range==="h2h"?10:Number(range)));
-      node(out,"small",range==="season"?"Última temporada cargada · "+(loaded[0]||"Sin registros"):
+      const lists=teamHistory(games,ids,range,venue,day);
+      markets.update(lists);
+      node(out,"small",range==="season"?"Temporada del partido · "+fixtureSeason(day):
         range==="h2h"?"Hasta 10 cruces directos":"Hasta "+range+" partidos por equipo");
       const head=node(out,"div","","formGrid");
       lists.forEach((list,i)=>{
@@ -586,7 +708,7 @@ const goldenTracker = (() => {
     });
     const links=document.createElement("div");
     links.className="jumpLinks";
-    for(const [label,target] of [["Comparar",compare],["Fuerza",power],["Similares",similar],["Recomendaciones",note],...(leaders?[["Jugadores",leaders]]:[]),["Forma",formTitle],["Cuotas",box.nextElementSibling]]){
+    for(const [label,target] of [["Comparar",compare],["Tendencias",compare.querySelector(".teamMarket")],["Fuerza",power],["Similares",similar],["Recomendaciones",note],...(leaders?[["Jugadores",leaders]]:[]),["Forma",formTitle],["Cuotas",box.nextElementSibling]]){
       const jump=node(links,"button",label);
       jump.onclick=()=>{
         target.tabIndex=-1;
