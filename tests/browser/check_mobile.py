@@ -160,12 +160,60 @@ def test_tracker(browser, width):
     assert not errors,errors
     page.close()
 
+
+def test_player_context(browser, width):
+    from datetime import datetime, timedelta, timezone
+    from pathlib import Path
+    from urllib.parse import urlsplit
+    from unittest.mock import patch
+    from flask import Flask
+    from golden_data import multi_source as m
+
+    app=Flask(__name__,template_folder=str(Path(__file__).resolve().parents[2]/"public"))
+    app.add_url_rule("/datos/",view_func=m.page)
+    now=datetime.now(timezone.utc)
+    games=[]
+    for i in range(4):
+        home,away=("a","b") if i%2==0 else ("b","a")
+        labels={"a":"Equipo local de prueba","b":"Equipo rival de prueba"}
+        players=[dict(name="Jugador de prueba "+key,team=labels[key],team_key=key,
+                      pts=10+i,reb=5,ast=3,minutes=20) for key in ("a","b")]
+        games.append(dict(start=(now-timedelta(days=i+1)).isoformat(),status="finished",
+                          home_key=home,away_key=away,home=labels[home],away=labels[away],
+                          score=[99,90],box=dict(players=players)))
+    snapshot=dict(games=games,captured=now.isoformat(),partial=True)
+    page=browser.new_page(viewport={"width":width,"height":844})
+    def serve(route):
+        url=urlsplit(route.request.url)
+        with patch.object(m,"schedule"), patch.object(m,"get_snapshot",return_value=snapshot):
+            response=app.test_client().get(url.path+"?"+url.query)
+        route.fulfill(status=response.status_code,content_type="text/html; charset=utf-8",
+                      body=response.get_data(as_text=True))
+    page.route(BASE+"/datos/**",serve)
+    page.goto(BASE+"/datos/?liga=nba")
+    comparison=page.locator("#comparar")
+    comparison.locator("select[name='a']").select_option(index=1)
+    comparison.locator("select[name='b']").select_option(index=2)
+    comparison.locator("select[name='localia']").select_option("home")
+    comparison.get_by_role("button",name="Comparar jugadores").click()
+    expect(comparison.locator(".duo small").first).to_contain_text("2 de 5 partidos")
+    expect(comparison.locator(".duo small").last).to_contain_text("2 de 5 partidos")
+    expect(comparison.locator("select[name='localia']")).to_have_value("home")
+    player=page.locator("details.player").first
+    player.locator("summary").click()
+    expect(player.locator("table")).to_contain_text("Rival")
+    expect(player.locator("tbody tr")).to_have_count(2)
+    assert all("Local" in x for x in player.locator("tbody tr").all_text_contents())
+    no_overflow(page)
+    page.close()
+
 with sync_playwright() as p:
     browser=p.chromium.launch()
     for width in (320,390,768,1366):
         test_archive(browser,width)
         test_matchday(browser,width)
         test_tracker(browser,width)
+        test_player_context(browser,width)
         print(f"{width}px: fútbol/NBA, navegación y ancho correctos")
     browser.close()
 
