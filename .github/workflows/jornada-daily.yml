@@ -55,7 +55,7 @@ jobs:
           rm -f "$RUNNER_TEMP/golden-welcome.html"
           # GET only; no credentials, redirects or protected response bodies in logs.
           routes=(
-            '/signals/trends/' '/jornada/' '/datos/' '/archivo/historial/' '/archivo/golden-data/seasons' '/archivo/golden-data/references'
+            '/signals/home/' '/signals/home.js' '/signals/trends/' '/jornada/' '/datos/' '/archivo/historial/' '/archivo/golden-data/seasons' '/archivo/golden-data/references'
             '/radar/' '/beta/' '/signals/' '/signals/journal/'
             '/api/analytics/signals/journal/events' '/api/analytics/signals/journal/metrics'
             '/signals/training/status' '/signals/training/nba-market-audit'
