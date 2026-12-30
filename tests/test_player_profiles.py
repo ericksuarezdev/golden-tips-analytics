@@ -65,7 +65,8 @@ class PlayerProfilesTests(unittest.TestCase):
     def test_comparison_identity_sample(self):
         def player(name,team,points):
             return dict(name=name,team=team,team_key=team,pts=points,reb=4,ast=2,minutes=25)
-        game={"start":"2026-12-27T02:00:00Z","box":{"players":[player("Same","A",10),player("Same","B",20)]}}
+        game={"start":"2026-12-27T02:00:00Z","status":"finished","home":"A","away":"B",
+              "home_key":"A","away_key":"B","box":{"players":[player("Same","A",10),player("Same","B",20)]}}
         roster=trend_rows([game],5)
         choices=comparison(roster,"","")["roster"]
         self.assertEqual(len(choices),2)
