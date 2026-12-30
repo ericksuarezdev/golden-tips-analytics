@@ -110,7 +110,7 @@
    for(const event of catalog.events){const b=node(parent,"button",null,"event");node(b,"b",event.home+" — "+event.away);node(b,"small",time(event.start));
      b.onclick=async()=>{mode="team";pressed("modes",mode);await loadCatalog(event.home_key,event.away_key);};}
  }
- async function loadCatalog(entity, opponent, useArchiveFallback=false){
+ async function loadCatalog(entity, opponent, useArchiveFallback=false, initial=null){
    const t=++catToken; catalog=null;$("metric-shortcuts").replaceChildren();updateNavigation();boardToken++;lastBoardKey="";boardData=null;$("board").replaceChildren();$("board-credit").textContent="";$("credit").textContent="";invalidate("Consultando cobertura…");$("status").textContent="Cargando catálogo…";
    for(const id of ["entity","opponent","season","metric","period"])$(id).disabled=true;
    $("search").value="";
@@ -121,7 +121,16 @@
      fill("opponent",data.opponents,"Cualquiera",opponent);
      fill("season",data.seasons.map(s=>({id:s,label:s})),"Todas");
      fill("metric",Object.entries(data.metrics).map(([id,label])=>({id,label})),null,mode==="player"?(data.metrics.pts?"pts":data.metrics.b_h?"b_h":"passing_yards"):"score");
+     if(initial?.metric&&[...$("metric").options].some(o=>o.value===initial.metric))$("metric").value=initial.metric;
      periods();setDefaultLine();updateMetricChips();
+     if(initial){
+       if(initial.line!==null&&initial.line.trim()&&Number.isFinite(Number(initial.line))&&Math.abs(Number(initial.line))<=10000)$("line").value=Number(initial.line);
+       if(["over","under"].includes(initial.direction))$("direction").value=initial.direction;
+       if(["5","10","20","all"].includes(initial.window)){windowSize=initial.window;pressed("windows",windowSize);}
+       if(["0","1"].includes(initial.day)){boardDay=initial.day;pressed("board-days",boardDay);}
+       // Deep links must not silently select a different player after cache rotation.
+       if(entity&&$("entity").value!==entity)$("entity").selectedIndex=-1;
+     }
      $("credit").textContent=data.credit+captureCaption(data);
      for(const id of ["opponent","season","metric","period"])$(id).disabled=!$(id).options.length;
      schedule();
@@ -598,7 +607,18 @@
  $("refresh-props").onclick=loadProps;
  $("copy").onclick=async()=>{if(!summaryText)return;try{await navigator.clipboard.writeText(summaryText);$("status").textContent="Resumen copiado.";}catch{$("status").textContent="No se pudo acceder al portapapeles.";}};
  async function init(){
-   try{const data=await get("options");allSources=data.sources;renderSportButtons();setSports("nba");const query=new URLSearchParams(location.search);if(query.get("vista")==="player"&&query.get("sport")==="nba"){mode="player";pressed("modes",mode);}await loadCatalog(undefined,undefined,true);}
+   try{
+     const data=await get("options");allSources=data.sources;renderSportButtons();
+     const query=new URLSearchParams(location.search),requestedSport=query.get("sport");
+     setSports(Object.hasOwn(sports,requestedSport)&&allSources.some(r=>r.sport===requestedSport)?requestedSport:"nba");
+     const requestedScope=query.get("scope");
+     if(requestedScope&&[...$("scope").options].some(o=>o.value===requestedScope))$("scope").value=requestedScope;
+     const requestedMode=query.get("vista");
+     if(["team","match","against","player"].includes(requestedMode)){mode=requestedMode;pressed("modes",mode);}
+     const entity=query.get("entity");
+     await loadCatalog(entity||undefined,undefined,!requestedScope,
+       {metric:query.get("metric"),line:query.get("line"),direction:query.get("direction"),window:query.get("window"),day:query.get("day_offset")});
+   }
    catch(e){$("status").textContent=e.message;invalidate("No se pudo abrir el explorador.");}
    loadProps();
  }
