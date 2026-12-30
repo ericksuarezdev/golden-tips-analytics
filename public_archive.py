@@ -6,6 +6,7 @@ from flask import Flask, Response, abort, request, send_from_directory
 from personal_access import personal_mode_enabled, protect_personal
 from golden_data.bootstrap import seed
 from golden_data.matchday import matchday
+from golden_data.matchday_reference import reference_finals
 from golden_data.cups import cups
 from golden_data.public_update import schedule
 from golden_data.public_api import season, seasons
@@ -83,3 +84,5 @@ def asset(name):
 
 archive.add_url_rule("/archivo/golden-data/seasons", view_func=seasons)
 archive.add_url_rule("/archivo/golden-data/season", view_func=season)
+
+archive.add_url_rule("/archivo/golden-data/references", view_func=reference_finals)
