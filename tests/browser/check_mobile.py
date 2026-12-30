@@ -167,6 +167,8 @@ def test_player_context(browser, width):
     from urllib.parse import urlsplit
     from unittest.mock import patch
     from flask import Flask
+    import sys
+    sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
     from golden_data import multi_source as m
 
     app=Flask(__name__,template_folder=str(Path(__file__).resolve().parents[2]/"public"))
