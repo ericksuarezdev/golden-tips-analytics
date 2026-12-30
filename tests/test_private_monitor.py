@@ -63,12 +63,17 @@ class PrivateSurfaceWorkflowTests(unittest.TestCase):
                 args=sys.argv[1:]
                 assert args[0]=='--disable'
                 assert args[args.index('--proto')+1]=='=https'
-                assert args[args.index('--output')+1]=='/dev/null'
                 assert args[args.index('--max-redirs')+1]=='0'
                 assert not any(x in args for x in ('--location','--user','--header','--data','--request'))
                 assert args[-1].startswith('https://golden-tips-analytics-v8.onrender.com/')
                 scenario=os.environ['PRIVATE_TEST_SCENARIO']
                 if scenario=='network': sys.exit(28)
+                if args[-1]=='https://golden-tips-analytics-v8.onrender.com/':
+                    output=pathlib.Path(args[args.index('--output')+1])
+                    assert output.name=='golden-welcome.html'
+                    output.write_text('Iniciar sesión' if scenario!='bad_welcome' else 'Authentication required.')
+                    sys.exit(0)
+                assert args[args.index('--output')+1]=='/dev/null'
                 status={'redirect':302,'wrong_status':200}.get(scenario,401)
                 headers=['HTTP/1.1 200 Connection established','','HTTP/2 '+str(status),
                          'WWW-Authenticate: Basic realm="Golden Personal", charset="UTF-8"',
@@ -85,18 +90,19 @@ class PrivateSurfaceWorkflowTests(unittest.TestCase):
             result=subprocess.run(["bash","-c",self.script()],env=env,text=True,
                                   capture_output=True,timeout=30)
             self.assertFalse((directory/"golden-private-response.headers").exists())
+            self.assertFalse((directory/"golden-welcome.html").exists())
             return result
 
     def test_all_anonymous_routes_require_owner_challenge_and_no_store(self):
         result=self.execute("private")
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertEqual(result.stdout.count("Private surface OK:"),17)
-        for route in ("/jornada/","/datos/","/archivo/golden-data/references",
+        for route in ("/signals/trends/","/jornada/","/datos/","/archivo/golden-data/references",
                       "/signals/training/nba-market-audit","/signals/trends/board"):
             self.assertIn("Private surface OK: "+route,result.stdout)
 
     def test_exposure_redirect_bad_cache_wrong_challenge_and_network_fail_closed(self):
-        for scenario in ("wrong_status","redirect","wrong_challenge","cache_public","no_vary","network"):
+        for scenario in ("wrong_status","redirect","wrong_challenge","cache_public","no_vary","network","bad_welcome"):
             with self.subTest(scenario=scenario):
                 result=self.execute(scenario)
                 self.assertNotEqual(result.returncode,0)
