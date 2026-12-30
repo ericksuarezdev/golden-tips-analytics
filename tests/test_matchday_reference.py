@@ -4,13 +4,13 @@ import sqlite3
 import subprocess
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
 from flask import Flask
 
-from golden_data.matchday_reference import read_references, reference_finals
+from golden_data.matchday_reference import read_references, reference_finals, recent_snapshot
 
 
 class ReferenceHistoryTest(unittest.TestCase):
@@ -81,6 +81,51 @@ class ReferenceHistoryTest(unittest.TestCase):
             self.assertEqual(app.test_client().get("/references?league=other&before=2026-12-30").status_code,400)
             self.assertEqual(app.test_client().get("/references?league=nba&before=20261230").status_code,400)
             self.assertEqual(app.test_client().get("/references?league=nba&before=2026-12-30").status_code,503)
+
+
+class RecentSnapshotTest(unittest.TestCase):
+    def setUp(self):
+        self.now = datetime(2026,12,30,10,15,tzinfo=timezone.utc)
+        self.captured = self.now-timedelta(minutes=10)
+        self.before = date(2026,12,30)
+
+    def game(self, start, score=(1,0), status="finished"):
+        return {"home":"Local","away":"Rival","start":start,"score":list(score),"status":status}
+
+    def test_bogota_dates_and_independent_source_window(self):
+        games=[
+            self.game("2026-12-30T04:30:00+00:00",(0,0)),
+            self.game("2026-12-27T18:00:00+00:00",(2,1)),
+            self.game("2026-12-30T08:00:00+00:00",(3,1)),
+            self.game("2026-12-29T20:00:00+00:00",(3,1),"live"),
+            self.game("2026-12-01T20:00:00+00:00",(2,0)),
+            self.game("2026-12-30T12:00:00+00:00",(4,0))
+        ]
+        snap={"captured":self.captured.isoformat(),"games":games,"partial":True}
+        result=recent_snapshot(snap,"epl",self.before,self.now)
+        self.assertEqual(result["status"],"available")
+        self.assertTrue(result["partial"])
+        self.assertEqual(result["lookback"],15)
+        self.assertEqual([r["day"] for r in result["matches"]],["2026-12-29","2026-12-27"])
+        self.assertEqual(result["matches"][0]["hg"],0)
+        self.assertNotIn("source_url",result["matches"][0])
+        self.assertEqual(recent_snapshot(snap,"epl",date(2026,12,28),self.now)["status"],"unavailable")
+
+    def test_stale_future_and_invalid_nba_scores(self):
+        games=[
+            self.game("2026-12-04T22:00:00+00:00",(105,100)),
+            self.game("2026-12-28T22:00:00+00:00",(0,100)),
+            self.game("2026-12-27T22:00:00+00:00",(100,100)),
+            self.game("2026-12-29T22:00:00+00:00",(True,100))
+        ]
+        snap={"captured":self.captured.isoformat(),"games":games}
+        result=recent_snapshot(snap,"nba",self.before,self.now)
+        self.assertEqual(result["lookback"],60)
+        self.assertEqual(len(result["matches"]),1)
+        self.assertEqual(result["matches"][0]["day"],"2026-12-04")
+        for bad in (self.now-timedelta(hours=37),self.now+timedelta(seconds=1)):
+            snap["captured"]=bad.isoformat()
+            self.assertEqual(recent_snapshot(snap,"nba",self.before,self.now)["status"],"unavailable")
 
 
 class ReferenceReconciliationTest(unittest.TestCase):
