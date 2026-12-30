@@ -36,10 +36,11 @@ class PersonalAccessTests(unittest.TestCase):
             self.app = protect_personal(self.downstream, clock=lambda: self.now)
 
     def request(self, path="/", method="GET", auth=None, app=None,
-                peer="192.0.2.1", forwarded=None):
+                peer="192.0.2.1", forwarded=None, query="", script_name=""):
         env = {}
         setup_testing_defaults(env)
-        env.update(PATH_INFO=path, REQUEST_METHOD=method, REMOTE_ADDR=peer)
+        env.update(PATH_INFO=path, REQUEST_METHOD=method, REMOTE_ADDR=peer,
+                   QUERY_STRING=query, SCRIPT_NAME=script_name)
         if forwarded is not None:
             env['HTTP_X_FORWARDED_FOR'] = forwarded
         if auth is not None:
@@ -65,6 +66,34 @@ class PersonalAccessTests(unittest.TestCase):
                 self.assertIn("WWW-Authenticate", headers)
                 self.assertNotIn(b"content", body)
         self.assertEqual(self.calls, [])
+
+    def test_static_welcome_only_exempts_exact_queryless_root(self):
+        from pathlib import Path
+        page = (Path(__file__).resolve().parents[1] / "public" / "welcome.html").read_bytes()
+        with patch.dict(os.environ, {"GOLDEN_PERSONAL_MODE": "1", "APP_PASSWORD": PASSWORD}):
+            guarded = protect_personal(self.downstream, landing_page=page)
+        status, headers, body = self.request(app=guarded)
+        self.assertEqual(status, "200 OK")
+        self.assertEqual(body, page)
+        self.assertIn(b'Iniciar sesi', body)
+        self.assertIn(b'href="/signals/trends/"', body)
+        self.assertNotIn("WWW-Authenticate", headers)
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertIn("default-src 'none'", headers["Content-Security-Policy"])
+        self.assertEqual(self.request(method="HEAD", app=guarded)[2], b"")
+        for path, method, query, script in (
+            ("/", "POST", "", ""), ("/", "GET", "sport=nba", ""),
+            ("/", "GET", "", "/beta"), ("/index.html", "GET", "", ""),
+            ("/signals/trends/", "GET", "", ""), ("/signals/trends.js", "GET", "", ""),
+            ("/signals/trends/series", "GET", "", ""), ("/datos/", "GET", "", ""),
+            ("/public/welcome.html", "GET", "", ""), ("//", "GET", "", ""),
+        ):
+            with self.subTest(path=path, method=method, query=query, script=script):
+                self.assertEqual(self.request(path, method, app=guarded, query=query,
+                                              script_name=script)[0], "401 Unauthorized")
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.request("/signals/trends/", auth=authorization(),
+                                      app=guarded)[0], "200 OK")
 
     def test_health_exact_path_and_read_only_methods(self):
         for method in ("GET", "HEAD"):
