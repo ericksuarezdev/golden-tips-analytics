@@ -76,7 +76,7 @@ class PersonalAccessTests(unittest.TestCase):
         self.assertEqual(status, "200 OK")
         self.assertEqual(body, page)
         self.assertIn(b'Iniciar sesi', body)
-        self.assertIn(b'href="/signals/trends/"', body)
+        self.assertIn(b'href="/signals/home/"', body)
         self.assertNotIn("WWW-Authenticate", headers)
         self.assertEqual(headers["Cache-Control"], "no-store")
         self.assertIn("default-src 'none'", headers["Content-Security-Policy"])
@@ -84,6 +84,7 @@ class PersonalAccessTests(unittest.TestCase):
         for path, method, query, script in (
             ("/", "POST", "", ""), ("/", "GET", "sport=nba", ""),
             ("/", "GET", "", "/beta"), ("/index.html", "GET", "", ""),
+            ("/signals/home/", "GET", "", ""), ("/signals/home.js", "GET", "", ""),
             ("/signals/trends/", "GET", "", ""), ("/signals/trends.js", "GET", "", ""),
             ("/signals/trends/series", "GET", "", ""), ("/datos/", "GET", "", ""),
             ("/public/welcome.html", "GET", "", ""), ("//", "GET", "", ""),
