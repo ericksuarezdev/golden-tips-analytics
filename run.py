@@ -66,7 +66,8 @@ def public_app(environ, start_response):
     start_response(status,headers+[('Content-Type',mime),('Content-Length',str(len(body)))])
     return [] if method == 'HEAD' else [body]
 
-app = protect_personal(public_app)
+WELCOME = Path(__file__).with_name("public").joinpath("welcome.html").read_bytes()
+app = protect_personal(public_app, landing_page=WELCOME)
 
 if __name__ == '__main__':
     with make_server("127.0.0.1",int(os.getenv("PORT","8123")),app) as server:
