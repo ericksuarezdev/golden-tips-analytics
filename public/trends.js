@@ -61,10 +61,12 @@
  }
  function showWorkspace(){
    const map={"#daily-board":"board","#props-panel":"odds","#schedule-panel":"schedule","#intelligence":"intelligence"};
+   const previous=workspaceView;
    workspaceView=map[location.hash]||"explore";
    const mainView=workspaceView==="explore"||workspaceView==="board";
    $("sports").hidden=!mainView&&workspaceView!=="schedule";
    $("filters").hidden=!mainView;
+   $("filters").dataset.workspace=workspaceView;
    $("workspace-main").hidden=!mainView;
    document.querySelector(".analysis-column").hidden=workspaceView!=="explore";
    document.querySelector(".trend-column").hidden=workspaceView!=="board";
@@ -79,6 +81,7 @@
    }
    if(workspaceView==="odds"&&!propsRequested){propsRequested=true;loadProps();}
    if(workspaceView==="board"&&catalog&&$("metric").value)loadBoard(currentRequest());
+   if(previous!==workspaceView&&workspaceView==="explore"&&catalog)loadSeries();
  }
  function navigateWorkspace(hash,scrollTop=false){
    if(location.hash!==hash)history.pushState(null,"",hash);
@@ -576,7 +579,8 @@
  async function loadSeries(){
    const t=++seriesToken, params=currentRequest();
    $("copy").disabled=true;
-   if(workspaceView==="board"&&catalog&&params.metric)loadBoard(params);
+   if(workspaceView==="board"){if(catalog&&params.metric)loadBoard(params);return;}
+   if(workspaceView!=="explore")return;
    if(!catalog||!params.entity||!params.metric){invalidate("Selecciona una entidad con cobertura.");return;}
    if(params.window==="h2h"&&!params.opponent){invalidate("Selecciona contra qué rival quieres consultar el H2H.");return;}
    if(!params.line.trim()||!Number.isFinite(Number(params.line))){invalidate("Introduce una línea numérica válida.");return;}
