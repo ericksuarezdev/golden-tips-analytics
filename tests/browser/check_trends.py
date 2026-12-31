@@ -117,6 +117,8 @@ def main():
                                 page.locator('[data-workspace-tab="board"]').click()
                                 expect(page.locator("#daily-board")).to_be_visible()
                                 expect(page.locator("#analysis")).to_be_hidden()
+                                expect(page.locator("#windows")).to_be_hidden()
+                                expect(page.locator("#search")).to_be_hidden()
                                 page.locator('#board-days button[data-value="1"]').click()
                                 expect(page.locator("#board .fixture")).to_have_count(1)
                                 expect(page.locator("#board .fixture>h3")).to_contain_text("Alpha — Beta")
