@@ -16,7 +16,7 @@ DAY_SOURCE = "the-odds-api"
 DAY_LEAGUES = (
     ("epl", "Fútbol · Premier League"), ("laliga", "Fútbol · La Liga"),
     ("nba", "NBA"), ("nfl", "NFL"), ("nhl", "NHL"), ("mlb", "MLB"),
-    ("tennis", "Tenis"), ("table_tennis", "Tenis de mesa"),
+    ("tennis", "Tenis"), ("table_tennis", "Tenis de mesa"), ("euroleague", "Euroliga"),
 )
 JOURNEY_CACHE_LEAGUES = DAY_LEAGUES[:3]
 COLLECTORS = (
@@ -171,3 +171,4 @@ def snapshot(target, now, *, available=True):
     return {"checked_local": now.astimezone(LOCAL).strftime("%Y-%m-%d %H:%M"),
             "day": cards, "ledger_readable": ledger_readable, "cache": cache,
             "props": props, "collectors": collectors}
+

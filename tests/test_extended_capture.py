@@ -46,10 +46,38 @@ class CaptureTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT used FROM quota_usage WHERE period='odds-2026-12'").fetchone()["used"],2)
 
     def test_rotation(self):
-        days=[ext.order(NOW.date()+timedelta(days=i),ext.LEAGUES) for i in range(3)]
+        days=[ext.order(NOW.date()+timedelta(days=i),ext.LEAGUES) for i in range(len(ext.LEAGUES))]
         for sport in ext.LEAGUES:
             self.assertEqual(sum(sport in day for day in days),2)
         self.assertEqual(ext.order(NOW.date(),["mlb"]),["mlb"])
+        for active in (list(ext.LEAGUES),["nfl","nhl","euroleague"]):
+            for i in range(7):
+                selected=set().union(*(ext.order(NOW.date()+timedelta(days=i+j),active) for j in range(3)))
+                self.assertEqual(selected,set(active))
+
+    @patch("golden_data.extended_capture.requests.get")
+    def test_euroleague_distinct_scores_same_budget(self,get):
+        game=dict(event(),sport_key="basketball_euroleague",
+                  scores=[dict(name="Away",score="81"),dict(name="Home",score="88")])
+        self.assertEqual(ext.finals([game],"euroleague",NOW)["A"]["score"],[88,81])
+        self.assertFalse(ext.finals([game],"nfl",NOW))
+        self.assertFalse(ext.finals([dict(game,sport_key="basketball_nba")],"euroleague",NOW))
+        get.return_value.status_code=200
+        get.return_value.json.return_value=[game]
+        ext.score_batch(self.target,"euroleague",NOW,"unused")
+        ext.score_batch(self.target,"euroleague",NOW+timedelta(seconds=1),"unused")
+        self.assertEqual(get.call_count,1)
+        self.assertIn("/basketball_euroleague/scores/",get.call_args.args[0])
+        with db_session(self.target) as db:
+            row=db.execute("SELECT league,kind,payload FROM golden_day_observations").fetchone()
+            self.assertEqual((row["league"],row["kind"]),("euroleague","scores"))
+            self.assertIn("[88, 81]",row["payload"])
+            self.assertEqual(db.execute("SELECT used FROM quota_usage WHERE period='odds-2026-12'").fetchone()["used"],2)
+
+    def test_euroleague_three_season_window(self):
+        from golden_data.history_window import history_start
+        self.assertEqual(str(history_start(NOW.date(),"euroleague")),"2024-07-01")
+        self.assertEqual(str(history_start(NOW.date(),"football")),"2021-12-27")
 
     def test_editions_dates_and_deduplication(self):
         def claim(day):
@@ -92,3 +120,4 @@ class CaptureTests(unittest.TestCase):
             ext.sync_editions(self.target,NOW)
         get.assert_called_once()
         self.assertEqual(get.call_args.args[0],"https://www.wikidata.org/w/api.php")
+

@@ -11,7 +11,11 @@ from golden_data.market_journal import save_capture
 from golden_data.matchday import instant
 
 LOG = logging.getLogger(__name__)
-LEAGUES = {"nfl":"americanfootball_nfl","nhl":"icehockey_nhl","mlb":"baseball_mlb"}
+# EuroLeague scores are available on the existing free Odds API subscription.
+# Keep the same two league calls/day and all existing shared credit limits.
+# Never use Euroleague's restricted official statistics or infer player boxes.
+LEAGUES = {"nfl":"americanfootball_nfl","nhl":"icehockey_nhl","mlb":"baseball_mlb",
+           "euroleague":"basketball_euroleague"}
 SERIES = {
     "tennis": ("Wimbledon", "Q107283026 Q113129382 Q121046430 Q127119087 Q135443554"),
     "table_tennis": ("World Table Tennis Championships", "Q66361273 Q110101625 Q114352422 Q118499999 Q136681819"),
@@ -207,3 +211,4 @@ def sync_editions(target, now):
         except Exception as exc:
             LOG.warning("Edition %s %s",sport,type(exc).__name__)
             record(target,sport,now,"error")
+

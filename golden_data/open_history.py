@@ -364,6 +364,7 @@ def page():
         error=True
     references, extras, details = [], {}, []
     mlb_players, mlb_error, mlb_notice = {}, True, ""
+    euroleague_count = None
     ref_error = extra_error = detail_error = False
     if is_postgres(target):
         try:
@@ -391,6 +392,14 @@ def page():
             detail_error=True
         try:
             with db_session(target) as db:
+                euroleague_count=db.execute("""SELECT COUNT(DISTINCT external_id) AS n FROM golden_day_observations
+                    WHERE source='the-odds-api' AND league='euroleague' AND kind='scores'
+                    AND substr(start_time,1,10) BETWEEN ? AND ?""",
+                    (history_start(today,"euroleague").isoformat(),today.isoformat())).fetchone()["n"]
+        except Exception as exc:
+            LOG.warning("EuroLeague archive coverage: %s",type(exc).__name__)
+        try:
+            with db_session(target) as db:
                 extras["nhl"]=db.execute("""SELECT COUNT(DISTINCT external_id) AS n FROM golden_day_observations
                        WHERE source='the-odds-api' AND league='nhl' AND kind='scores'
                        AND substr(start_time,1,10) BETWEEN ? AND ?""",(cutoff(today).isoformat(),today.isoformat())).fetchone()["n"]
@@ -404,8 +413,10 @@ def page():
         ref_error=extra_error=detail_error=True
     return render_template("open_history.html",games=games,players=players,batches=batches,
                            references=references,ref_error=ref_error,extras=extras,extra_error=extra_error,
-                           details=details,detail_error=detail_error,
+                           details=details,detail_error=detail_error,euroleague_count=euroleague_count,
+                           euroleague_start=history_start(today,"euroleague"),
                            mlb_players=mlb_players,mlb_error=mlb_error,mlb_notice=mlb_notice,
                            quality=snapshot(target,now,available=is_postgres(target)),
                            error=error,start=cutoff(today),nba_start=history_start(today,"nba"),end=today,credits=CREDITS,licenses=LICENSES)
+
 

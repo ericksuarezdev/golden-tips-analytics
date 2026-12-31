@@ -37,7 +37,8 @@ class DataQualityTests(unittest.TestCase):
                 db.execute("INSERT INTO golden_day_observations VALUES(?,?,?,?)",(source,league,kind,stamp))
             db.execute("INSERT INTO golden_player_prop_observations VALUES(?)",(NOW.isoformat(),))
         report=quality.snapshot(self.target,NOW)
-        self.assertEqual(len(report["day"]),8)
+        self.assertEqual(len(report["day"]),9)
+        self.assertEqual(self.day(report,"euroleague","scores")["state"],"empty")
         old=self.day(report,"nba","scores")
         self.assertEqual((old["count"],old["state"],old["age_hours"]),(2,"aged",48))
         self.assertEqual(old["last_local"],"2026-12-27 13:00")
@@ -93,4 +94,5 @@ class DataQualityTests(unittest.TestCase):
         disabled=quality.snapshot(self.target,NOW,available=False)
         self.assertEqual(disabled["props"]["state"],"unavailable")
         self.assertIsNone(disabled["props"]["count"])
+
 
