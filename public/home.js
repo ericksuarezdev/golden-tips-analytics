@@ -48,10 +48,32 @@
    document.querySelectorAll("[data-manage-favorites]").forEach(a=>a.href=archiveURL()+"&vista=favoritos");
    document.querySelectorAll("[data-archive]").forEach(a=>a.href=archiveURL());};
  const renderMetrics=()=>{$("metrics").replaceChildren();for(const [id,[label]] of Object.entries(metrics[sport])){const b=add($("metrics"),"button",label);b.type="button";b.dataset.metric=id;b.onclick=()=>{metric=id;$("line").value=metrics[sport][id][1];pressed("[data-metric]","metric",metric);refresh();};}pressed("[data-metric]","metric",metric);};
+ const metricNames={pts:"puntos",reb:"rebotes",ast:"asistencias",tpm:"triples",pra:"puntos + rebotes + asistencias (PRA)",score:"goles",corners:"córners",shots:"remates",on_target:"remates a puerta"};
+ const metricLine=p=>(p.direction==="over"?"Más de ":"Menos de ")+fmt(Number(p.line))+" "+metricNames[p.metric];
+ const approvedPortrait=p=>p&&typeof p.url==="string"&&/^\/signals\/portraits\/[a-z0-9-]+\.jpg$/.test(p.url)&&typeof p.author==="string"&&typeof p.license==="string"&&typeof p.source==="string"&&p.source.startsWith("https://commons.wikimedia.org/wiki/File:")&&typeof p.license_url==="string"&&p.license_url.startsWith("https://creativecommons.org/");
+ function playerPortrait(root,row,credits){
+   const frame=add(root,"div",null,"player-portrait");frame.setAttribute("aria-hidden","true");
+   add(frame,"span",String(row.label||"").trim().split(/\s+/).slice(0,2).map(w=>w.charAt(0).toUpperCase()).join("")||"—","portrait-initials");
+   frame.title="Retrato no disponible";
+   const p=row.portrait;if(!approvedPortrait(p))return;
+   const img=add(frame,"img",null,"portrait-pending");img.alt="";img.width=56;img.height=64;img.loading="lazy";img.decoding="async";
+   img.onload=()=>{img.classList.remove("portrait-pending");frame.title="Foto de "+row.label+" · "+p.author+" · "+p.license;};
+   img.onerror=()=>{img.hidden=true;frame.title="Retrato no disponible";};
+   img.src=p.url;
+   if(!credits.has(p.url))credits.set(p.url,{name:row.label,...p});
+ }
+ function renderPortraitCredits(credits){
+   const details=$("portrait-credits"),list=$("portrait-credit-list");list.replaceChildren();details.hidden=!credits.size;
+   for(const p of credits.values()){
+     const li=add(list,"li");add(li,"span",p.name+" · "+p.author+" · ");
+     const src=add(li,"a","Fuente");src.href=p.source;src.target="_blank";src.rel="noopener noreferrer";
+     add(li,"span"," · ");const lic=add(li,"a",p.license);lic.href=p.license_url;lic.target="_blank";lic.rel="noopener noreferrer";
+   }
+ }
  const state=(v,line,dir)=>v===null||!Number.isFinite(v)?"missing":v===line?"push":((dir==="over"?v>line:v<line)?"hit":"miss");
  const searchable=value=>String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-CO");
  const validCard=row=>row&&typeof row.entity==="string"&&row.summary&&Array.isArray(row.values);
- const cleanBoard=()=>{loaded=null;$("search-tools").hidden=true;$("show-more").hidden=true;$("board").replaceChildren();$("credit").textContent="";};
+ const cleanBoard=()=>{loaded=null;$("search-tools").hidden=true;$("show-more").hidden=true;$("board").replaceChildren();$("credit").textContent="";renderPortraitCredits(new Map());};
  function render(data,p){
    loaded={data,p,cards:Array.isArray(data.cards)?data.cards.filter(validCard):[]};visible=8;
    $("search-tools").hidden=!loaded.cards.length;
@@ -64,7 +86,7 @@
    const terms=searchable($("search").value).trim().split(/\s+/).filter(Boolean);
    const matching=cards.filter(row=>terms.every(term=>searchable([row.label,row.team,row.opponent].join(" ")).includes(term)));
    const shown=matching.slice(0,visible);
-   board.replaceChildren();
+   board.replaceChildren();renderPortraitCredits(new Map());
    $("clear-search").hidden=!terms.length;
    $("show-more").hidden=matching.length<=visible;
    if(matching.length>visible)$("show-more").textContent="Mostrar "+Math.min(8,matching.length-visible)+" más";
@@ -77,22 +99,28 @@
    const coverage=total>cards.length?" · "+cards.length+" cargadas de "+total:"";
    $("board-status").textContent=formatDay(data.day)+" · "+shown.length+" de "+matching.length+" "+(terms.length?"coincidencias":"fichas cargadas")+coverage+" · "+metrics[sport][p.metric][0]+" "+(p.direction==="over"?"> ":"< ")+fmt(Number(p.line));
    if(!shown.length){add(board,"p","No hay coincidencias en las fichas cargadas. Prueba con otro nombre o equipo.","empty");return;}
+   const credits=new Map();
    for(const row of shown){
      const a=add(board,"a",null,"trend");a.href=analysisURL(p,row.entity);
-     const info=add(a,"div",null,"trend-info");add(info,"h3",row.label);add(info,"p",(p.mode==="player"?row.team+" · ":"")+"vs "+row.opponent+" · "+formatTime(row.start));
-     const mini=add(info,"div",null,"mini"),line=Number(p.line),max=Math.max(1,line,...row.values.filter(v=>typeof v==="number"&&Number.isFinite(v)).map(v=>Math.max(0,v)));
+     const header=add(a,"div",null,"trend-header");
+     if(p.mode==="player")playerPortrait(header,row,credits);
+     const info=add(header,"div",null,"trend-info");add(info,"h3",row.label);add(info,"p",(p.mode==="player"?row.team+" · ":"")+"vs "+row.opponent+" · "+formatTime(row.start));
+     const s=add(a,"div",null,"sample");add(s,"span",row.summary.hits+"/"+row.summary.resolved);add(s,"small","cumplen");add(s,"small",row.summary.observed+"/"+row.summary.games+" observados");
+     const chart=add(a,"div",null,"trend-chart");
+     add(chart,"div",metricLine(p),"trend-market");
+     const mini=add(chart,"div",null,"mini"),line=Number(p.line),max=Math.max(1,line,...row.values.filter(v=>typeof v==="number"&&Number.isFinite(v)).map(v=>Math.max(0,v)));
      mini.setAttribute("role","img");
-     mini.setAttribute("aria-label","Valores históricos: "+row.values.map(fmt).join(", ")+"; línea "+fmt(line));
+     mini.setAttribute("aria-label",metricLine(p)+"; valores históricos, del más antiguo al reciente: "+row.values.map(fmt).join(", "));
      const plot=add(mini,"div",null,"mini-plot"),labels=add(mini,"div",null,"mini-labels");
      plot.setAttribute("aria-hidden","true");labels.setAttribute("aria-hidden","true");
      const threshold=add(plot,"span",null,"threshold");threshold.style.bottom=100*line/max+"%";
      for(const v of row.values){
        const known=typeof v==="number"&&Number.isFinite(v);
-       const bar=add(plot,"i",null,state(v,line,p.direction));bar.style.height=(known?100*Math.max(0,v)/max:0)+"%";bar.title=fmt(v);
+       const bar=add(plot,"i",null,state(v,line,p.direction));bar.style.height=(known?100*Math.max(0,v)/max:0)+"%";bar.title=known?fmt(v)+" "+metricNames[p.metric]:"Sin dato";
        add(labels,"span",fmt(v));
      }
-     const s=add(a,"div",null,"sample");add(s,"span",row.summary.hits+"/"+row.summary.resolved);add(s,"small","cumplen");add(s,"small",row.summary.observed+"/"+row.summary.games+" observados");
    }
+   renderPortraitCredits(credits);
  }
  async function refresh(){
    links();const p=params();const n=Number(p.line);
