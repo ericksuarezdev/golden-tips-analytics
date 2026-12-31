@@ -43,3 +43,16 @@ restringe la extracción y entrenamiento con sus contenidos.
 de entrenamiento con automatización y pide no enviar solicitudes de permiso
 automatizadas para esos usos. No incorporar ni consultar estos archivos desde
 colectores automáticos. Mantener la búsqueda de fuentes autorizadas.
+
+### Marcadores de tenis autorizados en la cuota existente
+
+La [tabla oficial de deportes](https://the-odds-api.com/sports-odds-data/sports-apis)
+identifica determinados torneos ATP y WTA con servicio de marcadores; no todos
+los torneos tienen esa cobertura. `golden_data/tennis_scores.py` guarda la lista
+exacta revisada. El catálogo activo y la lista permitida deben coincidir.
+Solo se utilizan plazas sobrantes de la rotación de resultados, sin desplazar
+NFL/NHL/MLB/Euroliga ni ampliar límites. Si hay dos competiciones principales
+activas en el ciclo, no se consulta tenis. Se preserva la clave de torneo y
+la observación numérica sin atribuir unidades no comprobadas, sin publicar
+feeds ni entrenar con ella. Verificar muestras reales y cadencia cuando haya
+torneos activos. El archivo de ediciones Wikidata permanece separado.

@@ -9,6 +9,7 @@ from app.db import db_session, is_postgres
 from app.v4data import quota
 from golden_data.market_journal import save_capture
 from golden_data.matchday import instant
+from golden_data.tennis_scores import TENNIS_SCORE_KEYS
 
 LOG = logging.getLogger(__name__)
 # EuroLeague scores are available on the existing free Odds API subscription.
@@ -32,9 +33,18 @@ def record(target, sport, now, state, eligible=0, inserted=0):
             (sport,source,now.isoformat(),state,eligible,inserted))
 
 
+def provider_key(league):
+    if league in LEAGUES:
+        return LEAGUES[league]
+    if league in TENNIS_SCORE_KEYS:
+        return league
+    raise ValueError("unsupported score competition")
+
+
 def assessed_finals(data, sport, now):
     if not isinstance(data,list) or len(data)>500:
         raise ValueError("invalid response")
+    expected_key = provider_key(sport)
     games = {}
     conflicts = set()
     rejected = 0
@@ -44,7 +54,7 @@ def assessed_finals(data, sport, now):
         if isinstance(row,dict) and row.get("completed") is False:
             continue
         try:
-            if row["sport_key"] != LEAGUES[sport] or row["completed"] is not True:
+            if row["sport_key"] != expected_key or row["completed"] is not True:
                 raise ValueError("unexpected completed event")
             key = row["id"]
             start = instant(row["commence_time"])
@@ -84,6 +94,18 @@ def order(day, active):
     return (pool[offset:]+pool[:offset])[:2]
 
 
+def score_order(day, active):
+    # Core schedule is unchanged. Only use tennis tournaments in otherwise
+    # unused slots, preserving the shared two-request daily ceiling.
+    core = order(day, active)
+    spare = 2-len(core)
+    candidates = [key for key in TENNIS_SCORE_KEYS if key in active]
+    if not spare or not candidates:
+        return core
+    offset = (spare*day.toordinal())%len(candidates)
+    return core+(candidates[offset:]+candidates[:offset])[:spare]
+
+
 def active_leagues(secret):
     response = requests.get("https://api.the-odds-api.com/v4/sports/",
         params={"apiKey":secret}, timeout=(4,8), allow_redirects=False)
@@ -92,10 +114,11 @@ def active_leagues(secret):
     keys={r["key"] for r in response.json() if r.get("active") is True}
     if not keys:
         raise ValueError("empty catalog")
-    return [sport for sport,key in LEAGUES.items() if key in keys]
+    return [sport for sport,key in LEAGUES.items() if key in keys] + [key for key in TENNIS_SCORE_KEYS if key in keys]
 
 
 def score_batch(target, sport, now, secret):
+    key = provider_key(sport)
     day = now.date().isoformat()
     try:
         quota(target, [("extended-"+sport+"-"+day,2),("extended-"+day,4),
@@ -103,7 +126,7 @@ def score_batch(target, sport, now, secret):
     except ValueError:
         record(target,sport,now,"quota")
         return
-    response = requests.get("https://api.the-odds-api.com/v4/sports/"+LEAGUES[sport]+"/scores/",
+    response = requests.get("https://api.the-odds-api.com/v4/sports/"+key+"/scores/",
                             params={"apiKey":secret,"daysFrom":3}, timeout=(4,10), allow_redirects=False)
     if response.status_code!=200:
         record(target,sport,now,"http_"+str(response.status_code))
@@ -183,7 +206,10 @@ def sync_scores(target, now):
     except Exception as exc:
         LOG.warning("League catalog %s",type(exc).__name__)
         active = None
-    for sport in LEAGUES:
+    selected = score_order(now.date(),active or [])
+    # Do not write an offseason row for every tournament every day; include
+    # tennis attempts only for explicitly active score-enabled competitions.
+    for sport in list(LEAGUES) + [key for key in TENNIS_SCORE_KEYS if key in (active or [])]:
         try:
             if not secret:
                 record(target,sport,now,"no_key")
@@ -191,7 +217,7 @@ def sync_scores(target, now):
                 record(target,sport,now,"catalog_error")
             elif sport not in active:
                 record(target,sport,now,"offseason")
-            elif sport not in order(now.date(),active):
+            elif sport not in selected:
                 record(target,sport,now,"rotation")
             else:
                 score_batch(target,sport,now,secret)
