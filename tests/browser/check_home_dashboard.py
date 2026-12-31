@@ -23,7 +23,7 @@ def check(browser, width):
     page = context.new_page()
     requests, errors = [], []
     page.on("pageerror", lambda err: errors.append(str(err)))
-    page.route(BASE + "/signals/home/", lambda r: r.fulfill(
+    page.route(BASE + "/signals/home/**", lambda r: r.fulfill(
         status=200, content_type="text/html", body=(ROOT / "public/home.html").read_text()))
     page.route(BASE + "/signals/home.js", lambda r: r.fulfill(
         status=200, content_type="application/javascript", body=(ROOT / "public/home.js").read_text()))
@@ -78,6 +78,32 @@ def check(browser, width):
     expect(page.locator("#league")).to_be_visible()
     expect(page.locator("#board .trend")).to_have_count(8)
     assert requests[-1]["mode"] == ["team"]
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+    nav = page.locator(".dock" if width <= 850 else ".side nav")
+    if width <= 850:
+        assert nav.locator("a").evaluate_all("(links)=>links.map(a=>a.lastChild.textContent.trim())") == ["Inicio", "En vivo", "Análisis", "Favoritos", "Perfil"]
+    expect(nav.locator("[data-jornada]")).to_have_attribute("href", "/jornada/?liga=epl")
+    page.evaluate("localStorage.setItem('gta-stars', JSON.stringify(['Oro', 'Azul', '<img src=x>']))")
+    before = len(requests)
+    nav.locator("[data-favorites]").click()
+    expect(page.locator("#favorites-title")).to_be_visible()
+    expect(page.locator("#home-dashboard")).to_be_hidden()
+    expect(page.locator("#favorites-list li")).to_have_count(3)
+    expect(page.locator("#favorites-list li").last).to_have_text("<img src=x>")
+    expect(page.locator("#favorites-list img")).to_have_count(0)
+    expect(page.locator("[data-manage-favorites]")).to_have_attribute("href", "/archivo/?sport=football&liga=epl&vista=favoritos")
+    expect(nav.locator("[data-favorites]")).to_have_attribute("aria-current", "page")
+    page.reload()
+    expect(page.locator("#favorites-list li")).to_have_count(3)
+    assert len(requests) == before, requests
+    nav.locator("[data-profile]").click()
+    expect(page.locator("#profile-title")).to_be_visible()
+    expect(page.locator("#perfil a[href='/signals/journal/']")).to_be_visible()
+    expect(nav.locator("[data-profile]")).to_have_attribute("aria-current", "page")
+    nav.locator("[data-home]").click()
+    expect(page.locator("#home-dashboard")).to_be_visible()
+    expect(page.locator("#league")).to_have_value("epl")
+    expect(page.locator("#board .trend")).to_have_count(8)
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
     assert not errors, errors
     context.close()
