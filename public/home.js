@@ -3,8 +3,9 @@
  const $=id=>document.getElementById(id);
  const fmt=n=>typeof n==="number"&&Number.isFinite(n)?n.toLocaleString("es-CO",{maximumFractionDigits:2}):"—";
  const add=(root,tag,value,cls)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(value!==null&&value!==undefined)n.textContent=value;root.append(n);return n;};
+ const PAGE_SIZE=6;
  const metrics={nba:{pts:["Puntos",14.5],reb:["Rebotes",5.5],ast:["Asistencias",3.5],tpm:["Triples",1.5],pra:["PRA",24.5]},football:{score:["Goles",1.5],corners:["Córners",4.5],shots:["Remates",10.5],on_target:["A puerta",3.5]}};
- let sport="nba",metric="pts",day="0",token=0,loaded=null,visible=8;
+ let sport="nba",metric="pts",day="0",token=0,loaded=null,visible=PAGE_SIZE;
  const league=()=>sport==="nba"?"nba":$("league").value;
  const scope=()=>league()+"-recent";
  const params=()=>({scope:scope(),mode:sport==="nba"?"player":"team",metric,period:"game",line:$("line").value,direction:$("direction").value,day_offset:day,venue:"all",season:""});
@@ -35,13 +36,13 @@
    $("perfil").hidden=current!=="perfil";
    $("fichas").hidden=current!=="fichas";
    for(const [name,attr] of [["home","data-home"],["favoritos","data-favorites"],["perfil","data-profile"],["fichas","data-directory"]]){
-     document.querySelectorAll("["+attr+"]").forEach(a=>{if(current===name||(current==="fichas"&&name==="home"&&a.closest(".dock")))a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");});
+     document.querySelectorAll("["+attr+"]").forEach(a=>{if(current===name||(current==="fichas"&&name==="home"&&(a.closest(".dock")||a.closest(".side nav"))))a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");});
    }
    if(current==="favoritos")renderFavorites();
    if(focus&&current!=="home")$(({favoritos:"favorites-title",perfil:"profile-title",fichas:"directory-title"})[current]).focus();
    if(current==="home"&&!loaded)refresh();
  }
- const links=()=>{const p=params();history.replaceState(null,"",homeURL()+location.hash);document.querySelectorAll("[data-jornada]").forEach(a=>a.href="/jornada/?liga="+league());document.querySelectorAll("[data-data]").forEach(a=>a.href="/datos/?liga="+league());document.querySelectorAll("[data-analysis]").forEach(a=>a.href=analysisURL(p,null,true));
+ const links=()=>{const p=params();history.replaceState(null,"",homeURL()+location.hash);document.querySelectorAll("[data-jornada]").forEach(a=>a.href="/jornada/?liga="+league());document.querySelectorAll("[data-data]").forEach(a=>a.href="/datos/?liga="+league());document.querySelectorAll("[data-analysis]").forEach(a=>a.href=analysisURL(p));document.querySelectorAll("[data-board]").forEach(a=>a.href=analysisURL(p,null,true));document.querySelectorAll("[data-intelligence]").forEach(a=>a.href=analysisURL(p)+"#intelligence");
    document.querySelectorAll("[data-home],[data-brand-home]").forEach(a=>a.href=homeURL());
    document.querySelectorAll("[data-favorites]").forEach(a=>a.href="#favoritos");
    document.querySelectorAll("[data-profile]").forEach(a=>a.href="#perfil");
@@ -75,7 +76,7 @@
  const validCard=row=>row&&typeof row.entity==="string"&&row.summary&&Array.isArray(row.values);
  const cleanBoard=()=>{loaded=null;$("search-tools").hidden=true;$("show-more").hidden=true;$("board").replaceChildren();$("credit").textContent="";renderPortraitCredits(new Map());};
  function render(data,p){
-   loaded={data,p,cards:Array.isArray(data.cards)?data.cards.filter(validCard):[]};visible=8;
+   loaded={data,p,cards:Array.isArray(data.cards)?data.cards.filter(validCard):[]};visible=PAGE_SIZE;
    $("search-tools").hidden=!loaded.cards.length;
    $("credit").textContent=(data.credit||"")+(data.captured?" · Captura "+formatTime(data.captured):"");
    renderCards();
@@ -89,7 +90,7 @@
    board.replaceChildren();renderPortraitCredits(new Map());
    $("clear-search").hidden=!terms.length;
    $("show-more").hidden=matching.length<=visible;
-   if(matching.length>visible)$("show-more").textContent="Mostrar "+Math.min(8,matching.length-visible)+" más";
+   if(matching.length>visible)$("show-more").textContent="Mostrar "+Math.min(PAGE_SIZE,matching.length-visible)+" más";
    if(!cards.length){
      add(board,"p",data.reason||"No hay partidos con muestra histórica disponible para esta fecha.","empty");
      $("board-status").textContent=formatDay(data.day)+" · Sin fichas con datos";
@@ -132,9 +133,9 @@
  document.querySelectorAll("[data-day]").forEach(b=>b.onclick=()=>{day=b.dataset.day;pressed("[data-day]","day",day);refresh();});
  $("league").onchange=refresh;$("refresh").onclick=refresh;
  const stale=()=>{++token;$("refresh").disabled=false;links();cleanBoard();$("board-status").textContent="Pulsa Aplicar para recalcular.";};
- $("search").oninput=()=>{visible=8;renderCards();};
- $("clear-search").onclick=()=>{$("search").value="";visible=8;renderCards();$("search").focus();};
- $("show-more").onclick=()=>{const previous=visible;visible+=8;renderCards();if($("show-more").hidden)$("board").children[previous]?.focus();};
+ $("search").oninput=()=>{visible=PAGE_SIZE;renderCards();};
+ $("clear-search").onclick=()=>{$("search").value="";visible=PAGE_SIZE;renderCards();$("search").focus();};
+ $("show-more").onclick=()=>{const previous=visible;visible+=PAGE_SIZE;renderCards();if($("show-more").hidden)$("board").children[previous]?.focus();};
  $("line").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();refresh();}});
  $("direction").onchange=stale;$("line").oninput=stale;
  const now=new Date(); $("today").append(" · "+now.toLocaleDateString("es-CO",{timeZone:"America/Bogota",day:"numeric",month:"short",year:"numeric"}));
