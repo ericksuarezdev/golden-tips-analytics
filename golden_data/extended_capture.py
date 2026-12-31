@@ -32,43 +32,55 @@ def record(target, sport, now, state, eligible=0, inserted=0):
             (sport,source,now.isoformat(),state,eligible,inserted))
 
 
-def finals(data, sport, now):
+def assessed_finals(data, sport, now):
     if not isinstance(data,list) or len(data)>500:
         raise ValueError("invalid response")
     games = {}
     conflicts = set()
+    rejected = 0
     for row in data:
+        # Ignore legitimate scheduled/live events. A malformed record or
+        # invalid completed event is a partial/invalid capture, not success.
+        if isinstance(row,dict) and row.get("completed") is False:
+            continue
         try:
             if row["sport_key"] != LEAGUES[sport] or row["completed"] is not True:
-                continue
+                raise ValueError("unexpected completed event")
             key = row["id"]
             start = instant(row["commence_time"])
             if not isinstance(key,str) or not 1<=len(key)<=128 or not now-timedelta(days=3)<=start<now:
-                continue
+                raise ValueError("invalid key or start")
             home, away = row["home_team"], row["away_team"]
             if home==away or not all(isinstance(n,str) and 0<len(n.strip())<=100 for n in (home,away)):
-                continue
+                raise ValueError("invalid teams")
             scores = row["scores"]
             if len(scores)!=2 or not all(str(s["score"]).isascii() and str(s["score"]).isdigit() for s in scores):
-                continue
+                raise ValueError("invalid scores")
             by_name = {s["name"]:int(s["score"]) for s in scores}
             pair = [by_name[home],by_name[away]]
-            if max(pair)>=500:
-                continue
+            if max(pair)>=500 or (sport=="euroleague" and pair[0]==pair[1]):
+                raise ValueError("invalid final")
             game = dict(start=start.isoformat(),home=home,away=away,score=pair)
             if key in games and games[key]!=game:
                 conflicts.add(key)
             games[key] = game
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
-            continue
-    return {k:v for k,v in games.items() if k not in conflicts}
+            rejected += 1
+    return {k:v for k,v in games.items() if k not in conflicts}, rejected + len(conflicts)
+
+
+def finals(data, sport, now):
+    return assessed_finals(data, sport, now)[0]
 
 
 def order(day, active):
     pool = [sport for sport in LEAGUES if sport in active]
     if not pool:
         return []
-    offset = day.toordinal()%len(pool)
+    # With four stable active competitions, the previous stride of one
+    # allowed 72-hour gaps between visits. Two slots with stride two visit
+    # every active competition across any two consecutive cycles.
+    offset = (2*day.toordinal())%len(pool)
     return (pool[offset:]+pool[:offset])[:2]
 
 
@@ -97,12 +109,13 @@ def score_batch(target, sport, now, secret):
         record(target,sport,now,"http_"+str(response.status_code))
         return
     data = response.json()
-    games = finals(data,sport,now)
-    if not games and any(isinstance(r,dict) and r.get("completed") is True for r in data):
+    games, rejected = assessed_finals(data,sport,now)
+    if not games and rejected:
         record(target,sport,now,"invalid_finals")
         return
     n = save_capture(target,sport,"scores",now,games) if games else 0
-    record(target,sport,now,"ok" if games else "no_finals",len(games),n)
+    state = "partial" if rejected else "ok" if games else "no_finals"
+    record(target,sport,now,state,len(games),n)
 
 
 def claim_day(entity, prop):
