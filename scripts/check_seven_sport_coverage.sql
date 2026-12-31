@@ -4,19 +4,19 @@
 -- The Neon events table is not proof of the app's separate DATABASE_URL destination.
 -- NFL (nflverse) and MLB (Retrosheet) player tables have separate source-specific keys.
 WITH
-sports(sport) AS (VALUES ('football'),('nba'),('nfl'),('nhl'),('mlb'),('tennis'),('table_tennis')),
+sports(sport) AS (VALUES ('football'),('nba'),('nfl'),('nhl'),('mlb'),('tennis'),('table_tennis'),('euroleague')),
 local_day AS (SELECT (now() AT TIME ZONE 'America/Bogota')::date AS today),
 date_window AS (SELECT (today-interval '5 years')::date::text AS cutoff,
  make_date(extract(year FROM today)::int-2-CASE WHEN extract(month FROM today)<7 THEN 1 ELSE 0 END,7,1)::text AS nba_cutoff
  FROM local_day),
 ref AS (
  SELECT sport,count(*) AS finals,max(game_date) AS last_date,
- count(*) FILTER(WHERE game_date<CASE WHEN sport='nba' THEN w.nba_cutoff ELSE w.cutoff END) AS outside
+ count(*) FILTER(WHERE game_date<CASE WHEN sport IN ('nba','euroleague') THEN w.nba_cutoff ELSE w.cutoff END) AS outside
  FROM public.golden_reference_finals CROSS JOIN date_window w GROUP BY sport
 ),
 open_games AS (
  SELECT sport,count(*) AS games,max(game_date) AS last_date,
- count(*) FILTER(WHERE game_date<CASE WHEN sport='nba' THEN w.nba_cutoff ELSE w.cutoff END) AS outside
+ count(*) FILTER(WHERE game_date<CASE WHEN sport IN ('nba','euroleague') THEN w.nba_cutoff ELSE w.cutoff END) AS outside
  FROM public.golden_open_games CROSS JOIN date_window w GROUP BY sport
 ),
 -- Source rules are explicit. These tables cannot be used to imply coverage of
@@ -86,7 +86,7 @@ all_sports AS (
  UNION SELECT sport FROM detail UNION SELECT sport FROM detail_players UNION SELECT sport FROM day
  UNION SELECT sport FROM editions UNION SELECT sport FROM neon_events
 )
-SELECT s.sport,CASE WHEN s.sport='nba' THEN w.nba_cutoff ELSE w.cutoff END AS cutoff,
+SELECT s.sport,CASE WHEN s.sport IN ('nba','euroleague') THEN w.nba_cutoff ELSE w.cutoff END AS cutoff,
  COALESCE(r.finals,0) AS reference_final_rows,COALESCE(r.finals-r.outside,0) AS reference_rows_in_window,r.last_date AS reference_last_date,
  COALESCE(o.games,0) AS open_game_rows,o.last_date AS open_last_date,
  COALESCE(op.player_rows,0) AS open_player_game_rows,COALESCE(op.games_with_players,0) AS open_games_with_players,
@@ -107,4 +107,5 @@ LEFT JOIN detail d USING(sport) LEFT JOIN detail_players dp USING(sport)
 LEFT JOIN day a USING(sport) LEFT JOIN nba_props p USING(sport) LEFT JOIN editions e USING(sport)
 LEFT JOIN neon_events n USING(sport)
 ORDER BY s.sport;
+
 
