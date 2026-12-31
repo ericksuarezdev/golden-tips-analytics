@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from datetime import datetime, timedelta, timezone
+from itertools import combinations
 from pathlib import Path
 from app.db import db_session
 from golden_data import extended_capture as ext
@@ -50,10 +51,12 @@ class CaptureTests(unittest.TestCase):
         for sport in ext.LEAGUES:
             self.assertEqual(sum(sport in day for day in days),2)
         self.assertEqual(ext.order(NOW.date(),["mlb"]),["mlb"])
-        for active in (list(ext.LEAGUES),["nfl","nhl","euroleague"]):
-            for i in range(7):
-                selected=set().union(*(ext.order(NOW.date()+timedelta(days=i+j),active) for j in range(3)))
-                self.assertEqual(selected,set(active))
+        for size in range(1,len(ext.LEAGUES)+1):
+            for active in combinations(ext.LEAGUES,size):
+                for i in range(8):
+                    rounds=[ext.order(NOW.date()+timedelta(days=i+j),active) for j in range(2)]
+                    self.assertTrue(all(len(r)<=2 for r in rounds))
+                    self.assertEqual(set().union(*rounds),set(active))
 
     @patch("golden_data.extended_capture.requests.get")
     def test_euroleague_distinct_scores_same_budget(self,get):
@@ -62,6 +65,8 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual(ext.finals([game],"euroleague",NOW)["A"]["score"],[88,81])
         self.assertFalse(ext.finals([game],"nfl",NOW))
         self.assertFalse(ext.finals([dict(game,sport_key="basketball_nba")],"euroleague",NOW))
+        self.assertFalse(ext.finals([dict(game,scores=[dict(name="Away",score="81"),dict(name="Home",score="81")])],
+                                    "euroleague",NOW))
         get.return_value.status_code=200
         get.return_value.json.return_value=[game]
         ext.score_batch(self.target,"euroleague",NOW,"unused")
@@ -74,10 +79,27 @@ class CaptureTests(unittest.TestCase):
             self.assertIn("[88, 81]",row["payload"])
             self.assertEqual(db.execute("SELECT used FROM quota_usage WHERE period='odds-2026-12'").fetchone()["used"],2)
 
+    @patch("golden_data.extended_capture.requests.get")
+    def test_partial_capture_does_not_claim_complete(self,get):
+        good=event()
+        bad=dict(good,id="B",scores=[])
+        scheduled=dict(good,id="C",completed=False,scores=None)
+        self.assertEqual(ext.assessed_finals([good,good,scheduled],"nfl",NOW)[1],0)
+        self.assertEqual(ext.assessed_finals([good,dict(good,home_team="Away",away_team="Home")],"nfl",NOW),({},1))
+        get.return_value.status_code=200
+        get.return_value.json.return_value=[good,bad,scheduled]
+        ext.score_batch(self.target,"nfl",NOW,"unused")
+        with db_session(self.target) as db:
+            row=db.execute("SELECT state,eligible,inserted FROM golden_capture_runs").fetchone()
+            self.assertEqual((row["state"],row["eligible"],row["inserted"]),("partial",1,1))
+            self.assertEqual(db.execute("SELECT count(*) n FROM golden_day_observations").fetchone()["n"],1)
+
     def test_euroleague_three_season_window(self):
         from golden_data.history_window import history_start
         self.assertEqual(str(history_start(NOW.date(),"euroleague")),"2024-07-01")
         self.assertEqual(str(history_start(NOW.date(),"football")),"2021-12-27")
+        self.assertEqual(str(history_start(NOW.date().replace(year=2027,month=6,day=30),"euroleague")),"2024-07-01")
+        self.assertEqual(str(history_start(NOW.date().replace(year=2027,month=7,day=1),"euroleague")),"2025-07-01")
 
     def test_editions_dates_and_deduplication(self):
         def claim(day):

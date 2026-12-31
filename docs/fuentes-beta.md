@@ -14,3 +14,32 @@ Volver a revisar las condiciones antes de ampliar el uso o monetizar. El acceso 
 | [API-Football](https://www.api-football.com/terms) | Pendiente de derechos de publicación. La clave no los acredita. |
 
 Las diferencias mostradas en Jornada comparan la probabilidad media sin margen entre dos capturas. No se genera historial retroactivo, no se comparan eventos reprogramados y puede cambiar el conjunto de casas. El dato se conserva junto a la última captura. No es una serie histórica completa.
+
+## EuroLeague (30 diciembre 2026)
+
+[The Odds API · EuroLeague](https://the-odds-api.com/sports/euroleague-odds.html)
+confirma marcadores de los últimos tres días en el plan gratuito; la clave es
+`basketball_euroleague`. Sus [condiciones](https://the-odds-api.com/terms-and-conditions.html)
+permiten conservar datos y análisis derivados, no revender el feed. La
+competición se registra por separado como `euroleague`, con ventana móvil
+de tres temporadas y sin mezclar identificadores ni datos de NBA.
+
+El colector de finales reutiliza dos plazas diarias de la rotación
+NFL/NHL/MLB/Euroliga. No aumenta límites de créditos, no consulta históricos
+de pago ni ofrece un feed. Con catálogo estable, dos ciclos consecutivos
+cubren las competiciones activas si hay presupuesto; fallos, agotamiento de
+cuota y servicio inactivo pueden impedir la captura. Un lote con finales
+rechazados o conflictivos se registra como parcial si retiene finales válidos,
+no como completo. Verificar persistencia en Neon, no solo HTTP.
+Los años anteriores y estadísticas jugador/partido requieren otra fuente
+expresamente habilitada; no se consulta la API oficial de EuroLeague ni se
+presentan datos ficticios.
+
+## Tenis: fuentes no habilitadas
+
+[ATP/Tennis Data Innovations, términos §6](https://results.tennisdata.com/es/terms-and-conditions)
+restringe la extracción y entrenamiento con sus contenidos.
+[Tennis-Data.co.uk](https://www.tennis-data.co.uk/contact.php) excluye productos
+de entrenamiento con automatización y pide no enviar solicitudes de permiso
+automatizadas para esos usos. No incorporar ni consultar estos archivos desde
+colectores automáticos. Mantener la búsqueda de fuentes autorizadas.
