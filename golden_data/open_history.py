@@ -1,4 +1,4 @@
-"""Licensed, source-separated five-year archive, never a raw feed.
+"""Licensed, source-separated active-season archive, never a raw feed.
 
 Retrosheet regular season: final scores and team box scores. nflverse:
 regular season/postseason finals and per-game counting stats. Missing values
@@ -51,11 +51,8 @@ MLB_FIELDS = ("at_bats","hits","doubles","triples","home_runs","rbi","sacrifice_
               "left_on_base","pitchers_used","earned_runs_individual","earned_runs_team",
               "wild_pitches","balks","putouts","assists","errors","passed_balls","double_plays","triple_plays")
 
-def cutoff(today):
-    try:
-        return today.replace(year=today.year - 5)
-    except ValueError:
-        return today.replace(year=today.year - 5, day=28)
+def cutoff(today, sport="football"):
+    return history_start(today, sport)
 
 def compact(value):
     return json.dumps(value, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
@@ -105,13 +102,16 @@ def nfl_games(raw, today):
     rows={}
     for r in reader:
         day=date.fromisoformat(r["gameday"])
-        if not cutoff(today) <= day <= today or r["game_type"] not in ("REG","WC","DIV","CON","SB"):
+        if not cutoff(today, "nfl") <= day <= today or r["game_type"] not in ("REG","WC","DIV","CON","SB"):
             continue
         if r["home_score"] in ("","NA") or r["away_score"] in ("","NA"):
             continue
         season=int(r["season"])
         if season not in (day.year, day.year-1):
             raise ValueError("season mismatch")
+        first_season=cutoff(today,"nfl").year
+        if not first_season <= season <= first_season+2:
+            continue
         ident=code(r["game_id"])
         home,away=code(r["home_team"]),code(r["away_team"])
         if home==away or ident in rows:
@@ -135,7 +135,7 @@ def mlb_games(raw, today, year):
         day=datetime.strptime(r[0],"%Y%m%d").date()
         if day.year!=year:
             raise ValueError("season mismatch")
-        if not cutoff(today)<=day<=today or r[14]=="T":
+        if not cutoff(today,"mlb")<=day<=today or r[14]=="T":
             continue
         away,home=code(r[3]),code(r[6])
         if r[1] not in ("0","1","2","3","A","B") or home==away:
@@ -252,10 +252,8 @@ def import_all(target, now, reader=fetch):
                     LOG.warning("NFL player season %s: %s",year,type(exc).__name__)
     except Exception as exc:
         LOG.warning("NFL archive: %s",type(exc).__name__)
-    for year in range(cutoff(today).year,today.year+1):
-        # A finished MLB regular season in the boundary year may be entirely
-        # outside the rolling date window. Do not fetch unnecessarily in winter.
-        if date(year,11,1)<cutoff(today) or not due("retrosheet","games",year):
+    for year in range(cutoff(today,"mlb").year,today.year+1):
+        if not due("retrosheet","games",year):
             continue
         url=MLB+f"gl{year}.zip"
         try:
@@ -295,21 +293,30 @@ if __name__=="__main__":
     print(compact(import_all(args.database,datetime.now(timezone.utc))))
 
 def coverage(target, today):
-    """Private summary only, live five-year filter (no destructive expiry)."""
-    lower=cutoff(today).isoformat()
-    upper=today.isoformat()
+    """Private summary only, live sport-specific window (no destructive expiry)."""
+    nfl_start=cutoff(today,"nfl")
+    mlb_start=cutoff(today,"mlb")
+    nfl_lower,mlb_lower,upper=nfl_start.isoformat(),mlb_start.isoformat(),today.isoformat()
     with db_session(target) as db:
         games=db.execute("""SELECT source,sport,season,COUNT(*) AS games,
                     MIN(game_date) AS first_day,MAX(game_date) AS last_day
-                    FROM golden_open_games WHERE game_date BETWEEN ? AND ?
-                    GROUP BY source,sport,season ORDER BY sport,season DESC""",(lower,upper)).fetchall()
+                    FROM golden_open_games WHERE
+                    ((sport='nfl' AND season BETWEEN ? AND ? AND game_date BETWEEN ? AND ?)
+                     OR (sport='mlb' AND season BETWEEN ? AND ? AND game_date BETWEEN ? AND ?))
+                    GROUP BY source,sport,season ORDER BY sport,season DESC""",
+                    (nfl_start.year,nfl_start.year+2,nfl_lower,upper,mlb_start.year,today.year,mlb_lower,upper)).fetchall()
         players=db.execute("""SELECT g.season,COUNT(*) AS player_games,
                     COUNT(DISTINCT p.player_id) AS players
                     FROM golden_open_player_games p JOIN golden_open_games g
                     ON p.source=g.source AND p.external_id=g.external_id
-                    WHERE g.game_date BETWEEN ? AND ? GROUP BY g.season""",(lower,upper)).fetchall()
+                    WHERE g.sport='nfl' AND g.season BETWEEN ? AND ?
+                    AND g.game_date BETWEEN ? AND ? GROUP BY g.season""",
+                    (nfl_start.year,nfl_start.year+2,nfl_lower,upper)).fetchall()
         batches=db.execute("""SELECT source,kind,season,observed_at,row_count
-                    FROM golden_open_imports ORDER BY observed_at DESC""").fetchall()
+                    FROM golden_open_imports WHERE
+                    (source='nflverse' AND season BETWEEN ? AND ?)
+                    OR (source='retrosheet' AND season BETWEEN ? AND ?)
+                    ORDER BY observed_at DESC""",(nfl_start.year,nfl_start.year+2,mlb_start.year,today.year)).fetchall()
     return [dict(r) for r in games],{r["season"]:dict(r) for r in players},[dict(r) for r in batches]
 
 def detail_coverage(target, today):
@@ -319,12 +326,13 @@ def detail_coverage(target, today):
     team-stat record does not establish a final score. The grouping of player
     games happens before joining, so games and roster counts cannot multiply.
     """
-    starts = (history_start(today, "nba").isoformat(), cutoff(today).isoformat(), today.isoformat())
+    starts = tuple(history_start(today,sport).isoformat() for sport in ("nba","nhl","football"))+(today.isoformat(),)
     with db_session(target) as db:
         rows = db.execute("""WITH eligible AS (
             SELECT source, competition, external_id, game_date, home_score, away_score, observed_at
             FROM golden_detail_games
-            WHERE game_date BETWEEN CASE WHEN source='dunkapi' THEN ? ELSE ? END AND ?
+            WHERE game_date BETWEEN CASE WHEN source='dunkapi' THEN ?
+                WHEN source IN ('puckapi','puck-nightly') THEN ? ELSE ? END AND ?
         ), players AS (
             SELECT p.source,p.competition,p.external_id,COUNT(*) AS n
             FROM golden_detail_players p JOIN eligible g
@@ -402,9 +410,9 @@ def page():
             with db_session(target) as db:
                 extras["nhl"]=db.execute("""SELECT COUNT(DISTINCT external_id) AS n FROM golden_day_observations
                        WHERE source='the-odds-api' AND league='nhl' AND kind='scores'
-                       AND substr(start_time,1,10) BETWEEN ? AND ?""",(cutoff(today).isoformat(),today.isoformat())).fetchone()["n"]
+                       AND substr(start_time,1,10) BETWEEN ? AND ?""",(cutoff(today,"nhl").isoformat(),today.isoformat())).fetchone()["n"]
                 for row in db.execute("""SELECT sport,COUNT(*) AS n FROM golden_competition_editions
-                       WHERE starts BETWEEN ? AND ? GROUP BY sport""",(cutoff(today).isoformat(),today.isoformat())).fetchall():
+                       WHERE starts BETWEEN ? AND ? GROUP BY sport""",(cutoff(today,"tennis").isoformat(),today.isoformat())).fetchall():
                     extras[row["sport"]]=row["n"]
         except Exception as exc:
             LOG.warning("Coverage extras read: %s",type(exc).__name__)

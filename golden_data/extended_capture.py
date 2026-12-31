@@ -10,6 +10,7 @@ from app.v4data import quota
 from golden_data.market_journal import save_capture
 from golden_data.matchday import instant
 from golden_data.tennis_scores import TENNIS_SCORE_KEYS
+from golden_data.history_window import history_start
 
 LOG = logging.getLogger(__name__)
 # EuroLeague scores are available on the existing free Odds API subscription.
@@ -160,17 +161,17 @@ def claim_day(entity, prop):
 def editions(target, sport, now, entities):
     series, ids = SERIES[sport]
     today = now.date()
-    try:
-        cutoff=today.replace(year=today.year-5)
-    except ValueError:
-        cutoff=today.replace(year=today.year-5,day=28)
-    eligible = inserted = 0
+    cutoff=history_start(today,sport)
+    eligible = inserted = outside = 0
     with db_session(target) as db:
         for key in ids.split():
             entity=entities.get(key,{})
             if entity.get("id")!=key:
                 continue
             start,end=claim_day(entity,"P580"),claim_day(entity,"P582")
+            if start and end and start<=end<cutoff:
+                outside+=1
+                continue
             if not start or not end or not cutoff<=start<=end<=today or (end-start).days>31:
                 continue
             eligible+=1
@@ -178,7 +179,7 @@ def editions(target, sport, now, entities):
                 (source,entity,sport,series,starts,ends,license,observed_at)
                 VALUES (?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING""",
                 ("wikidata",key,sport,series,start.isoformat(),end.isoformat(),"CC0-1.0",now.isoformat())).rowcount
-    record(target,sport,now,"ok" if eligible==len(ids.split()) else "partial" if eligible else "no_dates",
+    record(target,sport,now,"ok" if eligible and eligible==len(ids.split())-outside else "partial" if eligible else "no_dates",
            eligible,inserted)
 
 
