@@ -55,6 +55,8 @@
    const league=activeSport==="nba"?"nba":scope.startsWith("laliga")?"laliga":activeSport==="football"?"epl":null;
    for(const id of ["nav-jornada","dock-jornada","quick-jornada"])$(id).href=league?"/jornada/?liga="+league:"#schedule-panel";
    for(const id of ["nav-data","mobile-data"])$(id).href=league?"/datos/?liga="+league:"/datos/";
+   const home="/signals/home/"+(league?"?liga="+league:"");
+   for(const [key,hash] of [["data-home",""],["data-favorites","#favoritos"],["data-profile","#perfil"]])document.querySelectorAll("["+key+"]").forEach(a=>a.href=home+hash);
  }
  function renderSportButtons(){
    const root=$("sports");root.replaceChildren();
