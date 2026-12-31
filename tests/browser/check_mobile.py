@@ -47,6 +47,11 @@ def test_archive(browser, width):
     expect(page.locator("#nba-window-note")).to_contain_text("Ventana NBA activa")
     no_overflow(page)
     assert not errors, errors
+    page.goto(BASE+"/archivo/?sport=nba&liga=nba&vista=favoritos")
+    expect(page.locator("#pageTitle")).to_have_text("Favoritos",timeout=45_000)
+    expect(page.locator("#competition")).to_have_value("nba")
+    expect(page.locator(".st-view[data-screen='13']")).to_be_visible()
+    assert not errors, errors
     page.close()
 
 def test_matchday(browser, width):
@@ -62,6 +67,30 @@ def test_matchday(browser, width):
         else:
             expect(dock).to_be_hidden()
         no_overflow(page)
+    page.close()
+
+def test_personal_journey_dock(browser, width):
+    from pathlib import Path
+    from flask import Flask, render_template
+    app=Flask(__name__,template_folder=str(Path(__file__).resolve().parents[2]/"public"))
+    page=browser.new_page(viewport={"width":width,"height":844})
+    leagues={"epl":("Premier League","test"),"nba":("NBA","test"),"laliga":("La Liga","test")}
+    for league in leagues:
+        with app.test_request_context("/jornada/"):
+            html=render_template("matchday.html",league=league,leagues=leagues,
+                upcoming=[],finals=[],stamp=str,odds_status="test",scores_status="test",
+                scores_time=None,odds_time=None,golden_home="/signals/home/")
+        page.route(BASE+"/jornada/**",lambda r:r.fulfill(status=200,content_type="text/html; charset=utf-8",body=html))
+        page.goto(BASE+"/jornada/?liga="+league)
+        dock=page.locator(".journey-dock")
+        assert dock.locator("a").all_text_contents()==["Inicio","En vivo","Análisis","Favoritos","Perfil"]
+        expect(dock.locator("a").first).to_have_attribute("href","/signals/home/?liga="+league)
+        expect(dock.locator("[aria-current='page']")).to_have_attribute("href","/jornada/?liga="+league)
+        expect(dock.locator("a").nth(3)).to_have_attribute("href","/signals/home/?liga="+league+"#favoritos")
+        if width<=850:
+            expect(dock).to_be_visible()
+        no_overflow(page)
+        page.unroute(BASE+"/jornada/**")
     page.close()
 
 def test_tracker(browser, width):
@@ -255,8 +284,10 @@ with sync_playwright() as p:
         test_workspace_navigation(browser,width)
         test_archive(browser,width)
         test_matchday(browser,width)
+        test_personal_journey_dock(browser,width)
         test_tracker(browser,width)
         test_player_context(browser,width)
         print(f"{width}px: fútbol/NBA, navegación y ancho correctos")
     browser.close()
+
 

@@ -253,10 +253,17 @@ h3{font:750 17px/1.3 Manrope,system-ui,sans-serif;letter-spacing:-.025em;margin:
 <p>Se comparan mercados completos de al menos dos casas. Se ocultan precios con más de 12 horas y partidos iniciados sin resultado final. Actualización al visitar esta sección, hasta dos consultas de cuotas y una de resultados por liga y día UTC. Las cuotas pueden cambiar y no son recomendaciones.</p></details>
 <footer><p>Fuente · <a href="https://the-odds-api.com/">The Odds API</a>. Cálculos de Golden Tips Analytics. Uso informativo para mayores de 18 años. Sin apuestas ni pagos en la plataforma.</p></footer>
 <nav class="golden-nav journey-dock" aria-label="Navegación móvil">
+ {% if golden_home|default('/') == '/signals/home/' %}
+ <a href="/signals/home/?liga={{ league }}">Inicio</a>
+ <a href="/jornada/?liga={{ league }}" aria-current="page" title="Jornada; sin seguimiento en directo">En vivo</a>
+ <a href="/signals/trends/?sport={{ 'nba' if league=='nba' else 'football' }}&amp;scope={{ league }}-recent">Análisis</a>
+ <a href="/signals/home/?liga={{ league }}#favoritos">Favoritos</a>
+ <a href="/signals/home/?liga={{ league }}#perfil">Perfil</a>
+ {% else %}
 <a href="/{% if league=='nba' %}?sport=nba{% endif %}">Inicio</a>
 <a href="/jornada/?liga={{ 'laliga' if league=='laliga' else 'epl' }}" {% if league!='nba' %}aria-current="page"{% endif %}>Fútbol</a>
 <a href="/jornada/?liga=nba" {% if league=='nba' %}aria-current="page"{% endif %}>NBA</a>
 <a href="/copas/">Copas</a><a href="/radar/">Radar</a>
-</nav></body></html>
+{% endif %}</nav></body></html>
 
 

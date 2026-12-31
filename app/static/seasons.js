@@ -2,7 +2,8 @@
 (() => {
   if (!document.querySelector('[data-page="archive"]')) return;
   titles.archive = "Ligas y favoritos";
-  let view=0, updateTeam;
+  const entry=new URLSearchParams(location.search);
+  let view=entry.get("vista")==="favoritos"?13:0, updateTeam;
   let group, selected, rival, includeLegacyNBA=false, favorites = new Set();
   try { favorites = new Set(JSON.parse(localStorage.getItem("gta-stars") || "[]")); } catch {}
   const options = (items, active) => items.map(([key,label]) =>
@@ -24,6 +25,9 @@
     const seasons=allSeasons.filter(s=>!s.legacy||includeLegacyNBA||!hasActiveNBA);
     const groups = seasons.map(s=>[s.competition_id+"/"+s.season,s.name+" · "+s.season+(s.legacy?" · Archivo anterior":"")]);
     const latestNBA=groups.find(([key])=>key.startsWith("nba/"));
+    if(!group&&["epl","laliga","nba"].includes(entry.get("liga"))){
+      group=groups.find(([key])=>key.startsWith(entry.get("liga")+"/"))?.[0];
+    }
     if(!group&&state.sport==="nba"&&latestNBA)group=latestNBA[0];
     if (!group && window.livePanel && groups.some(([key])=>key==="epl/2025-26")) group="epl/2025-26";
     if (!groups.some(([id])=>id===group)) group=groups[0][0];
