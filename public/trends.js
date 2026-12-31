@@ -17,6 +17,7 @@
    return caption;
  }
  const modeNames={team:"Equipo",match:"Total del partido",against:"Rival",player:"Jugador"};
+ let workspaceView="explore",propsRequested=false;
  let allSources=[],activeSport="nba",mode="team",windowSize="10",catalog=null,catToken=0,seriesToken=0,summaryText="",requestTimer,boardToken=0,lastBoardKey="",boardDay="0",boardData=null;
  const get=async(path,params={})=>{
    const url="/signals/trends/"+path+"?"+new URLSearchParams(params);
@@ -53,11 +54,46 @@
  function updateNavigation(){
    const scope=$("scope").value;
    const league=activeSport==="nba"?"nba":scope.startsWith("laliga")?"laliga":activeSport==="football"?"epl":null;
-   for(const id of ["nav-jornada","dock-jornada","quick-jornada"])$(id).href=league?"/jornada/?liga="+league:"#schedule-panel";
-   for(const id of ["nav-data","mobile-data"])$(id).href=league?"/datos/?liga="+league:"/datos/";
+   for(const id of ["nav-jornada","dock-jornada"])$(id).href=league?"/jornada/?liga="+league:"#schedule-panel";
+   const compare=$("compare-link");compare.hidden=activeSport!=="nba";
    const home="/signals/home/"+(league?"?liga="+league:"");
    for(const [key,hash] of [["data-home",""],["data-favorites","#favoritos"],["data-profile","#perfil"]])document.querySelectorAll("["+key+"]").forEach(a=>a.href=home+hash);
  }
+ function showWorkspace(){
+   const map={"#daily-board":"board","#props-panel":"odds","#schedule-panel":"schedule","#intelligence":"intelligence"};
+   const previous=workspaceView;
+   workspaceView=map[location.hash]||"explore";
+   const mainView=workspaceView==="explore"||workspaceView==="board";
+   $("sports").hidden=!mainView&&workspaceView!=="schedule";
+   $("filters").hidden=!mainView;
+   $("filters").dataset.workspace=workspaceView;
+   $("workspace-main").hidden=!mainView;
+   document.querySelector(".analysis-column").hidden=workspaceView!=="explore";
+   document.querySelector(".trend-column").hidden=workspaceView!=="board";
+   $("workspace-secondary").hidden=mainView;
+   $("schedule-panel").hidden=workspaceView!=="schedule";
+   $("props-panel").hidden=workspaceView!=="odds";
+   $("intelligence").hidden=workspaceView!=="intelligence";
+   $("workspace-criteria").hidden=!mainView;
+   for(const link of document.querySelectorAll("[data-workspace-tab]")){
+     const active=link.dataset.workspaceTab===(workspaceView==="schedule"?"board":workspaceView);
+     if(active)link.setAttribute("aria-current","page");else link.removeAttribute("aria-current");
+   }
+   if(workspaceView==="odds"&&!propsRequested){propsRequested=true;loadProps();}
+   if(workspaceView==="board"&&catalog&&$("metric").value)loadBoard(currentRequest());
+   if(previous!==workspaceView&&workspaceView==="explore"&&catalog)loadSeries();
+ }
+ function navigateWorkspace(hash,scrollTop=false){
+   if(location.hash!==hash)history.pushState(null,"",hash);
+   showWorkspace();
+   if(scrollTop)window.scrollTo({top:0,behavior:"auto"});
+ }
+ document.querySelectorAll("[data-workspace-tab]").forEach(link=>link.addEventListener("click",event=>{
+   if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+   event.preventDefault();navigateWorkspace(link.getAttribute("href"),true);
+ }));
+ window.addEventListener("hashchange",showWorkspace);
+ window.addEventListener("popstate",showWorkspace);
  function renderSportButtons(){
    const root=$("sports");root.replaceChildren();
    for(const [sport,config] of Object.entries(sports)){
@@ -110,10 +146,10 @@
    const parent=$("schedule");parent.replaceChildren();
    if(!catalog?.events.length){node(parent,"p","Sin próximos encuentros confirmados en esta fuente. El archivo histórico sigue disponible.","muted");return;}
    for(const event of catalog.events){const b=node(parent,"button",null,"event");node(b,"b",event.home+" — "+event.away);node(b,"small",time(event.start));
-     b.onclick=async()=>{mode="team";pressed("modes",mode);await loadCatalog(event.home_key,event.away_key);};}
+     b.onclick=async()=>{navigateWorkspace("#analysis");mode="team";pressed("modes",mode);await loadCatalog(event.home_key,event.away_key);$("analysis").scrollIntoView({behavior:"smooth",block:"start"});};}
  }
  async function loadCatalog(entity, opponent, useArchiveFallback=false, initial=null){
-   const t=++catToken; catalog=null;$("metric-shortcuts").replaceChildren();updateNavigation();boardToken++;lastBoardKey="";boardData=null;$("board").replaceChildren();$("board-credit").textContent="";$("credit").textContent="";invalidate("Consultando cobertura…");$("status").textContent="Cargando catálogo…";
+   const t=++catToken; catalog=null;$("metric-shortcuts").replaceChildren();updateNavigation();boardToken++;lastBoardKey="";boardData=null;$("board").replaceChildren();$("board-credit").textContent="";$("board-photo-list").replaceChildren();$("board-photo-credits").hidden=true;$("credit").textContent="";invalidate("Consultando cobertura…");$("status").textContent="Cargando catálogo…";
    for(const id of ["entity","opponent","season","metric","period"])$(id).disabled=true;
    $("search").value="";
    try{
@@ -543,7 +579,8 @@
  async function loadSeries(){
    const t=++seriesToken, params=currentRequest();
    $("copy").disabled=true;
-   if(catalog&&params.metric)loadBoard(params);
+   if(workspaceView==="board"){if(catalog&&params.metric)loadBoard(params);return;}
+   if(workspaceView!=="explore")return;
    if(!catalog||!params.entity||!params.metric){invalidate("Selecciona una entidad con cobertura.");return;}
    if(params.window==="h2h"&&!params.opponent){invalidate("Selecciona contra qué rival quieres consultar el H2H.");return;}
    if(!params.line.trim()||!Number.isFinite(Number(params.line))){invalidate("Introduce una línea numérica válida.");return;}
@@ -554,7 +591,8 @@
  }
  function queue(){profileToken++;profileData=null;$("profile-export").disabled=true;seriesToken++;clearTimeout(requestTimer);$("copy").disabled=true;requestTimer=setTimeout(loadSeries,200);}
  function paintBoard(data,params){
-   const parent=$("board");parent.replaceChildren();
+   const parent=$("board");parent.replaceChildren();$("board-photo-list").replaceChildren();$("board-photo-credits").hidden=true;
+   const photoCredits=new Map();
    const selection=$("board-streak").value;
    const visible=data.cards.filter(r=>selection==="all" || (r.summary.streak.current>=Number(selection) && (selection!=="5"||r.summary.observed===5)));
    $("board-credit").textContent=(data.credit?data.credit+" · ":"")+visible.length+" de "+data.cards.length+" fichas cargadas"+(data.total>data.cards.length?" ("+data.total+" con datos; límite de 60)":"")+" · "+date(data.day)+(data.captured?" · Captura "+time(data.captured):"");
@@ -563,19 +601,35 @@
    for(const r of visible){
      let group=fixtures.get(r.fixture_key);
      if(!group){const shell=node(parent,"article",null,"fixture"),h=node(shell,"h3",r.home+" — "+r.away);node(h,"span",time(r.start));group=node(shell,"div",null,"fixture-cards");fixtures.set(r.fixture_key,group);}
-     const card=node(group,"button",null,"trendcard"),info=node(card,"div");
-     node(info,"h3",r.label);node(info,"small",mode==="player"?r.team+" · rival "+r.opponent:r.opponent);
-     const counts=node(card,"div",null,"trend-count");node(counts,"span",r.summary.hits+"/"+r.summary.resolved,"big");node(counts,"small",pct(r.summary.rate));
-     const mini=node(info,"div",null,"mini"),max=Math.max(1,...r.values.filter(v=>v!==null).map(Math.abs),Math.abs(Number(params.line)));
-     for(const v of r.values){const bar=node(mini,"i",null,state(v,Number(params.line),params.direction));bar.style.height=(v===null?12:Math.max(7,100*Math.abs(v)/max))+"%";bar.title=fmt(v);}
+     const card=node(group,"button",null,"trendcard"),identity=node(card,"div",null,"board-identity");
+     if(mode==="player"){
+       const frame=node(identity,"div",null,"board-photo");frame.setAttribute("aria-hidden","true");node(frame,"span",initials(r.label));
+       const p=r.portrait;
+       if(p&&typeof p.url==="string"&&/^\/signals\/portraits\/[a-z0-9-]+\.jpg$/.test(p.url)&&typeof p.source==="string"&&p.source.startsWith("https://commons.wikimedia.org/wiki/File:")&&typeof p.license_url==="string"&&p.license_url.startsWith("https://creativecommons.org/")){
+          const pic=node(frame,"img",null,"portrait-pending");pic.alt="";pic.loading="lazy";pic.decoding="async";pic.onload=()=>pic.classList.remove("portrait-pending");pic.onerror=()=>pic.hidden=true;pic.src=p.url;
+          photoCredits.set(p.url,{name:r.label,...p});
+       }
+     }
+     const info=node(identity,"div");node(info,"h3",r.label);node(info,"small",mode==="player"?r.team+" · rival "+r.opponent:r.opponent);
+     const counts=node(card,"div",null,"trend-count");node(counts,"span",r.summary.hits+"/"+r.summary.resolved,"big");node(counts,"small","cumplen · "+pct(r.summary.rate));
+     const graph=node(card,"div",null,"board-graph"),line=Number(params.line),metric=catalog?.metrics?.[params.metric]||params.metric;
+     const condition=(params.direction==="over"?"Más de ":"Menos de ")+fmt(line)+" · "+metric;
+     node(graph,"div",condition,"board-market");
+     const mini=node(graph,"div",null,"mini"),numbers=r.values.filter(Number.isFinite),low=Math.min(0,line,...numbers),high=Math.max(low+1,line,...numbers),portion=v=>100*(v-low)/(high-low);
+     mini.setAttribute("role","img");mini.setAttribute("aria-label",condition+"; valores: "+r.values.map(fmt).join(", "));
+     const plot=node(mini,"div",null,"board-mini-plot"),labels=node(mini,"div",null,"board-mini-values");plot.setAttribute("aria-hidden","true");labels.setAttribute("aria-hidden","true");
+     const threshold=node(plot,"span",null,"threshold");threshold.style.bottom=portion(line)+"%";
+     for(const v of r.values){const known=Number.isFinite(v),bar=node(plot,"i",null,state(known?v:null,line,params.direction));bar.style.height=(known?portion(v):0)+"%";bar.title=fmt(v);node(labels,"span",fmt(v));}
      const detail=node(card,"div",null,"trend-detail");node(detail,"span",r.summary.streak.current+" seguidos","trend-streak");node(detail,"span",r.summary.observed+"/"+r.summary.games+" observados · "+r.summary.missing+" sin dato"+(r.summary.pushes?" · "+r.summary.pushes+" iguales":""));
-     card.onclick=()=>{$("search").value="";search(r.entity);$("opponent").value="";windowSize="5";pressed("windows","5");queue();$("analysis").scrollIntoView({behavior:"smooth",block:"start"});};
+     card.onclick=()=>{navigateWorkspace("#analysis");$("search").value="";search(r.entity);$("opponent").value="";windowSize="5";pressed("windows","5");queue();$("analysis").scrollIntoView({behavior:"smooth",block:"start"});};
    }
+   for(const p of photoCredits.values()){const li=node($("board-photo-list"),"li");node(li,"span",p.name+" · "+p.author+" · ");const source=node(li,"a","Fuente");source.href=p.source;source.target="_blank";source.rel="noopener noreferrer";node(li,"span"," · ");const license=node(li,"a",p.license);license.href=p.license_url;license.target="_blank";license.rel="noopener noreferrer";}
+   $("board-photo-credits").hidden=!photoCredits.size;
  }
  async function loadBoard(params){
    const q={scope:params.scope,mode:params.mode,metric:params.metric,period:params.period,line:params.line,direction:params.direction,day_offset:boardDay,venue:params.venue,season:params.season};
    const key=JSON.stringify(q);if(lastBoardKey===key)return;lastBoardKey=key;boardData=null;
-   const token=++boardToken,parent=$("board");parent.replaceChildren();$("board-credit").textContent="";
+   const token=++boardToken,parent=$("board");parent.replaceChildren();$("board-credit").textContent="";$("board-photo-list").replaceChildren();$("board-photo-credits").hidden=true;
    $("board-context").textContent=chosen("metric")+" · "+(params.direction==="over"?"Más de ":"Menos de ")+fmt(Number(params.line))+" · "+chosen("period")+" · "+chosen("venue")+" · "+chosen("season")+". No confirma alineaciones ni pronostica resultados.";
    if(!params.line.trim()||!Number.isFinite(Number(params.line))){node(parent,"p","Introduce una línea válida.","muted");return;}
    node(parent,"p","Consultando jornada…","muted");
@@ -622,8 +676,8 @@
        {metric:query.get("metric"),line:query.get("line"),direction:query.get("direction"),window:query.get("window"),day:query.get("day_offset")});
    }
    catch(e){$("status").textContent=e.message;invalidate("No se pudo abrir el explorador.");}
-   loadProps();
  }
+ showWorkspace();
  init();
 })();
 

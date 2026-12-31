@@ -44,9 +44,9 @@ def check(browser, width):
         status=200, content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg" width="56" height="64"><rect width="56" height="64" fill="gold"/></svg>'))
     page.route(BASE + "/signals/portraits/missing.jpg", lambda r: r.fulfill(status=404, body="Missing"))
     page.goto(BASE + "/signals/home/")
-    expect(page.locator("#board .trend")).to_have_count(8)
+    expect(page.locator("#board .trend")).to_have_count(6)
     expect(page.locator("#board-status")).to_contain_text("12 cargadas de 20")
-    expect(page.locator("#show-more")).to_have_text("Mostrar 4 más")
+    expect(page.locator("#show-more")).to_have_text("Mostrar 6 más")
     first = page.locator("#board .trend").first
     expect(first.locator(".trend-market")).to_have_text("Más de 14,5 puntos")
     expect(first.locator(".mini")).to_have_attribute("aria-label", "Más de 14,5 puntos; valores históricos, del más antiguo al reciente: 8, 0, —, 14,5, 20")
@@ -62,10 +62,10 @@ def check(browser, width):
     assert first.locator(".mini-plot .threshold").evaluate("(e)=>parseFloat(e.style.bottom)") == 72.5
     assert first.locator(".mini-plot .missing").evaluate("(e)=>e.getBoundingClientRect().height") == 0
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
-    quick = page.get_by_role("navigation", name="Accesos rápidos")
-    expect(quick.locator("a")).to_have_count(3)
-    expect(quick.locator("[data-directory]")).to_be_visible()
-    assert quick.bounding_box()["y"] < 200
+    sports = page.get_by_role("group", name="Deporte")
+    expect(sports.locator("[data-directory]")).to_be_visible()
+    expect(page.locator(".quick-actions, .tools")).to_have_count(0)
+    assert page.locator("[data-board]").get_attribute("href").endswith("#daily-board")
     assert page.locator('[data-day="0"]').evaluate("(e)=>getComputedStyle(e).backgroundColor!==getComputedStyle(e).color")
     assert page.locator('[data-day="1"]').evaluate("(e)=>getComputedStyle(e).backgroundColor!==getComputedStyle(e).color")
     search = page.get_by_role("searchbox")
@@ -79,7 +79,7 @@ def check(browser, width):
     expect(page.locator("#board .empty")).to_contain_text("No hay coincidencias")
     page.locator("#clear-search").click()
     expect(search).to_be_focused()
-    expect(page.locator("#board .trend")).to_have_count(8)
+    expect(page.locator("#board .trend")).to_have_count(6)
     page.locator("#show-more").click()
     expect(page.locator("#board .trend")).to_have_count(12)
     expect(page.locator("#show-more")).to_be_hidden()
@@ -88,7 +88,7 @@ def check(browser, width):
     expect(page.locator("#board .trend")).to_have_count(0)
     expect(page.locator("#search-tools")).to_be_hidden()
     page.locator("#line").press("Enter")
-    expect(page.locator("#board .trend")).to_have_count(8)
+    expect(page.locator("#board .trend")).to_have_count(6)
     assert requests[-1]["line"] == ["20"]
     expect(first.locator(".trend-market")).to_have_text("Más de 20 puntos")
     page.locator("#direction").select_option("under")
@@ -103,15 +103,14 @@ def check(browser, width):
     page.locator('[data-day="0"]').click()
     page.locator('[data-sport="football"]').click()
     expect(page.locator("#league")).to_be_visible()
-    expect(page.locator("#board .trend")).to_have_count(8)
+    expect(page.locator("#board .trend")).to_have_count(6)
     assert requests[-1]["mode"] == ["team"]
     expect(first.locator(".trend-market")).to_have_text("Menos de 1,5 goles")
     expect(page.locator("#board .player-portrait")).to_have_count(0)
     expect(page.locator("#portrait-credits")).to_be_hidden()
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
     nav = page.locator(".dock" if width <= 850 else ".side nav")
-    if width <= 850:
-        assert nav.locator("a").evaluate_all("(links)=>links.map(a=>a.lastChild.textContent.trim())") == ["Inicio", "En vivo", "Análisis", "Favoritos", "Perfil"]
+    assert nav.locator("a").evaluate_all("(links)=>links.map(a=>a.lastChild.textContent.trim())") == ["Inicio", "En vivo", "Análisis", "Favoritos", "Perfil"]
     expect(nav.locator("[data-jornada]")).to_have_attribute("href", "/jornada/?liga=epl")
     page.evaluate("localStorage.setItem('gta-stars', JSON.stringify(['Oro', 'Azul', '<img src=x>']))")
     before = len(requests)
@@ -129,14 +128,18 @@ def check(browser, width):
     nav.locator("[data-profile]").click()
     expect(page.locator("#profile-title")).to_be_visible()
     expect(page.locator("#perfil a[href='/signals/journal/']")).to_be_visible()
+    expect(page.locator("#perfil .profile-group")).to_have_count(3)
+    expect(page.locator("#perfil a[href='/archivo/historial/#calidad']")).to_be_hidden()
+    page.locator("#perfil details summary").click()
+    expect(page.locator("#perfil a[href='/archivo/historial/#calidad']")).to_be_visible()
     expect(nav.locator("[data-profile]")).to_have_attribute("aria-current", "page")
     nav.locator("[data-home]").click()
     expect(page.locator("#home-dashboard")).to_be_visible()
     expect(page.locator("#league")).to_have_value("epl")
-    expect(page.locator("#board .trend")).to_have_count(8)
+    expect(page.locator("#board .trend")).to_have_count(6)
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
     before = len(requests)
-    quick.locator("[data-directory]").click()
+    sports.locator("[data-directory]").click()
     expect(page.locator("#directory-title")).to_be_visible()
     expect(page.locator("#directory-title")).to_be_focused()
     expect(page.locator("#home-dashboard")).to_be_hidden()
@@ -146,10 +149,7 @@ def check(browser, width):
     expect(page.locator("[data-directory-sport='euroleague']")).to_have_attribute("href", "/archivo/historial/#euroleague")
     expect(page.locator("[data-directory-sport='mlb']")).to_contain_text("Estado del archivo individual")
     expect(page.locator("[data-directory-sport='tennis']")).to_have_attribute("href", "/archivo/historial/#expanded-coverage")
-    if width <= 850:
-        expect(nav.locator("[data-home]")).to_have_attribute("aria-current", "page")
-    else:
-        expect(nav.locator("[data-directory]")).to_have_attribute("aria-current", "page")
+    expect(nav.locator("[data-home]")).to_have_attribute("aria-current", "page")
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
     assert len(requests) == before, requests
     page.reload()
@@ -161,7 +161,7 @@ def check(browser, width):
     page.locator("#fichas [data-home]").click()
     expect(page.locator("#home-dashboard")).to_be_visible()
     expect(page.locator("#league")).to_have_value("epl")
-    expect(page.locator("#board .trend")).to_have_count(8)
+    expect(page.locator("#board .trend")).to_have_count(6)
     assert len(requests) == before + 1, requests
     assert not errors, errors
     context.close()
