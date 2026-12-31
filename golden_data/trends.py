@@ -596,7 +596,7 @@ def day_board(target,scope,mode,metric,period,line,direction,now,day_offset=0,ve
         if not stat["observed"]: continue
         opp="away" if team==fixture["home_key"] else "home"
         if mode=="match": name=fixture["home"]+" — "+fixture["away"]
-        cards.append({"entity":ident,"label":name,"opponent":fixture[opp],"start":fixture["start"],
+        cards.append({"entity":ident,"label":name,"opponent":fixture[opp],"opponent_id":fixture[opp+"_key"],"start":fixture["start"],
                       "home":fixture["home"],"away":fixture["away"],"fixture_key":fixture.get("id") or fixture["start"]+"|"+fixture["home_key"],
                       "team":fixture["home"] if team==fixture["home_key"] else fixture["away"],
                      "summary":stat,"values":[r["value"] for r in reversed(rows)]})
