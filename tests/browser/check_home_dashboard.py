@@ -10,7 +10,7 @@ BASE = "http://golden.test"
 CARDS = [
     {
         "entity": f"player-{i}", "label": "José Álvarez" if i == 9 else f"Jugador {i}",
-        "team": "Oro", "opponent": "Azul" if i != 9 else "Verde",
+        "team": "Oro", "opponent": "Azul" if i != 9 else "Verde", "opponent_id": "opponent-"+str(i),
         "start": "2026-12-30T23:00:00Z", "values": [8, 0, None, 14.5, 20],
         "summary": {"hits": 1, "resolved": 3, "observed": 4, "games": 5},
         "portrait": {"url": "/signals/portraits/curry.jpg" if i == 0 else "/signals/portraits/missing.jpg",
@@ -49,6 +49,9 @@ def check(browser, width):
     expect(page.locator("#show-more")).to_have_text("Mostrar 6 más")
     first = page.locator("#board .trend").first
     expect(first.locator(".trend-market")).to_have_text("Más de 14,5 puntos")
+    expect(first.locator(".trend-kpis strong")).to_have_text(["10,63", "33,33%", "4/5"])
+    assert "rival_context=opponent-0" in first.get_attribute("href")
+    expect(page.locator("#golden-query")).to_be_visible()
     expect(first.locator(".mini")).to_have_attribute("aria-label", "Más de 14,5 puntos; valores históricos, del más antiguo al reciente: 8, 0, —, 14,5, 20")
     expect(first.locator(".player-portrait img")).to_have_attribute("src", "/signals/portraits/curry.jpg")
     first.scroll_into_view_if_needed()
