@@ -26,7 +26,7 @@ def main():
         games=[]
         for i in range(12):
             players=[{"name":"Player "+str(j),"team":"Alpha","team_key":"a","pts":20,"reb":5,"ast":4,"minutes":32,"fgm":7,"fga":14,"tpm":2,"tpa":5,"ftm":4,"fta":5} for j in range(5)]
-            players += [{"name":"Player "+str(j),"team":"Beta","team_key":"b","pts":18,"reb":4,"ast":3,"minutes":30} for j in range(5)]
+            players += [{"name":"Unique Beta Player" if j==4 else "Player "+str(j),"team":"Beta","team_key":"b","pts":18,"reb":4,"ast":3,"minutes":30} for j in range(5)]
             home=25 if i%2==0 else 29
             games.append({"id":str(i),"home":"Alpha","away":"Beta","home_key":"a","away_key":"b",
                           "start":(now-timedelta(days=i+1)).isoformat(),"status":"finished","score":[100,90],
@@ -42,6 +42,8 @@ def main():
                 ("openfootball-json","epl","football","2026-27",(now-timedelta(days=2)).date().isoformat(),"Club A","Club B",2,1,1,0))
             db.execute("""CREATE TABLE golden_player_prop_observations(source TEXT,event_id TEXT,observed_at TEXT,start_time TEXT,
                 home_team TEXT,away_team TEXT,metric TEXT,player TEXT,line REAL,payload TEXT)""")
+            db.execute("INSERT INTO golden_player_prop_observations VALUES (?,?,?,?,?,?,?,?,?,?)",
+                ("the-odds-api","synthetic-event",now.isoformat(),tomorrow.isoformat(),"Alpha","Beta","player_rebounds","Unique Beta Player",5.5,json.dumps({"metric":"player_rebounds","player":"Unique Beta Player","line":5.5,"oldest":(now-timedelta(minutes=12)).isoformat(),"book_count":2,"over_price":1.91,"under_price":1.95})))
             db.execute("""CREATE TABLE golden_open_games(source TEXT,external_id TEXT,sport TEXT,season INTEGER,
                 game_date TEXT,home_team TEXT,away_team TEXT,home_score INTEGER,away_score INTEGER,metrics TEXT)""")
             db.execute("""CREATE TABLE golden_mlb_player_games(source TEXT,external_id TEXT,player_id TEXT,
@@ -88,6 +90,7 @@ def main():
                                 expect(page.locator("#line")).to_have_value("5.5")
                                 expect(page.locator("#board .trend").first).to_be_visible()
                                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+                                page.locator("#search").fill("Unique Beta Player")
                                 first=page.locator("#board .trend").first
                                 selected=first.locator("h3").inner_text()
                                 assert "metric=reb" in first.get_attribute("href")
@@ -96,6 +99,17 @@ def main():
                                 expect(page.locator("#metric")).to_have_value("reb")
                                 expect(page.locator("#line")).to_have_value("5.5")
                                 expect(page.locator("#chart .sample")).to_have_count(5)
+                                expect(page.locator("#rival-h2h")).to_be_visible()
+                                expect(page.locator("#context-quotes")).to_be_visible()
+                                page.locator("#context-quotes-load").click()
+                                expect(page.locator("#context-quotes-result")).to_contain_text("1,91")
+                                expect(page.locator("#context-quotes-result")).to_contain_text("1,95")
+                                expect(page.locator("#observed-insights")).to_contain_text("Limitaciones y riesgos")
+                                page.locator("#rival-h2h").click()
+                                expect(page.locator('#windows button[data-value="h2h"]')).to_have_attribute("aria-pressed","true")
+                                expect(page.locator("#rival-reset")).to_be_visible()
+                                page.locator("#rival-reset").click()
+                                expect(page.locator('#windows button[data-value="5"]')).to_have_attribute("aria-pressed","true")
                                 page.goto(url+"?vista=player&sport=nba&scope=nba-recent&entity=missing-id&metric=pts")
                                 expect(page.locator("#empty")).to_contain_text("Selecciona una entidad")
                                 page.goto(url)
@@ -281,6 +295,28 @@ def main():
                                 expect(page.locator("#credit")).to_contain_text("Retrosheet")
                                 expect(page.locator("#player-profile")).to_be_hidden()
                                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                                # Natural language uses actual catalog identities and explicit no-play records.
+                                page.goto(url+"?sport=nba&scope=nba-dunk&consulta=Context%20Player%20sin%20Peer%20Player%20L5%20m%C3%A1s%20de%2018%2C5%20puntos")
+                                expect(page.locator("#query-status")).to_contain_text("No jugó (confirmado): Peer Player")
+                                expect(page.locator("#subject")).to_have_text("Context Player")
+                                expect(page.locator("#metric")).to_have_value("pts")
+                                expect(page.locator("#line")).to_have_value("18.5")
+                                expect(page.locator('#windows button[data-value="5"]')).to_have_attribute("aria-pressed","true")
+                                expect(page.locator("#profile-teammate")).to_have_value("peer")
+                                expect(page.locator("#profile-group")).to_have_value("without")
+                                expect(page.locator("#profile-cohorts")).to_contain_text("Sin jugar")
+                                expect(page.locator("#profile-teammate")).to_be_visible()
+                                page.goto(url+"?sport=nba&scope=nba-dunk&consulta=Contex%20Player%20L10%20rebotes")
+                                expect(page.locator("#query-status")).to_contain_text("coincidencia aproximada")
+                                expect(page.locator("#subject")).to_have_text("Context Player")
+                                expect(page.locator("#metric")).to_have_value("reb")
+                                page.goto(url+"?sport=nba&scope=nba-recent&consulta=Player%20L5%20puntos")
+                                expect(page.locator("#query-status")).to_contain_text("Nombre ambiguo")
+                                expect(page.locator("#result")).to_be_hidden()
+                                page.goto(url+"?sport=nba&scope=nba-dunk&consulta=Context%20Player%20H2H%20contra%20Beta%20puntos")
+                                expect(page.locator("#opponent")).to_have_value("Beta")
+                                expect(page.locator('#windows button[data-value="h2h"]')).to_have_attribute("aria-pressed","true")
+                                expect(page.locator("#observed-insights")).to_be_visible()
                                 assert not errors,errors
                                 print(f"Golden Trends {width}px: OK",flush=True)
                                 context.close()
