@@ -137,6 +137,112 @@
    fill("entity",(catalog?.entities||[]).filter(x=>norm(x.label).includes(q)),null,previous);
    $("entity").disabled=!$("entity").options.length;
  }
+
+ const normalizeText=value=>String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es").replace(/[’‘]/g,"'").replace(/\s+/g," ").trim();
+ function editDistance(a,b){
+   let row=Array.from({length:b.length+1},(_,i)=>i);
+   for(let i=0;i<a.length;i++){const next=[i+1];for(let k=0;k<b.length;k++)next.push(Math.min(next[k]+1,row[k+1]+1,row[k]+(a[i]===b[k]?0:1)));row=next;}
+   return row[b.length];
+ }
+ function identify(items,name){
+   const q=normalizeText(name),base=x=>normalizeText(x.label.split(" · ")[0]),full=x=>normalizeText(x.label);
+   if(!q)return {error:"Escribe un nombre."};
+   const result=(found,approx=false)=>found.length===1?{item:found[0],approx}:found.length>1?{error:"Nombre ambiguo: "+found.slice(0,4).map(x=>x.label).join("; ")+". Escribe el nombre completo o incluye el equipo."}:null;
+   let found=items.filter(x=>full(x)===q||base(x)===q),r=result(found);if(r)return r;
+   found=items.filter(x=>q.split(" ").every(term=>full(x).split(/[\s·-]+/).some(word=>word===term||word.startsWith(term)&&term.length>=4)));
+   r=result(found,true);if(r)return r;
+   if(q.length>=4&&q.length<=100){
+      const distance=x=>{const n=base(x);return Math.min(editDistance(q,n),...n.split(" ").filter(w=>w.length>=4).map(w=>editDistance(q,w)));};
+      const ranked=items.map(x=>({x,d:distance(x)})).filter(x=>x.d<=(q.length>=8?2:1)).sort((a,b)=>a.d-b.d);
+      r=result(ranked.filter(x=>x.d===ranked[0]?.d).map(x=>x.x),true);if(r)return r;
+   }
+   return {error:"No encontré «"+name+"» en la fuente seleccionada."};
+ }
+ function parseIntent(raw){
+   let q=normalizeText(raw);const intent={raw,window:"10",venue:"all",metric:null,direction:null,line:null,season:null,opponent:null,teammate:null,group:null,mode:null,sport:null};
+   const sportWords=[[/\beuroliga\b|\beuroleague\b|\btenis(?: de mesa)?\b/,"unsupported"],[/\bnba\b/,"nba"],[/\bfutbol\b/,"football"],[/\bnfl\b/,"nfl"],[/\bmlb\b/,"mlb"],[/\bnhl\b/,"nhl"]];
+   for(const [re,k] of sportWords)if(re.test(q)){if(intent.sport&&intent.sport!==k)throw Error("Consulta un solo deporte a la vez.");intent.sport=k;q=q.replace(re," ");}
+   if(intent.sport==="unsupported")throw Error("La búsqueda individual de ese deporte todavía no tiene catálogo verificable.");
+   const explicit=q.match(/\b(?:equipo|jugador|total del partido)\b/);if(explicit){intent.mode=explicit[0]==="equipo"?"team":explicit[0]==="jugador"?"player":"match";q=q.replace(explicit[0]," ");}
+   const thresholds=[...q.matchAll(/(?:\b(?:mas de|menos de|over|under)\b|[<>])\s*(-?\d+(?:[.,]\d+)?)/g)];
+   if(thresholds.length>1)throw Error("Indica una única línea de evaluación.");
+   if(thresholds.length){const m=thresholds[0];intent.line=Number(m[1].replace(",","."));intent.direction=/menos|under|</.test(m[0])?"under":"over";if(!Number.isFinite(intent.line)||Math.abs(intent.line)>10000)throw Error("Línea inválida.");q=q.replace(m[0]," ");}
+   else if(/\b(?:mas de|menos de|over|under)\b|[<>]/.test(q))throw Error("Especifica un valor de línea.");
+   const windows=[...q.matchAll(/\b(?:l(5|10|20)|ultim[oa]s?\s+(5|10|20)(?:\s+partidos)?|h2h|temporada(?:\s+(\d{4}-\d{2}))?)\b/g)];
+   if(windows.length>1)throw Error("Selecciona una ventana de historial.");
+   if(windows.length){const m=windows[0];intent.window=m[1]||m[2]||(m[0]==="h2h"?"h2h":"all");if(m[0].startsWith("temporada"))intent.season=m[3]||"latest";q=q.replace(m[0]," ");}
+   const venues=[...q.matchAll(/\b(?:como local|de local|en casa|como visitante|de visitante|de visita|fuera de casa)\b/g)];
+   if(venues.length>1)throw Error("Indica una sola localía.");
+   if(venues.length){intent.venue=/visit|fuera/.test(venues[0][0])?"away":"home";q=q.replace(venues[0][0]," ");}
+   const metricPatterns=[[/\b(?:puntos\s*(?:\+|y)\s*rebotes\s*(?:\+|y)\s*asistencias|pra)\b/,"pra"],[/\b(?:remates|tiros)\s+a\s+puerta\b/,"on_target"],[/\b(?:puntos|pts)\b/,"pts"],[/\b(?:rebotes|reb)\b/,"reb"],[/\b(?:asistencias|ast)\b/,"ast"],[/\b(?:triples|3pm)\b/,"tpm"],[/\b(?:goles|marcador)\b/,"score"],[/\b(?:corners|esquinas)\b/,"corners"],[/\b(?:remates|tiros)\b/,"shots"],[/\b(?:minutos|min)\b/,"minutes"]];
+   for(const [re,k] of metricPatterns)if(re.test(q)){if(intent.metric)throw Error("Indica un solo mercado, o PRA para puntos + rebotes + asistencias.");intent.metric=k;q=q.replace(re," ");}
+   q=q.replace(/\b(?:muestrame|mostrar|dame|consulta|estadisticas de|estadisticas|promedio de|promedio|rendimiento de|como juega|partidos|historico de|en los|en las|en la|durante)\b/g," ").replace(/[?¿!¡]/g," ").replace(/\s+/g," ").trim();
+   const segments=q.split(/\s+(contra|vs\.?|con|sin)\s+/);
+   intent.name=segments.shift()?.trim()||"";
+   while(segments.length){const key=segments.shift(),name=segments.shift()?.trim();if(!name)throw Error("Especifica el nombre del rival o compañero.");if(key==="contra"||key.startsWith("vs")){if(intent.opponent)throw Error("Indica un solo rival.");intent.opponent=name;}else{if(intent.teammate)throw Error("Usa un compañero por consulta; puedes añadir un segundo desde la ficha.");intent.teammate=name;intent.group=key==="sin"?"without":"with";}}
+   if(!intent.name||intent.name.length>100)throw Error("Escribe el nombre del jugador o equipo.");
+   if(intent.window==="h2h"&&!intent.opponent)throw Error("Para H2H incluye «contra» y el rival.");
+   return intent;
+ }
+ let pendingTeammate=null, rivalContext=null, quoteKey="", quoteToken=0, quoteIntent=null;
+ function applyIntent(intent,data){
+   if(intent.error)throw Error(intent.error);
+   const selected=identify(data.entities,intent.name);if(!selected.item)throw Error(selected.error);
+   if(intent.teammate&&(mode!=="player"||!["nba-recent","nba-dunk"].includes($("scope").value)))throw Error("Con/sin compañero está disponible en fichas individuales NBA con registros de participación.");
+   const other=intent.opponent?identify(data.opponents,intent.opponent):null;
+   if(other&&!other.item)throw Error(other.error);
+   if(intent.metric){let key=intent.metric;if(key==="pts"&&!data.metrics.pts&&data.metrics.score&&activeSport==="nba"&&mode!=="player")key="score";if(!Object.hasOwn(data.metrics,key))throw Error("La métrica solicitada no existe en esta fuente y modalidad.");$("metric").value=key;periods();setDefaultLine();updateMetricChips();}
+   if(intent.line!==null){$("line").value=intent.line;$("direction").value=intent.direction;}
+   if(intent.season){const chosenSeason=intent.season==="latest"?data.seasons[0]:intent.season;if(!chosenSeason||!data.seasons.includes(chosenSeason))throw Error("No existe una temporada guardada para esa selección.");$("season").value=chosenSeason;}
+   $("entity").value=selected.item.id;$("opponent").value=other?.item?.id||"";$("venue").value=intent.venue;
+   windowSize=intent.window;pressed("windows",windowSize);
+   if(intent.season||intent.opponent||intent.venue!=="all")$("advanced-filters").open=true;
+   pendingTeammate=intent.teammate?{name:intent.teammate,group:intent.group,identity:$("scope").value+"|"+selected.item.id}:null;
+   $("query-status").textContent="Consulta: "+selected.item.label+(selected.approx?" (coincidencia aproximada; verifica el nombre)":"")+" · "+chosen("metric")+" · "+(intent.line===null?"línea de exploración "+fmt(Number($("line").value)):(intent.direction==="over"?"Más de ":"Menos de ")+fmt(intent.line))+" · "+(intent.season?chosen("season"):intent.window==="h2h"?"H2H":intent.window==="all"?"Historial":"L"+intent.window)+(other?" · contra "+other.item.label:"")+(intent.teammate?" · buscando compañero…":"");
+ }
+ function renderObservedInsights(data,params){
+   const root=$("insight-evidence"),section=$("observed-insights"),s=data.summary;root.replaceChildren();section.hidden=!s.observed;
+   if(!s.observed)return;
+   const addLine=(label,value)=>{const cell=node(root,"div",null,"insight-line");node(cell,"strong",label);node(cell,"span",value);};
+   addLine("Evidencia histórica",s.hits+" de "+s.resolved+" resultados resueltos cumplieron la condición ("+pct(s.rate)+"). Promedio "+fmt(s.mean)+"; línea "+fmt(Number(params.line))+".");
+   if(s.resolved>0){const margin=params.direction==="over"?s.mean-Number(params.line):Number(params.line)-s.mean;addLine(margin>0?"Promedio favorable frente a la línea":margin<0?"Promedio desfavorable frente a la línea":"Promedio igual a la línea","Diferencia de "+fmt(Math.abs(margin))+" unidades; rango "+fmt(s.min)+"–"+fmt(s.max)+".");}
+   const risks=[];if(s.resolved<10)risks.push("muestra pequeña ("+s.resolved+" resueltos)");if(s.missing)risks.push(s.missing+" sin dato");if(s.pushes)risks.push(s.pushes+" iguales a la línea");if(data.partial)risks.push("cobertura parcial");if(data.truncated)risks.push("historial limitado");if(!params.opponent)risks.push("sin filtro contra el rival");risks.push("no confirma disponibilidad ni minutos futuros");
+   addLine("Limitaciones y riesgos",risks.join(" · ")+".");
+ }
+
+ function prepareContextQuotes(params){
+   const ctx=rivalContext, nameParts=chosen("entity").split(" · "),player=nameParts[0],team=nameParts[1];
+   const markets={pts:"player_points",reb:"player_rebounds",ast:"player_assists",tpm:"player_threes",pra:"player_points_rebounds_assists"};
+   let event=null;
+   if(ctx&&ctx.entity===params.entity&&ctx.scope===params.scope&&params.scope==="nba-recent"&&params.mode==="player"&&params.period==="game"&&team&&markets[params.metric]&&ctx.start&&(catalog?.entities||[]).filter(x=>normalizeText(x.label.split(" · ")[0])===normalizeText(player)).length===1){
+      const match=(catalog?.events||[]).filter(e=>Date.parse(e.start)===Date.parse(ctx.start)&&Date.parse(e.start)>Date.now()&&
+        ((e.away_key===ctx.id&&normalizeText(e.home)===normalizeText(team))||(e.home_key===ctx.id&&normalizeText(e.away)===normalizeText(team))));
+      if(match.length===1)event=match[0];
+   }
+   const request=event?{event,player,metric:markets[params.metric],line:Number(params.line)}:null;
+   const key=request?JSON.stringify(request):"";
+   $("context-quotes").hidden=!request;
+   if(key!==quoteKey){quoteKey=key;quoteIntent=request;quoteToken++;$("context-quotes-load").disabled=false;$("context-quotes-result").textContent="Compara solo el mismo partido, jugador, mercado y línea.";}
+ }
+ $("context-quotes-load").onclick=async()=>{
+   if(!quoteIntent)return;
+   const q=quoteIntent, token=++quoteToken,out=$("context-quotes-result"),button=$("context-quotes-load");button.disabled=true;out.textContent="Consultando observaciones guardadas…";
+   try{
+      const data=await get("props");if(token!==quoteToken)return;
+      const rows=(data.rows||[]).filter(r=>normalizeText(r.player)===normalizeText(q.player)&&normalizeText(r.home_team)===normalizeText(q.event.home)&&normalizeText(r.away_team)===normalizeText(q.event.away)&&Date.parse(r.start_time)===Date.parse(q.event.start)&&r.metric.replace(/_alternate$/,"")===q.metric&&r.line===q.line);
+      if(rows.length===1){const r=rows[0];out.textContent="Más de: "+fmt(r.over)+" · Menos de: "+fmt(r.under)+" · "+r.book_count+" casas · Precio más antiguo "+time(r.oldest)+" (The Odds API). No es una probabilidad estimada.";}
+      else out.textContent=rows.length?"Hay más de una observación equivalente; revisa la pestaña Cuotas para evitar vincular una incorrecta.":"Sin cuota vigente que coincida exactamente con esta ficha. No se inventan precios.";
+   }catch(e){if(token===quoteToken)out.textContent="Cuota temporalmente no disponible.";}
+   finally{if(token===quoteToken)button.disabled=false;}
+ };
+ function paintRivalQuick(params){
+   const panel=$("rival-quick"),rival=rivalContext&&rivalContext.entity===params.entity&&rivalContext.scope===params.scope?catalog?.opponents.find(x=>x.id===rivalContext.id):null;
+   panel.hidden=!rival;if(!rival)return;
+   $("rival-h2h").textContent="H2H contra "+rival.label;$("rival-reset").hidden=!params.opponent;
+ }
+ $("rival-h2h").onclick=()=>{if(!rivalContext)return;const id=rivalContext.id;if(![...$("opponent").options].some(o=>o.value===id))return;$("opponent").value=id;windowSize="h2h";pressed("windows","h2h");$("advanced-filters").open=true;queue();};
+ $("rival-reset").onclick=()=>{$("opponent").value="";windowSize="5";pressed("windows","5");queue();};
+ $("golden-query-form").onsubmit=e=>{e.preventDefault();const q=$("golden-query").value.trim();if(q)location.assign("/signals/trends/?"+new URLSearchParams({sport:activeSport,scope:$("scope").value,consulta:q}));};
  function currentRequest(){
    return {scope:$("scope").value,mode,entity:$("entity").value,metric:$("metric").value,
       period:$("period").value,window:windowSize,venue:$("venue").value,opponent:$("opponent").value,
@@ -149,7 +255,7 @@
      b.onclick=async()=>{navigateWorkspace("#analysis");mode="team";pressed("modes",mode);await loadCatalog(event.home_key,event.away_key);$("analysis").scrollIntoView({behavior:"smooth",block:"start"});};}
  }
  async function loadCatalog(entity, opponent, useArchiveFallback=false, initial=null){
-   const t=++catToken; catalog=null;$("metric-shortcuts").replaceChildren();updateNavigation();boardToken++;lastBoardKey="";boardData=null;$("board").replaceChildren();$("board-credit").textContent="";$("board-photo-list").replaceChildren();$("board-photo-credits").hidden=true;$("credit").textContent="";invalidate("Consultando cobertura…");$("status").textContent="Cargando catálogo…";
+   const t=++catToken; catalog=null;$("metric-shortcuts").replaceChildren();updateNavigation();boardToken++;lastBoardKey="";boardData=null;$("board").replaceChildren();$("board-credit").textContent="";$("board-photo-list").replaceChildren();$("board-photo-credits").hidden=true;$("credit").textContent="";invalidate("Consultando cobertura…");$("status").textContent="Cargando catálogo…";pendingTeammate=null;rivalContext=null;
    for(const id of ["entity","opponent","season","metric","period"])$(id).disabled=true;
    $("search").value="";
    try{
@@ -164,7 +270,7 @@
      if(initial){
        if(initial.line!==null&&initial.line.trim()&&Number.isFinite(Number(initial.line))&&Math.abs(Number(initial.line))<=10000)$("line").value=Number(initial.line);
        if(["over","under"].includes(initial.direction))$("direction").value=initial.direction;
-       if(["5","10","20","all"].includes(initial.window)){windowSize=initial.window;pressed("windows",windowSize);}
+       if(["5","10","20","all","h2h"].includes(initial.window)){windowSize=initial.window;pressed("windows",windowSize);}
        if(["0","1"].includes(initial.day)){boardDay=initial.day;pressed("board-days",boardDay);}
        // Deep links must not silently select a different player after cache rotation.
        if(entity&&$("entity").value!==entity)$("entity").selectedIndex=-1;
@@ -172,6 +278,10 @@
      $("credit").textContent=data.credit+captureCaption(data);
      for(const id of ["opponent","season","metric","period"])$(id).disabled=!$(id).options.length;
      schedule();
+     if(initial?.intent){
+       try{applyIntent(initial.intent,data);}catch(e){pendingTeammate=null;$("entity").selectedIndex=-1;$("query-status").textContent=e.message;invalidate("Consulta pendiente de una selección verificable. Puedes corregirla o elegir los filtros manualmente.");return;}
+     }
+     if(initial?.rival&&entity&&data.opponents.some(x=>x.id===initial.rival))rivalContext={id:initial.rival,entity,scope:$("scope").value,start:initial.event};
      if(!data.entities.length||!Object.keys(data.metrics).length){
        const fallback=sports[activeSport]?.archive;
        if(useArchiveFallback&&fallback&&fallback!==$("scope").value&&[...$("scope").options].some(o=>o.value===fallback)&&mode!=="player"){
@@ -378,6 +488,17 @@
         const v=data.all.stats[k];stat($("profile-kpis"),label,fmt(v.mean),v.n+" partidos");
       }
       fill("profile-teammate",data.teammates.map(x=>({id:x.id,label:x.label+" · "+x.shared+" PJ juntos"})),"Elegir jugador",teammate);
+      if(pendingTeammate?.identity===identity){
+        const request=pendingTeammate;pendingTeammate=null;
+        const match=identify(data.teammates,request.name);
+        $("player-profile").querySelector("details").open=true;
+        if(!match.item){$("query-status").textContent+=" · "+match.error+" No se ha aplicado el filtro de compañero.";}
+        else{
+          $("profile-teammate").value=match.item.id;$("profile-teammate2").value="";$("profile-group").value=request.group;
+          $("query-status").textContent+=" · "+(request.group==="without"?"No jugó (confirmado): ":"Jugó: ")+match.item.label+(match.approx?" (verifica coincidencia)":"")+" · Consulta el grupo en Rendimiento con y sin compañero; el gráfico principal conserva la muestra general.";
+          return loadProfile(params);
+        }
+      }
       if(teammate&&!data.teammates.some(x=>x.id===teammate)){const opt=node($("profile-teammate"),"option","Compañero anterior · sin registro");opt.value=teammate;$("profile-teammate").value=teammate;}
       const options2=data.teammates.filter(x=>x.id!==teammate).map(x=>({id:x.id,label:x.label+" · "+x.shared+" PJ juntos"}));
       fill("profile-teammate2",options2,"Ninguno",teammate2);$("profile-teammate2").disabled=!teammate;
@@ -532,7 +653,7 @@
    const strip=$("streak-strip");strip.replaceChildren();
    const a=node(strip,"span","Racha actual observada: ");node(a,"b",s.streak.current+" seguidos");
    const b=node(strip,"span","Mayor en la ventana: ");node(b,"b",s.streak.longest+" seguidos");
-   renderShotMix(data.shooting);
+   renderShotMix(data.shooting);renderObservedInsights(data,params);paintRivalQuick(params);prepareContextQuotes(params);
    loadProfile(params);
    const rows=data.rows.slice(0,40).reverse(), chart=$("chart");chart.replaceChildren();chart.style.minWidth=rows.length?"max(100%, "+(rows.length*47+42)+"px)":"100%";
    $("chart-count").textContent=rows.length+" de "+s.games+" partidos · últimos registros";
@@ -620,8 +741,9 @@
      const plot=node(mini,"div",null,"board-mini-plot"),labels=node(mini,"div",null,"board-mini-values");plot.setAttribute("aria-hidden","true");labels.setAttribute("aria-hidden","true");
      const threshold=node(plot,"span",null,"threshold");threshold.style.bottom=portion(line)+"%";
      for(const v of r.values){const known=Number.isFinite(v),bar=node(plot,"i",null,state(known?v:null,line,params.direction));bar.style.height=(known?portion(v):0)+"%";bar.title=fmt(v);node(labels,"span",fmt(v));}
+     const bstats=node(card,"div",null,"board-stats");for(const [label,value] of [["Promedio",fmt(r.summary.mean)],["Cumplimiento",pct(r.summary.rate)],["Muestra válida",r.summary.observed+"/"+r.summary.games]]){const cell=node(bstats,"div");node(cell,"strong",value);node(cell,"small",label);}
      const detail=node(card,"div",null,"trend-detail");node(detail,"span",r.summary.streak.current+" seguidos","trend-streak");node(detail,"span",r.summary.observed+"/"+r.summary.games+" observados · "+r.summary.missing+" sin dato"+(r.summary.pushes?" · "+r.summary.pushes+" iguales":""));
-     card.onclick=()=>{navigateWorkspace("#analysis");$("search").value="";search(r.entity);$("opponent").value="";windowSize="5";pressed("windows","5");queue();$("analysis").scrollIntoView({behavior:"smooth",block:"start"});};
+     card.onclick=()=>{navigateWorkspace("#analysis");rivalContext=r.opponent_id?{id:r.opponent_id,entity:r.entity,scope:params.scope,start:r.start}:null;$("search").value="";search(r.entity);$("opponent").value="";windowSize="5";pressed("windows","5");queue();$("analysis").scrollIntoView({behavior:"smooth",block:"start"});};
    }
    for(const p of photoCredits.values()){const li=node($("board-photo-list"),"li");node(li,"span",p.name+" · "+p.author+" · ");const source=node(li,"a","Fuente");source.href=p.source;source.target="_blank";source.rel="noopener noreferrer";node(li,"span"," · ");const license=node(li,"a",p.license);license.href=p.license_url;license.target="_blank";license.rel="noopener noreferrer";}
    $("board-photo-credits").hidden=!photoCredits.size;
@@ -665,15 +787,19 @@
  async function init(){
    try{
      const data=await get("options");allSources=data.sources;renderSportButtons();
-     const query=new URLSearchParams(location.search),requestedSport=query.get("sport");
+     const query=new URLSearchParams(location.search),raw=query.get("consulta");let intent=null,requestedSport=query.get("sport");
+     if(raw){
+       $("golden-query").value=raw.slice(0,180);
+       try{if(raw.length>180)throw Error("La consulta es demasiado larga.");intent=parseIntent(raw);if(intent.sport)requestedSport=intent.sport;}catch(e){intent={error:e.message};$("query-status").textContent=e.message;}
+     }
      setSports(Object.hasOwn(sports,requestedSport)&&allSources.some(r=>r.sport===requestedSport)?requestedSport:"nba");
      const requestedScope=query.get("scope");
      if(requestedScope&&[...$("scope").options].some(o=>o.value===requestedScope))$("scope").value=requestedScope;
-     const requestedMode=query.get("vista");
+     const requestedMode=intent&&!intent.error?(intent.mode||(requestedSport==="football"?"team":"player")):query.get("vista");
      if(["team","match","against","player"].includes(requestedMode)){mode=requestedMode;pressed("modes",mode);}
      const entity=query.get("entity");
-     await loadCatalog(entity||undefined,undefined,!requestedScope,
-       {metric:query.get("metric"),line:query.get("line"),direction:query.get("direction"),window:query.get("window"),day:query.get("day_offset")});
+     await loadCatalog(entity||undefined,query.get("opponent")||undefined,!requestedScope&&!intent,
+       {metric:query.get("metric"),line:query.get("line"),direction:query.get("direction"),window:query.get("window"),day:query.get("day_offset"),intent,rival:query.get("rival_context"),event:query.get("event_context")});
    }
    catch(e){$("status").textContent=e.message;invalidate("No se pudo abrir el explorador.");}
  }
