@@ -601,6 +601,12 @@ def day_board(target,scope,mode,metric,period,line,direction,now,day_offset=0,ve
                       "team":fixture["home"] if team==fixture["home_key"] else fixture["away"],
                      "summary":stat,"values":[r["value"] for r in reversed(rows)]})
     cards.sort(key=lambda c:(c["start"],-c["summary"]["observed"],c["label"].casefold(),c["entity"]))
-    return {"day":today.isoformat(),"cards":cards[:60],"total":len(cards),"captured":cache["captured"],
+    visible=cards[:60]
+    if sport=="nba" and mode=="player":
+        # Same locally stored, attributed photos as the full private profile.
+        from golden_data.player_profiles import portrait
+        for card in visible:
+            card["portrait"]=portrait(card["label"])
+    return {"day":today.isoformat(),"cards":visible,"total":len(cards),"captured":cache["captured"],
             "reason":"No hay próximos encuentros de esta fecha con datos históricos comparables." if not cards else "",
             "credit":CREDITS[src]}
