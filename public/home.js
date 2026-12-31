@@ -16,7 +16,36 @@
    if(entity!==null)q.set("entity",entity);
    return "/signals/trends/?"+q+(board?"#daily-board":"");
  };
- const links=()=>{const p=params();document.querySelectorAll("[data-jornada]").forEach(a=>a.href="/jornada/?liga="+league());document.querySelectorAll("[data-data]").forEach(a=>a.href="/datos/?liga="+league());document.querySelectorAll("[data-analysis]").forEach(a=>a.href=analysisURL(p,null,true));};
+ const homeURL=()=>"/signals/home/?liga="+league();
+ const archiveURL=()=>"/archivo/?sport="+(sport==="nba"?"nba":"football")+"&liga="+league();
+ const view=()=>["#favoritos","#perfil"].includes(location.hash)?location.hash.slice(1):"home";
+ function renderFavorites(){
+   const list=$("favorites-list");list.replaceChildren();
+   let saved;
+   try{saved=JSON.parse(localStorage.getItem("gta-stars")||"[]");if(!Array.isArray(saved))throw Error("invalid");}
+   catch{$("favorites-status").textContent="No se pudo leer la lista de favoritos de este navegador.";return;}
+   const names=[...new Set(saved.filter(name=>typeof name==="string"&&name.trim()))];
+   $("favorites-status").textContent=names.length?names.length+" equipos guardados":"Todavía no guardaste equipos. Usa Administrar para elegirlos.";
+   for(const name of names)add(list,"li",name);
+ }
+ function setDestination(focus=false){
+   const current=view();
+   $("home-dashboard").hidden=current!=="home";
+   $("favoritos").hidden=current!=="favoritos";
+   $("perfil").hidden=current!=="perfil";
+   for(const [name,attr] of [["home","data-home"],["favoritos","data-favorites"],["perfil","data-profile"]]){
+     document.querySelectorAll("["+attr+"]").forEach(a=>{if(current===name)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");});
+   }
+   if(current==="favoritos")renderFavorites();
+   if(focus&&current!=="home")$(current==="favoritos"?"favorites-title":"profile-title").focus();
+   if(current==="home"&&!loaded)refresh();
+ }
+ const links=()=>{const p=params();history.replaceState(null,"",homeURL()+location.hash);document.querySelectorAll("[data-jornada]").forEach(a=>a.href="/jornada/?liga="+league());document.querySelectorAll("[data-data]").forEach(a=>a.href="/datos/?liga="+league());document.querySelectorAll("[data-analysis]").forEach(a=>a.href=analysisURL(p,null,true));
+   document.querySelectorAll("[data-home]").forEach(a=>a.href=homeURL());
+   document.querySelectorAll("[data-favorites]").forEach(a=>a.href="#favoritos");
+   document.querySelectorAll("[data-profile]").forEach(a=>a.href="#perfil");
+   document.querySelectorAll("[data-manage-favorites]").forEach(a=>a.href=archiveURL()+"&vista=favoritos");
+   document.querySelectorAll("[data-archive]").forEach(a=>a.href=archiveURL());};
  const renderMetrics=()=>{$("metrics").replaceChildren();for(const [id,[label]] of Object.entries(metrics[sport])){const b=add($("metrics"),"button",label);b.type="button";b.dataset.metric=id;b.onclick=()=>{metric=id;$("line").value=metrics[sport][id][1];pressed("[data-metric]","metric",metric);refresh();};}pressed("[data-metric]","metric",metric);};
  const state=(v,line,dir)=>v===null||!Number.isFinite(v)?"missing":v===line?"push":((dir==="over"?v>line:v<line)?"hit":"miss");
  const searchable=value=>String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-CO");
@@ -80,6 +109,15 @@
  $("line").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();refresh();}});
  $("direction").onchange=stale;$("line").oninput=stale;
  const now=new Date(); $("today").append(" · "+now.toLocaleDateString("es-CO",{timeZone:"America/Bogota",day:"numeric",month:"short",year:"numeric"}));
- renderMetrics();refresh();
+ const requested=new URLSearchParams(location.search).get("liga");
+ if(["epl","laliga"].includes(requested)){sport="football";metric="score";$("league").value=requested;$("league-label").hidden=false;$("line").value=metrics.football.score[1];pressed("[data-sport]","sport",sport);}
+ renderMetrics();links();setDestination();
+ document.querySelectorAll("[data-home]").forEach(a=>a.addEventListener("click",event=>{
+   if(event.button!==0||event.ctrlKey||event.altKey||event.shiftKey||event.metaKey)return;
+   event.preventDefault();if(location.hash)history.pushState(null,"",homeURL());setDestination();window.scrollTo(0,0);
+ }));
+ window.addEventListener("hashchange",()=>setDestination(true));
+ window.addEventListener("pageshow",()=>{if(view()==="favoritos")renderFavorites();});
+ window.addEventListener("storage",e=>{if(e.key==="gta-stars"&&view()==="favoritos")renderFavorites();});
 })();
 
