@@ -12,9 +12,10 @@
  const formatDay=d=>typeof d==="string"?d.slice(0,10).split("-").reverse().join("/"):"Fecha no disponible";
  const formatTime=d=>{const date=new Date(d);return Number.isNaN(date.getTime())?"":date.toLocaleString("es-CO",{timeZone:"America/Bogota",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"});};
  const pressed=(selector,key,val)=>document.querySelectorAll(selector).forEach(b=>b.setAttribute("aria-pressed",String(b.dataset[key]===val)));
- const analysisURL=(p,entity=null,board=false)=>{
+ const analysisURL=(p,entity=null,board=false,card=null)=>{
    const q=new URLSearchParams({sport:p.mode==="player"?"nba":"football",vista:p.mode,scope:p.scope,metric:p.metric,line:p.line,direction:p.direction,window:"5",day_offset:p.day_offset});
    if(entity!==null)q.set("entity",entity);
+   if(card&&typeof card.opponent_id==="string"){q.set("rival_context",card.opponent_id);if(typeof card.start==="string")q.set("event_context",card.start);}
    return "/signals/trends/?"+q+(board?"#daily-board":"");
  };
  const homeURL=()=>"/signals/home/?liga="+league();
@@ -102,7 +103,7 @@
    if(!shown.length){add(board,"p","No hay coincidencias en las fichas cargadas. Prueba con otro nombre o equipo.","empty");return;}
    const credits=new Map();
    for(const row of shown){
-     const a=add(board,"a",null,"trend");a.href=analysisURL(p,row.entity);
+     const a=add(board,"a",null,"trend");a.href=analysisURL(p,row.entity,false,row);
      const header=add(a,"div",null,"trend-header");
      if(p.mode==="player")playerPortrait(header,row,credits);
      const info=add(header,"div",null,"trend-info");add(info,"h3",row.label);add(info,"p",(p.mode==="player"?row.team+" · ":"")+"vs "+row.opponent+" · "+formatTime(row.start));
@@ -120,6 +121,9 @@
        const bar=add(plot,"i",null,state(v,line,p.direction));bar.style.height=(known?100*Math.max(0,v)/max:0)+"%";bar.title=known?fmt(v)+" "+metricNames[p.metric]:"Sin dato";
        add(labels,"span",fmt(v));
      }
+     const numbers=row.values.filter(Number.isFinite),mean=numbers.length?numbers.reduce((a,b)=>a+b,0)/numbers.length:null,rate=row.summary.resolved>0?100*row.summary.hits/row.summary.resolved:null;
+     const kpis=add(a,"div",null,"trend-kpis");
+     for(const [value,label,kind] of [[fmt(mean),"Promedio",""],[rate===null?"—":fmt(rate)+"%","Cumplimiento","positive"],[row.summary.observed+"/"+row.summary.games,"Muestra válida",""]]){const cell=add(kpis,"div");add(cell,"strong",value,kind);add(cell,"small",label);}
    }
    renderPortraitCredits(credits);
  }
@@ -133,6 +137,7 @@
  document.querySelectorAll("[data-day]").forEach(b=>b.onclick=()=>{day=b.dataset.day;pressed("[data-day]","day",day);refresh();});
  $("league").onchange=refresh;$("refresh").onclick=refresh;
  const stale=()=>{++token;$("refresh").disabled=false;links();cleanBoard();$("board-status").textContent="Pulsa Aplicar para recalcular.";};
+ $("golden-query-form").onsubmit=event=>{event.preventDefault();const query=$("golden-query").value.trim();if(query)location.assign("/signals/trends/?"+new URLSearchParams({sport,scope:scope(),consulta:query}));};
  $("search").oninput=()=>{visible=PAGE_SIZE;renderCards();};
  $("clear-search").onclick=()=>{$("search").value="";visible=PAGE_SIZE;renderCards();$("search").focus();};
  $("show-more").onclick=()=>{const previous=visible;visible+=PAGE_SIZE;renderCards();if($("show-more").hidden)$("board").children[previous]?.focus();};
