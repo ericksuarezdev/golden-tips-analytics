@@ -18,7 +18,7 @@
  };
  const homeURL=()=>"/signals/home/?liga="+league();
  const archiveURL=()=>"/archivo/?sport="+(sport==="nba"?"nba":"football")+"&liga="+league();
- const view=()=>["#favoritos","#perfil"].includes(location.hash)?location.hash.slice(1):"home";
+ const view=()=>["#fichas","#fichas-deportivas"].includes(location.hash)?"fichas":["#favoritos","#perfil"].includes(location.hash)?location.hash.slice(1):"home";
  function renderFavorites(){
    const list=$("favorites-list");list.replaceChildren();
    let saved;
@@ -33,15 +33,16 @@
    $("home-dashboard").hidden=current!=="home";
    $("favoritos").hidden=current!=="favoritos";
    $("perfil").hidden=current!=="perfil";
-   for(const [name,attr] of [["home","data-home"],["favoritos","data-favorites"],["perfil","data-profile"]]){
-     document.querySelectorAll("["+attr+"]").forEach(a=>{if(current===name)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");});
+   $("fichas").hidden=current!=="fichas";
+   for(const [name,attr] of [["home","data-home"],["favoritos","data-favorites"],["perfil","data-profile"],["fichas","data-directory"]]){
+     document.querySelectorAll("["+attr+"]").forEach(a=>{if(current===name||(current==="fichas"&&name==="home"&&a.closest(".dock")))a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");});
    }
    if(current==="favoritos")renderFavorites();
-   if(focus&&current!=="home")$(current==="favoritos"?"favorites-title":"profile-title").focus();
+   if(focus&&current!=="home")$(({favoritos:"favorites-title",perfil:"profile-title",fichas:"directory-title"})[current]).focus();
    if(current==="home"&&!loaded)refresh();
  }
  const links=()=>{const p=params();history.replaceState(null,"",homeURL()+location.hash);document.querySelectorAll("[data-jornada]").forEach(a=>a.href="/jornada/?liga="+league());document.querySelectorAll("[data-data]").forEach(a=>a.href="/datos/?liga="+league());document.querySelectorAll("[data-analysis]").forEach(a=>a.href=analysisURL(p,null,true));
-   document.querySelectorAll("[data-home]").forEach(a=>a.href=homeURL());
+   document.querySelectorAll("[data-home],[data-brand-home]").forEach(a=>a.href=homeURL());
    document.querySelectorAll("[data-favorites]").forEach(a=>a.href="#favoritos");
    document.querySelectorAll("[data-profile]").forEach(a=>a.href="#perfil");
    document.querySelectorAll("[data-manage-favorites]").forEach(a=>a.href=archiveURL()+"&vista=favoritos");
@@ -112,7 +113,7 @@
  const requested=new URLSearchParams(location.search).get("liga");
  if(["epl","laliga"].includes(requested)){sport="football";metric="score";$("league").value=requested;$("league-label").hidden=false;$("line").value=metrics.football.score[1];pressed("[data-sport]","sport",sport);}
  renderMetrics();links();setDestination();
- document.querySelectorAll("[data-home]").forEach(a=>a.addEventListener("click",event=>{
+ document.querySelectorAll("[data-home],[data-brand-home]").forEach(a=>a.addEventListener("click",event=>{
    if(event.button!==0||event.ctrlKey||event.altKey||event.shiftKey||event.metaKey)return;
    event.preventDefault();if(location.hash)history.pushState(null,"",homeURL());setDestination();window.scrollTo(0,0);
  }));

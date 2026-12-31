@@ -47,6 +47,12 @@ def check(browser, width):
     assert first.locator(".mini-plot .threshold").evaluate("(e)=>parseFloat(e.style.bottom)") == 72.5
     assert first.locator(".mini-plot .missing").evaluate("(e)=>e.getBoundingClientRect().height") == 0
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+    quick = page.get_by_role("navigation", name="Accesos rápidos")
+    expect(quick.locator("a")).to_have_count(3)
+    expect(quick.locator("[data-directory]")).to_be_visible()
+    assert quick.bounding_box()["y"] < 200
+    assert page.locator('[data-day="0"]').evaluate("(e)=>getComputedStyle(e).backgroundColor!==getComputedStyle(e).color")
+    assert page.locator('[data-day="1"]').evaluate("(e)=>getComputedStyle(e).backgroundColor!==getComputedStyle(e).color")
     search = page.get_by_role("searchbox")
     search.fill("jose alvarez")
     expect(page.locator("#board .trend")).to_have_count(1)
@@ -105,6 +111,34 @@ def check(browser, width):
     expect(page.locator("#league")).to_have_value("epl")
     expect(page.locator("#board .trend")).to_have_count(8)
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+    before = len(requests)
+    quick.locator("[data-directory]").click()
+    expect(page.locator("#directory-title")).to_be_visible()
+    expect(page.locator("#directory-title")).to_be_focused()
+    expect(page.locator("#home-dashboard")).to_be_hidden()
+    cards = page.locator("#fichas .sport-card")
+    expect(cards).to_have_count(8)
+    expect(cards.locator("strong")).to_have_text(["NBA", "Fútbol", "Euroliga", "NFL", "NHL", "MLB", "Tenis", "Tenis de mesa"])
+    expect(page.locator("[data-directory-sport='euroleague']")).to_have_attribute("href", "/archivo/historial/#euroleague")
+    expect(page.locator("[data-directory-sport='mlb']")).to_contain_text("Estado del archivo individual")
+    expect(page.locator("[data-directory-sport='tennis']")).to_have_attribute("href", "/archivo/historial/#expanded-coverage")
+    if width <= 850:
+        expect(nav.locator("[data-home]")).to_have_attribute("aria-current", "page")
+    else:
+        expect(nav.locator("[data-directory]")).to_have_attribute("aria-current", "page")
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+    assert len(requests) == before, requests
+    page.reload()
+    expect(page.locator("#directory-title")).to_be_visible()
+    assert len(requests) == before, requests
+    page.goto(BASE + "/signals/home/?liga=epl#fichas-deportivas")
+    expect(page.locator("#directory-title")).to_be_visible()
+    assert len(requests) == before, requests
+    page.locator("#fichas [data-home]").click()
+    expect(page.locator("#home-dashboard")).to_be_visible()
+    expect(page.locator("#league")).to_have_value("epl")
+    expect(page.locator("#board .trend")).to_have_count(8)
+    assert len(requests) == before + 1, requests
     assert not errors, errors
     context.close()
 
