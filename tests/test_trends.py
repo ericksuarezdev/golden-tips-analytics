@@ -122,11 +122,13 @@ class TrendsTests(unittest.TestCase):
         self.assertEqual(cat["archive_state"],"empty")
         self.assertEqual(cat["entities"],[])
         self.assertTrue(cat["partial"])
-    def nba_cache(self,age=1):
+    def nba_cache(self,age=1,portrait_name=None):
         players=[{"name":"Player "+str(i),"team":"Team A","team_key":"a","pts":20,"ast":4,
                   "reb":5,"tpm":2,"fgm":8,"fga":15,"tpa":5,"minutes":32} for i in range(5)]
         players += [{"name":"Player "+str(i),"team":"Team B","team_key":"b","pts":18,"ast":3,
                      "reb":3,"tpm":1,"minutes":28} for i in range(5)]
+        if portrait_name:
+            players[0]["name"]=portrait_name
         games=[{"id":"g1","home":"Team A","away":"Team B","home_key":"a","away_key":"b",
                 "start":"2026-12-26T23:00:00+00:00","score":[100,90],"status":"finished",
                 "box":{"players":players,"periods":[{"label":"Q1","home":25,"away":19},{"label":"Q2","home":24,"away":21}]}},
@@ -161,6 +163,15 @@ class TrendsTests(unittest.TestCase):
         self.assertEqual(r["cards"][0]["summary"]["missing"],1)
         self.assertEqual(r["cards"][0]["summary"]["hits"],1)
         self.assertEqual(t.day_board(self.target,"epl-history","team","score","game",2.5,"over",NOW)["cards"],[])
+    def test_daily_board_reuses_attributed_local_player_portraits(self):
+        self.nba_cache(portrait_name="Stephen Curry")
+        r=t.day_board(self.target,"nba-recent","player","pts","game",14.5,"over",NOW)
+        cards={c["label"]:c for c in r["cards"]}
+        self.assertEqual(cards["Stephen Curry"]["portrait"]["url"],"/signals/portraits/curry.jpg")
+        self.assertTrue(cards["Stephen Curry"]["portrait"]["license"])
+        self.assertIsNone(cards["Player 1"]["portrait"])
+        team=t.day_board(self.target,"nba-recent","team","score","game",14.5,"over",NOW)
+        self.assertTrue(all("portrait" not in card for card in team["cards"]))
     def test_private_endpoints(self):
         from personal_access import protect_personal
         from signal_portal import portal
