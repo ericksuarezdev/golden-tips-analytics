@@ -15,7 +15,7 @@ def csv_bytes(fields,rows):
 def fixture():
     fields="game_id season game_type gameday away_team home_team away_score home_score".split()
     r=dict(zip(fields,["2026_01_A_B",2026,"REG","2026-09-08","A","B",21,24]))
-    return csv_bytes(fields,[r,dict(r,game_id="future",gameday="2026-12-28"),dict(r,game_id="old",gameday="2020-01-01")])
+    return csv_bytes(fields,[r,dict(r,game_id="future",gameday="2026-12-28"),dict(r,game_id="old",gameday="2020-01-01"),dict(r,game_id="old-season",season=2023,gameday="2024-02-11")])
 
 def player_fixture():
     fields=["player_id","player_display_name","position","season","game_id","team","opponent_team",*h.COUNTS]
@@ -43,6 +43,24 @@ class OpenHistoryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             target=str(Path(d)/"history.db")
             h.init_local(target); self.verify(target)
+
+    def test_archived_games_outside_active_window_remain_stored(self):
+        with tempfile.TemporaryDirectory() as d:
+            target=str(Path(d)/"window.db")
+            h.init_local(target)
+            for source,sport,season,day,gid in [
+                ("nflverse","nfl",2023,"2024-02-11","nfl-old"),
+                ("nflverse","nfl",2024,"2025-02-09","nfl-new"),
+                ("retrosheet","mlb",2023,"2023-09-01","mlb-old"),
+                ("retrosheet","mlb",2024,"2024-04-01","mlb-new"),
+            ]:
+                row=(source,gid,sport,season,day,"REG","A","B",3,1,"{}")
+                h.save(target,source,"games",season,"https://example.invalid",b"fixture",[row],NOW)
+            games,players,batches=h.coverage(target,NOW.date())
+            self.assertEqual({(g["sport"],g["season"]) for g in games},{("nfl",2024),("mlb",2024)})
+            self.assertEqual(len(batches),2)
+            with db_session(target) as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM golden_open_games").fetchone()[0],4)
 
     def test_mlb_columns(self):
         row=[""]*161
@@ -89,15 +107,16 @@ class DetailCoverageTests(unittest.TestCase):
                     ("dunkapi","nba","2","2026-12-26",None,None),
                     ("dunkapi","nba","old","2024-06-30",90,91),
                     ("dunkapi","nba","future","2026-12-28",90,91),
-                    ("puck-nightly","nhl","1","2023-10-12",None,None),
-                    ("puckapi","nhl","1","2023-10-12",None,None),
+                    ("puck-nightly","nhl","1","2024-10-12",None,None),
+                    ("puck-nightly","nhl","old","2023-10-12",None,None),
+                    ("puckapi","nhl","1","2024-10-12",None,None),
                 ]:
                     db.execute("INSERT INTO golden_detail_games VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (source,competition,gid,day,"2026","H","A",home,away,"{}","https://example.org","https://example.org","r1",NOW.isoformat()))
                 for source,competition,gid,pid in [
                     ("dunkapi","nba","1","a"),("dunkapi","nba","1","b"),
                     ("dunkapi","nba","old","a"),("dunkapi","nba","future","a"),
-                    ("puck-nightly","nhl","1","a"),
+                    ("puck-nightly","nhl","1","a"),("puck-nightly","nhl","old","a"),
                 ]:
                     db.execute("INSERT INTO golden_detail_players VALUES(?,?,?,?,?,?,?,?)",
                         (source,competition,gid,pid,pid,"H","{}",NOW.isoformat()))
@@ -107,3 +126,5 @@ class DetailCoverageTests(unittest.TestCase):
             self.assertEqual((rows["puck-nightly"]["games"],rows["puck-nightly"]["finals"],rows["puck-nightly"]["player_rows"]),(1,0,1))
             self.assertEqual(rows["puckapi"]["games_with_players"],0)
             self.assertEqual(rows["puckapi"]["player_rows"],0)
+            with db_session(target) as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM golden_detail_games").fetchone()[0],7)

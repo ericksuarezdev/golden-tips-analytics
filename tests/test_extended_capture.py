@@ -163,6 +163,15 @@ class CaptureTests(unittest.TestCase):
         row["claims"]["P580"]+=claim("2026-06-30")
         self.assertIsNone(ext.claim_day(row,"P580"))
 
+    def test_old_edition_not_ingested(self):
+        def claim(day):
+            return [dict(mainsnak=dict(datavalue=dict(value=dict(precision=11,time="+"+day+"T00:00:00Z"))))]
+        key=ext.SERIES["tennis"][1].split()[0]
+        row=dict(id=key,claims={"P580":claim("2023-06-29"),"P582":claim("2023-07-12")})
+        ext.editions(self.target,"tennis",NOW,{key:row})
+        with db_session(self.target) as db:
+            self.assertEqual(db.execute("SELECT count(*) n FROM golden_competition_editions").fetchone()["n"],0)
+
     @patch("golden_data.extended_capture.requests.get")
     def test_disabled(self,get):
         with patch.dict(os.environ,RENDER="true",GOLDEN_EXTENDED="0"):

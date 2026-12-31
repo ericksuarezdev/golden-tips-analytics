@@ -26,6 +26,10 @@ REPORT_METHOD = "Elo + regresión logística incremental; 80% días para ajuste,
 REPORT_WARNING = "Evaluación retrospectiva de marcadores. No prueba disponibilidad histórica en tiempo real ni rentabilidad; no utiliza cuotas, lesiones o estadísticas individuales. No emite stakazos."
 LOG = logging.getLogger(__name__)
 SOURCES={("openfootball-json","football"),("wiki-nba","nba"),("nflverse","nfl"),("retrosheet","mlb")}
+WINDOW_POLICY="football-5y-others-3seasons-v1"
+
+def seasonal_windows(today):
+    return {sport:history_start(today,sport).isoformat() for sport in ("nba","nfl","mlb")}
 
 
 def sigmoid(x):
@@ -119,10 +123,11 @@ def train(records,now):
     conflicts=set()
     today=today_local(now)
     lo,hi=cutoff(today).isoformat(),today.isoformat()
-    nba_lo=history_start(today,"nba").isoformat()
+    windows=seasonal_windows(today)
+    nba_lo=windows["nba"]
     for row in records:
         source,sport,comp,ident,day,home,away,h,a=row
-        if (source,sport) not in SOURCES or not (nba_lo if sport=="nba" else lo)<=day<=hi:
+        if (source,sport) not in SOURCES or not windows.get(sport,lo)<=day<=hi:
             continue
         if type(h) is not int or type(a) is not int or min(h,a)<0 or home==away or not home or not away:
             raise ValueError("invalid final")
@@ -142,6 +147,7 @@ def train(records,now):
     digest=hashlib.sha256(json.dumps(sorted(seen.values()),ensure_ascii=False,separators=(",",":")).encode()).hexdigest()
     return {"version":VERSION,"trained_at":now.astimezone(timezone.utc).isoformat(),
             "data_digest":digest,"window_start":lo,"nba_window_start":nba_lo,"window_end":hi,
+            "window_policy":WINDOW_POLICY,"seasonal_windows":windows,
             "status":"experimental","target":REPORT_TARGET,
             "method":REPORT_METHOD,
             "warning":REPORT_WARNING,
@@ -160,14 +166,16 @@ def db_records(target, now):
     from app.db import db_session
     today=today_local(now)
     dates=(cutoff(today).isoformat(),today.isoformat())
-    nba_lo=history_start(today,"nba").isoformat()
+    windows=seasonal_windows(today)
+    nba_lo=windows["nba"]
     with db_session(target) as db:
         ext=db.execute("""SELECT source,sport,competition,season,game_date,home_team,away_team,home_score,away_score
                          FROM golden_reference_finals WHERE game_date BETWEEN ? AND ?
                          AND (sport<>'nba' OR game_date>=?)""",(*dates,nba_lo)).fetchall()
         opened=db.execute("""SELECT source,sport,external_id,game_date,home_team,away_team,home_score,away_score
-                            FROM golden_open_games WHERE game_date BETWEEN ? AND ?
-                            AND (sport<>'nba' OR game_date>=?)""",(*dates,nba_lo)).fetchall()
+                            FROM golden_open_games WHERE game_date<=?
+                            AND ((sport='nfl' AND game_date>=?) OR (sport='mlb' AND game_date>=?))""",
+                            (dates[1],windows["nfl"],windows["mlb"])).fetchall()
     return [reference_record(r) for r in ext]+[(r["source"],r["sport"],r["sport"],r["external_id"],r["game_date"],
         r["home_team"],r["away_team"],r["home_score"],r["away_score"]) for r in opened]
 
@@ -266,7 +274,9 @@ def project_report(report,now,updated=None):
         raise ValueError("inconsistent training timestamp")
     lo,hi=(_report_date(report[k]) for k in ("window_start","window_end"))
     nba_lo=_report_date(report["nba_window_start"])
-    if hi!=today_local(trained) or lo!=cutoff(hi) or nba_lo!=history_start(hi,"nba"):
+    windows=seasonal_windows(hi)
+    if (report.get("window_policy")!=WINDOW_POLICY or report.get("seasonal_windows")!=windows
+        or hi!=today_local(trained) or lo!=cutoff(hi) or nba_lo!=history_start(hi,"nba")):
         raise ValueError("inconsistent training window")
     digest=report["data_digest"]
     if not isinstance(digest,str) or not re.fullmatch(r"[0-9a-f]{64}",digest):
@@ -297,7 +307,8 @@ def project_report(report,now,updated=None):
         date_keys=("first_day","fitted_until","validation_from","last_day")
         if any(k in s for k in date_keys):
             first,fitted,start,last=(_report_date(s[k]) for k in date_keys)
-            if not (nba_lo if sport=="nba" else lo)<=first<=fitted<start<=last<=hi:
+            scope_start=date.fromisoformat(windows.get(sport,lo.isoformat()))
+            if not scope_start<=first<=fitted<start<=last<=hi:
                 raise ValueError("inconsistent temporal split")
             dates={k:s[k] for k in date_keys}
             age=(current_day-last).days
@@ -312,6 +323,7 @@ def project_report(report,now,updated=None):
     age_hours=int((now.astimezone(timezone.utc)-trained).total_seconds()//3600)
     return {"version":VERSION,"status":"experimental","trained_at":trained.isoformat(),
             "data_digest":digest,"window_start":lo.isoformat(),"nba_window_start":nba_lo.isoformat(),"window_end":hi.isoformat(),
+            "window_policy":WINDOW_POLICY,"seasonal_windows":windows,
             "target":REPORT_TARGET,"method":REPORT_METHOD,"warning":REPORT_WARNING,
             "min_validation_samples":MIN_TEST,"report_age_hours":age_hours,
             "report_age_warning":age_hours>=REPORT_AGE_WARNING_HOURS,
@@ -325,9 +337,12 @@ def read_report(target,now=None):
     if not row:
         return None
     present=now or datetime.now(timezone.utc)
-    report=project_report(json.loads(row["data"]),present,row["updated"])
-    # On season rollover, wait for a new fit instead of serving the old NBA window.
-    if report["nba_window_start"]!=history_start(today_local(present),"nba").isoformat():
+    raw=json.loads(row["data"])
+    if not isinstance(raw,dict) or raw.get("window_policy")!=WINDOW_POLICY:
+        return None
+    report=project_report(raw,present,row["updated"])
+    # On any season rollover, wait for a new fit instead of serving an old season window.
+    if report["seasonal_windows"]!=seasonal_windows(today_local(present)):
         return None
     return report
 
@@ -339,9 +354,14 @@ def sync():
         return
     now=datetime.now(timezone.utc)
     with db_session(target) as db:
-        previous=db.execute("SELECT updated FROM model_cache WHERE name=?",(CACHE_KEY,)).fetchone()
+        previous=db.execute("SELECT updated,data FROM model_cache WHERE name=?",(CACHE_KEY,)).fetchone()
         if previous and today_local(datetime.fromisoformat(previous["updated"]))==today_local(now):
-            return
+            try:
+                previous_report=json.loads(previous["data"])
+            except (TypeError, ValueError):
+                previous_report=None
+            if isinstance(previous_report,dict) and previous_report.get("window_policy")==WINDOW_POLICY:
+                return
     report=train(db_records(target,now),now)
     if not report["games"]:
         raise ValueError("no licensed finals")

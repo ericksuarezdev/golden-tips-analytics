@@ -58,7 +58,7 @@ def parse(raw,year,today,stored):
     players={}
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
         if len(archive.infolist())>30: raise ValueError("too many archive members")
-        eligible={gid:r for gid,r in game_index(archive,year).items() if cutoff(today)<=normalized_date(r[5])<=today}
+        eligible={gid:r for gid,r in game_index(archive,year).items() if cutoff(today,"mlb")<=normalized_date(r[5])<=today}
         expected={g[0]:g[1:6] for g in eligible.values()}
         if not expected or expected!=stored: raise ValueError("gameinfo does not exactly match stored regular-season scores")
         names=name_index(archive,year)
@@ -72,7 +72,7 @@ def parse(raw,year,today,stored):
                     if None in row or any(row.get(k) is None for k in IDENTITY+fields): raise ValueError("malformed record")
                     if row["stattype"]!="value" or row["gametype"]!="regular": continue
                     day=normalized_date(row["date"])
-                    if not cutoff(today)<=day<=today: continue
+                    if not cutoff(today,"mlb")<=day<=today: continue
                     g=eligible.get(row["gid"])
                     if g is None or g[5]!=day.isoformat() or (row["team"],row["opp"]) not in ((g[1],g[2]),(g[2],g[1])): raise ValueError("player game mismatch")
                     pid,team=code(row["id"]),code(row["team"])
@@ -95,7 +95,7 @@ def stored_games(db,year,today):
     return {r["external_id"]:(r["home_team"],r["away_team"],r["home_score"],r["away_score"],r["game_date"])
             for r in db.execute("""SELECT external_id,home_team,away_team,home_score,away_score,game_date
                  FROM golden_open_games WHERE source='retrosheet' AND sport='mlb' AND phase='REG'
-                 AND season=? AND game_date BETWEEN ? AND ?""",(year,cutoff(today).isoformat(),today.isoformat())).fetchall()}
+                 AND season=? AND game_date BETWEEN ? AND ?""",(year,cutoff(today,"mlb").isoformat(),today.isoformat())).fetchall()}
 
 def import_year(target,year,now,reader=fetch):
     today=now.date()
@@ -138,7 +138,7 @@ def coverage(target,today):
                  COUNT(DISTINCT p.external_id) AS games_with_players,MAX(p.observed_at) AS observed_at
                  FROM golden_mlb_player_games p JOIN golden_open_games g ON p.source=g.source AND p.external_id=g.external_id
                  WHERE g.sport='mlb' AND g.game_date BETWEEN ? AND ? GROUP BY g.season""",
-                 (cutoff(today).isoformat(),today.isoformat())).fetchall()
+                 (cutoff(today,"mlb").isoformat(),today.isoformat())).fetchall()
     return {r["season"]:dict(r) for r in rows}
 
 def sync():
@@ -151,7 +151,7 @@ def sync():
         row=db.execute("""SELECT MAX(g.season) AS season FROM golden_open_games g
                     WHERE g.source='retrosheet' AND g.phase='REG' AND g.game_date BETWEEN ? AND ?
                     AND NOT EXISTS(SELECT 1 FROM golden_open_imports i WHERE i.source=g.source AND i.kind='mlb-players' AND i.season=g.season)""",
-                    (cutoff(now.date()).isoformat(),now.date().isoformat())).fetchone()
+                    (cutoff(now.date(),"mlb").isoformat(),now.date().isoformat())).fetchone()
     if not row or row["season"] is None: return
     from app.v4data import quota
     try: quota(target,[("mlb-players-"+now.date().isoformat(),1)],1)
