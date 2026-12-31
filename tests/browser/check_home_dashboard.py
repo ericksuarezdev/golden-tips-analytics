@@ -13,6 +13,10 @@ CARDS = [
         "team": "Oro", "opponent": "Azul" if i != 9 else "Verde",
         "start": "2026-12-30T23:00:00Z", "values": [8, 0, None, 14.5, 20],
         "summary": {"hits": 1, "resolved": 3, "observed": 4, "games": 5},
+        "portrait": {"url": "/signals/portraits/curry.jpg" if i == 0 else "/signals/portraits/missing.jpg",
+                     "author": "Fixture", "license": "CC BY 2.0",
+                     "source": "https://commons.wikimedia.org/wiki/File:Fixture.jpg",
+                     "license_url": "https://creativecommons.org/licenses/by/2.0/"} if i in (0, 1) else None,
     }
     for i in range(12)
 ]
@@ -36,11 +40,22 @@ def check(browser, width):
                             "credit": "Fixture de pruebas", "reason": "Sin muestra" if not cards else ""})
 
     page.route(BASE + "/signals/trends/board?*", board)
+    page.route(BASE + "/signals/portraits/curry.jpg", lambda r: r.fulfill(
+        status=200, content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg" width="56" height="64"><rect width="56" height="64" fill="gold"/></svg>'))
+    page.route(BASE + "/signals/portraits/missing.jpg", lambda r: r.fulfill(status=404, body="Missing"))
     page.goto(BASE + "/signals/home/")
     expect(page.locator("#board .trend")).to_have_count(8)
     expect(page.locator("#board-status")).to_contain_text("12 cargadas de 20")
     expect(page.locator("#show-more")).to_have_text("Mostrar 4 más")
     first = page.locator("#board .trend").first
+    expect(first.locator(".trend-market")).to_have_text("Más de 14,5 puntos")
+    expect(first.locator(".mini")).to_have_attribute("aria-label", "Más de 14,5 puntos; valores históricos, del más antiguo al reciente: 8, 0, —, 14,5, 20")
+    expect(first.locator(".player-portrait img")).to_have_attribute("src", "/signals/portraits/curry.jpg")
+    first.scroll_into_view_if_needed()
+    expect(first.locator(".player-portrait img")).not_to_have_class("portrait-pending")
+    expect(page.locator("#board .trend").nth(2).locator(".portrait-initials")).to_have_text("J2")
+    expect(page.locator("#board .trend").nth(2).locator("img")).to_have_count(0)
+    expect(page.locator("#portrait-credits")).to_be_visible()
     expect(first.locator(".mini-labels")).to_contain_text("—")
     expect(first.locator(".mini-labels span").nth(1)).to_have_text("0")
     expect(first.locator(".mini-plot .threshold")).to_have_count(1)
@@ -75,6 +90,12 @@ def check(browser, width):
     page.locator("#line").press("Enter")
     expect(page.locator("#board .trend")).to_have_count(8)
     assert requests[-1]["line"] == ["20"]
+    expect(first.locator(".trend-market")).to_have_text("Más de 20 puntos")
+    page.locator("#direction").select_option("under")
+    page.locator("#refresh").click()
+    expect(first.locator(".trend-market")).to_have_text("Menos de 20 puntos")
+    page.locator('[data-metric="reb"]').click()
+    expect(first.locator(".trend-market")).to_have_text("Menos de 5,5 rebotes")
     page.locator('[data-day="1"]').click()
     expect(page.locator("#board .empty")).to_have_text("Sin muestra")
     expect(page.locator("#search-tools")).to_be_hidden()
@@ -84,6 +105,9 @@ def check(browser, width):
     expect(page.locator("#league")).to_be_visible()
     expect(page.locator("#board .trend")).to_have_count(8)
     assert requests[-1]["mode"] == ["team"]
+    expect(first.locator(".trend-market")).to_have_text("Menos de 1,5 goles")
+    expect(page.locator("#board .player-portrait")).to_have_count(0)
+    expect(page.locator("#portrait-credits")).to_be_hidden()
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
     nav = page.locator(".dock" if width <= 850 else ".side nav")
     if width <= 850:
