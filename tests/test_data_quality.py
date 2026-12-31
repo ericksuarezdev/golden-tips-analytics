@@ -49,6 +49,15 @@ class DataQualityTests(unittest.TestCase):
         self.assertEqual(self.day(report,"nhl","scores")["state"],"invalid")
         self.assertEqual(report["props"]["count"],1)
 
+    def test_tennis_tournaments_aggregated_only_when_reviewed(self):
+        with db_session(self.target) as db:
+            for source,key in (("the-odds-api","tennis_atp_us_open"),("the-odds-api","tennis_wta_us_open"),
+                               ("the-odds-api","tennis_atp_aus_open_singles"),("other","tennis_atp_us_open")):
+                db.execute("INSERT INTO golden_day_observations VALUES(?,?,?,?)",(source,key,"scores",NOW.isoformat()))
+        report=quality.snapshot(self.target,NOW)
+        self.assertEqual(self.day(report,"tennis","scores")["count"],2)
+        self.assertEqual(self.day(report,"table_tennis","scores")["count"],0)
+
     def test_latest_cycle_per_collector_and_rotation(self):
         yesterday=NOW-timedelta(days=1)
         with db_session(self.target) as db:

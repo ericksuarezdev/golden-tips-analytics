@@ -54,7 +54,9 @@ detail_players AS (
  FROM public.golden_detail_players GROUP BY 1
 ),
 day AS (
- SELECT CASE WHEN league IN ('epl','laliga') THEN 'football' ELSE league END AS sport,
+ SELECT CASE WHEN league IN ('epl','laliga') THEN 'football'
+  WHEN source='the-odds-api' AND league IN ('tennis_atp_canadian_open', 'tennis_atp_china_open', 'tennis_atp_cincinnati_open', 'tennis_atp_japan_open', 'tennis_atp_shanghai_masters', 'tennis_atp_swiss_indoors', 'tennis_atp_us_open', 'tennis_atp_vienna_open', 'tennis_atp_washington_open', 'tennis_wta_canadian_open', 'tennis_wta_china_open', 'tennis_wta_cincinnati_open', 'tennis_wta_guadalajara_open', 'tennis_wta_monterrey_open', 'tennis_wta_ningbo_open', 'tennis_wta_pan_pacific_open', 'tennis_wta_singapore_open', 'tennis_wta_us_open', 'tennis_wta_washington_open', 'tennis_wta_wuhan_open') THEN 'tennis'
+  ELSE league END AS sport,
  count(*) FILTER(WHERE kind='odds') AS odds_observations,
  count(DISTINCT (source,league,external_id)) FILTER(WHERE kind='odds') AS odds_events,
  count(*) FILTER(WHERE kind='scores') AS score_observations,

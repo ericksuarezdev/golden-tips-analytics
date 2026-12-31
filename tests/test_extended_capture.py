@@ -94,6 +94,56 @@ class CaptureTests(unittest.TestCase):
             self.assertEqual((row["state"],row["eligible"],row["inserted"]),("partial",1,1))
             self.assertEqual(db.execute("SELECT count(*) n FROM golden_day_observations").fetchone()["n"],1)
 
+    def test_tennis_uses_only_spare_slots(self):
+        from golden_data.tennis_scores import TENNIS_SCORE_KEYS
+        eligible=list(TENNIS_SCORE_KEYS[:3])
+        for size in range(5):
+            for active_core in combinations(ext.LEAGUES,size):
+                for i in range(6):
+                    day=NOW.date()+timedelta(days=i)
+                    selected=ext.score_order(day,list(active_core)+eligible+["tennis_atp_fake"])
+                    core=ext.order(day,active_core)
+                    self.assertEqual(selected[:len(core)],core)
+                    self.assertLessEqual(len(selected),2)
+                    self.assertEqual(len(selected),2)
+                    self.assertNotIn("tennis_atp_fake",selected)
+        # When only one core league is active, each of three eligible
+        # tournaments gets a spare slot over three consecutive days.
+        selected=set().union(*(ext.score_order(NOW.date()+timedelta(days=i),["mlb"]+eligible)
+                              for i in range(3)))
+        self.assertEqual(selected,{"mlb",*eligible})
+
+    @patch("golden_data.extended_capture.requests.get")
+    def test_tennis_source_key_and_budget(self,get):
+        tournament="tennis_atp_us_open"
+        game=dict(event(),sport_key=tournament,scores=[dict(name="Home",score="3"),dict(name="Away",score="1")])
+        get.return_value.status_code=200
+        get.return_value.json.return_value=[game]
+        with self.assertRaises(ValueError):
+            ext.score_batch(self.target,"tennis_atp_aus_open_singles",NOW,"unused")
+        get.assert_not_called()
+        self.assertEqual(ext.finals([game],tournament,NOW)["A"]["score"],[3,1])
+        self.assertFalse(ext.finals([dict(game,sport_key="tennis_wta_us_open")],tournament,NOW))
+        ext.score_batch(self.target,tournament,NOW,"unused")
+        ext.score_batch(self.target,tournament,NOW+timedelta(seconds=1),"unused")
+        get.assert_called_once()
+        self.assertIn("/tennis_atp_us_open/scores/",get.call_args.args[0])
+        with db_session(self.target) as db:
+            row=db.execute("SELECT league,kind FROM golden_day_observations").fetchone()
+            self.assertEqual((row["league"],row["kind"]),(tournament,"scores"))
+            self.assertEqual(db.execute("SELECT used FROM quota_usage WHERE period='odds-2026-12'").fetchone()["used"],2)
+
+    @patch("golden_data.extended_capture.requests.get")
+    def test_catalog_tennis_allowlist(self,get):
+        get.return_value.status_code=200
+        get.return_value.json.return_value=[
+            {"key":"baseball_mlb","active":True},
+            {"key":"tennis_atp_us_open","active":True},
+            {"key":"tennis_wta_us_open","active":False},
+            {"key":"tennis_atp_aus_open_singles","active":True},
+        ]
+        self.assertEqual(ext.active_leagues("unused"),["mlb","tennis_atp_us_open"])
+
     def test_euroleague_three_season_window(self):
         from golden_data.history_window import history_start
         self.assertEqual(str(history_start(NOW.date(),"euroleague")),"2024-07-01")

@@ -9,6 +9,7 @@ import logging
 from zoneinfo import ZoneInfo
 
 from app.db import db_session
+from golden_data.tennis_scores import TENNIS_SCORE_KEYS
 
 LOG = logging.getLogger(__name__)
 LOCAL = ZoneInfo("America/Bogota")
@@ -111,15 +112,16 @@ def snapshot(target, now, *, available=True):
                   for _, _, label, cadence in COLLECTORS]
     if available:
         try:
-            keys = tuple(key for key, _ in DAY_LEAGUES)
+            keys = tuple(key for key, _ in DAY_LEAGUES) + TENNIS_SCORE_KEYS
             marks = ",".join("?" for _ in keys)
             with db_session(target) as db:
                 rows = db.execute(
-                    "SELECT league,kind,COUNT(*) AS n,MAX(observed_at) AS latest "
+                    "SELECT CASE WHEN substr(league,1,11) IN ('tennis_atp_','tennis_wta_') "
+                    "THEN 'tennis' ELSE league END AS league_group,kind,COUNT(*) AS n,MAX(observed_at) AS latest "
                     "FROM golden_day_observations WHERE source=? "
-                    f"AND league IN ({marks}) AND kind IN ('scores','odds') GROUP BY league,kind",
+                    f"AND league IN ({marks}) AND kind IN ('scores','odds') GROUP BY league_group,kind",
                     (DAY_SOURCE,*keys)).fetchall()
-            by_key = {(row["league"],row["kind"]):row for row in rows}
+            by_key = {(row["league_group"],row["kind"]):row for row in rows}
             for card in cards:
                 for kind in ("scores","odds"):
                     card[kind] = _observation(by_key.get((card["league"],kind)), now)
