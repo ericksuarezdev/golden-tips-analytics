@@ -169,6 +169,7 @@ class TrendsTests(unittest.TestCase):
         cards={c["label"]:c for c in r["cards"]}
         self.assertEqual(cards["Stephen Curry"]["portrait"]["url"],"/signals/portraits/curry.jpg")
         self.assertTrue(cards["Stephen Curry"]["portrait"]["license"])
+        self.assertTrue(cards["Stephen Curry"]["opponent_id"])
         self.assertIsNone(cards["Player 1"]["portrait"])
         team=t.day_board(self.target,"nba-recent","team","score","game",14.5,"over",NOW)
         self.assertTrue(all("portrait" not in card for card in team["cards"]))
