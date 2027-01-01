@@ -44,7 +44,7 @@ class CatalogTests(unittest.TestCase):
             c.luma_rows.cache_clear()
 
     def test_illustrations_require_id_and_name(self):
-        self.assertEqual(len(c.EDITORIAL),12)
+        self.assertEqual(len(c.EDITORIAL),20)
         for pid,(name,pos) in c.EDITORIAL.items():
             self.assertEqual(c.editorial_position(dict(pid=pid,name=name)),pos)
             self.assertIsNone(c.editorial_position(dict(pid=pid,name="wrong")))
@@ -91,3 +91,11 @@ class CatalogTests(unittest.TestCase):
             self.assertIn("Opponent",html)
             self.assertNotIn("Impacto neto proyectado",html)
             self.assertNotIn("avatar art",html)
+
+    def test_components(self):
+        row=dict(net=1,shooting=1.1,playmaking=-.1,ball_security=0,off_rebounding=0,
+                 def_rebounding=0,defense_skill=0,lineups_o=0,lineups_d=0)
+        c.validate_skills(row)
+        for bad in (float("nan"),3):
+            with self.assertRaises(ValueError):
+                c.validate_skills(dict(row,shooting=bad))

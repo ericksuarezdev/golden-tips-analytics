@@ -68,6 +68,14 @@ def select_page(rows, query="", page=1, only_played=False, model=True):
 
 # Each original illustration is bound to the verified ID and name in LOKI R2.
 EDITORIAL = {
+    "1628973": ("Jalen Brunson", "0% 0%"),
+    "1628378": ("Donovan Mitchell", "100% 0%"),
+    "1630595": ("Cade Cunningham", "0% 100%"),
+    "1630178": ("Tyrese Maxey", "100% 100%"),
+    "202681": ("Kyrie Irving", "0% 0%"),
+    "202695": ("Kawhi Leonard", "100% 0%"),
+    "203076": ("Anthony Davis", "0% 100%"),
+    "203081": ("Damian Lillard", "100% 100%"),
     "1629029": ("Luka Dončić", "0% 0%"),
     "203507": ("Giannis Antetokounmpo", "100% 0%"),
     "1628369": ("Jayson Tatum", "0% 100%"),
@@ -83,7 +91,9 @@ EDITORIAL = {
 }
 
 
-SHEETS = {**dict.fromkeys(("1629029","203507","1628369","1630162"), "02"),
+SHEETS = {**dict.fromkeys(("1628973","1628378","1630595","1630178"), "04"),
+          **dict.fromkeys(("202681","202695","203076","203081"), "05"),
+          **dict.fromkeys(("1629029","203507","1628369","1630162"), "02"),
           **dict.fromkeys(("201142","201935","1626164","203954"), "03")}
 
 
@@ -110,9 +120,13 @@ ARC = {
 }
 
 
+SKILL_HASH = {"2024-25": "3207d217dbf6778d953637631712d5ceddbb357f6b678a6583527f4d336ff7e0", "2025-26": "f1c277a9ba9fd6485d1d1fe4e7223126869f1942bf8e9a61deed2e7da11b002c"}
+
+
 def decode_arc(raw, season):
     count, digest = ARC[season]
-    if hashlib.sha256(raw.encode()).hexdigest() != digest:
+    checksum = hashlib.sha256(raw.encode()).hexdigest()
+    if checksum not in (digest, SKILL_HASH[season]):
         raise ValueError("ARC checksum mismatch")
     doc = json.loads(raw)
     if doc["season"] != season or doc["window_years"] != 1 or doc["version"] != "ARC v3.1":
@@ -120,14 +134,26 @@ def decode_arc(raw, season):
     rows = [dict(zip(doc["columns"], values, strict=True)) for values in doc["rows"]]
     if len(rows) != count or len({r["pid"] for r in rows}) != count:
         raise ValueError("ARC identifiers")
+    if checksum == SKILL_HASH[season]:
+        for row in rows:
+            validate_skills(row)
     return tuple(rows)
+
+
+def validate_skills(row):
+    keys = ("shooting","playmaking","ball_security","off_rebounding",
+            "def_rebounding","defense_skill","lineups_o","lineups_d")
+    if not all(math.isfinite(row[k]) for k in keys) or abs(sum(row[k] for k in keys)-row["net"]) > .05:
+        raise ValueError("ARC decomposition invalid")
 
 
 @lru_cache(maxsize=4)
 def arc_rows(target, season):
     from app.db import db_session
     with db_session(target) as db:
-        row = db.execute("SELECT data FROM model_cache WHERE name=?", ("gd-luma-arc-v31-"+season,)).fetchone()
+        row = db.execute("SELECT data FROM model_cache WHERE name=?", ("gd-luma-arc-skills-v31-"+season,)).fetchone()
+        if not row:
+            row = db.execute("SELECT data FROM model_cache WHERE name=?", ("gd-luma-arc-v31-"+season,)).fetchone()
     if not row:
         raise ValueError("ARC unavailable")
     return decode_arc(row["data"], season)

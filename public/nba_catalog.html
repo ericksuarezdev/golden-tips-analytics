@@ -30,6 +30,12 @@
 <div class="stats"><div><strong>{{ '%.1f'|format(card.rpg) }}</strong><small>Rebotes / p.</small></div><div><strong>{{ '%.1f'|format(card.apg) }}</strong><small>Asist. / p.</small></div><div><strong>{{ '%.1f'|format(card.mpg) }}</strong><small>Minutos / p.</small></div></div>
 <p class="foot">{{ card.games }} partidos · {{ card.tpm }}/{{ card.tpa }} triples (total)</p>
 {% endif %}
+{% if arc and card.shooting is defined %}
+<details><summary>Desglose del impacto ARC</summary>
+<p>Contribución estimada por 100 posesiones</p>
+{% for field,label in [('shooting','Tiro'),('playmaking','Creación de juego'),('ball_security','Cuidado del balón'),('off_rebounding','Rebote ofensivo'),('def_rebounding','Rebote defensivo'),('defense_skill','Defensa individual'),('lineups_o','Quinteto en ataque'),('lineups_d','Quinteto en defensa')] %}
+<div style="display:flex;justify-content:space-between;padding:5px 0;border-top:1px solid var(--line)"><span>{{ label }}</span><strong class="{{ 'positive' if card[field]>0 else 'negative' if card[field]<0 else '' }}">{{ '%+.2f'|format(card[field]) }}</strong></div>
+{% endfor %}</details>{% endif %}
 {% if card.portrait %}<p class="foot">{{ card.portrait.illustration.disclosure }} <a href="{{ card.portrait.source }}">{{ card.portrait.author }}</a> · <a href="{{ card.portrait.license_url }}">{{ card.portrait.license }}</a></p>{% endif %}
 {% if card.editorial %}<p class="foot">Ilustración original Golden con IA · no oficial</p>{% endif %}
 {% if not model %}<details><summary>Totales de temporada</summary><p>Campo {{ card.fgm }}/{{ card.fga }} · Rebotes ofensivos {{ card.oreb }} · Defensivos {{ card.dreb }} · Robos {{ card.stl }} · Tapones {{ card.blk }} · Minutos {{ card.minutes }}</p></details>{% endif %}
