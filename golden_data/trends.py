@@ -562,16 +562,39 @@ def current_props(target,now,fixture=None):
         except (TypeError,ValueError,KeyError,AttributeError): continue
     return result[:200 if expected else 60]
 
-def day_board(target,scope,mode,metric,period,line,direction,now,day_offset=0,venue="all",season=""):
-    """Descriptive L5 board for today/tomorrow in one fresh source.
-    Same user-entered threshold for all cards; do not rank by success frequency.
-    Historical venue/season filters are explicit; not forecast or confirmed lineup.
+BOARD_PATTERNS={"4/5":(5,4),"8/10":(10,8),"18/20":(20,18)}
+
+def board_sample(history,line,direction,pattern):
+    """Longest qualifying complete sample; ties count as known non-hits."""
+    if pattern in ("all","3","5"):
+        rows=history[:5]
+        stat=summary(rows,line,direction)
+        if pattern!="all" and (stat["streak"]["current"]<int(pattern) or
+                                (pattern=="5" and stat["observed"]!=5)):
+            return None
+        return rows,stat,[]
+    requested=BOARD_PATTERNS.items() if pattern=="qualified" else [(pattern,BOARD_PATTERNS[pattern])]
+    qualified=[]
+    for key,(window,minimum) in requested:
+        rows=history[:window]
+        stat=summary(rows,line,direction)
+        # Use exactly the most recent N records, including nulls.
+        if stat["games"]==window and stat["observed"]==window and stat["hits"]>=minimum:
+            qualified.append((window,rows,stat,{"window":window,"hits":stat["hits"],"threshold":minimum}))
+    if not qualified:
+        return None
+    _,rows,stat,_=max(qualified,key=lambda x:x[0])
+    return rows,stat,[x[3] for x in qualified]
+
+def day_board(target,scope,mode,metric,period,line,direction,now,day_offset=0,venue="all",season="",pattern="all"):
+    """Descriptive board for today/tomorrow; filter before the card limit.
+    Same user-entered threshold for all cards, not a prediction or lineup.
     """
     if scope not in SOURCES or mode not in ("team","player","match","against") or metric not in metrics(scope,mode):
         raise ValueError("Vista o métrica inválida")
     if not math.isfinite(line) or abs(line)>10000 or direction not in ("over","under"):
         raise ValueError("Línea inválida")
-    if day_offset not in (0,1) or venue not in ("all","home","away") or len(season)>16:
+    if day_offset not in (0,1) or venue not in ("all","home","away") or len(season)>16 or pattern not in ("all","3","5","qualified",*BOARD_PATTERNS):
         raise ValueError("Filtro de jornada inválido")
     _,src,sport,_=SOURCES[scope]
     today=date_local(now)+timedelta(days=day_offset)
@@ -599,20 +622,24 @@ def day_board(target,scope,mode,metric,period,line,direction,now,day_offset=0,ve
                 for side in ("home","away"):
                     ident=game[side+"_key"]; names[ident]=(game[side],ident)
                     histories[ident].append((item,ident,None))
-    cards=[]
+    cards=[]; comparable=0
     for ident,(name,team) in names.items():
         fixture=upcoming.get(team)
         if not fixture: continue
         history=result_rows(histories[ident],metric,period,mode,sport)
-        rows=[r for r in history if (venue=="all" or r["venue"]==venue) and (not season or r["season"]==season)][:5]
-        stat=summary(rows,line,direction)
+        eligible=[r for r in history if (venue=="all" or r["venue"]==venue) and (not season or r["season"]==season)]
+        if not any(r["value"] is not None for r in eligible[:20]): continue
+        comparable+=1
+        sample=board_sample(eligible,line,direction,pattern)
+        if sample is None: continue
+        rows,stat,qualifications=sample
         if not stat["observed"]: continue
         opp="away" if team==fixture["home_key"] else "home"
         if mode=="match": name=fixture["home"]+" — "+fixture["away"]
         cards.append({"entity":ident,"label":name,"opponent":fixture[opp],"opponent_id":fixture[opp+"_key"],"start":fixture["start"],
                       "home":fixture["home"],"away":fixture["away"],"fixture_key":fixture.get("id") or fixture["start"]+"|"+fixture["home_key"],
                       "team":fixture["home"] if team==fixture["home_key"] else fixture["away"],
-                     "summary":stat,"values":[r["value"] for r in reversed(rows)]})
+                     "summary":stat,"window":len(rows) if pattern=="qualified" else BOARD_PATTERNS.get(pattern,(5,0))[0],"qualifications":qualifications,"values":[r["value"] for r in reversed(rows)]})
     cards.sort(key=lambda c:(c["start"],-c["summary"]["observed"],c["label"].casefold(),c["entity"]))
     visible=cards[:60]
     if sport=="nba" and mode=="player":
@@ -621,6 +648,7 @@ def day_board(target,scope,mode,metric,period,line,direction,now,day_offset=0,ve
         for card in visible:
             card["portrait"]=portrait(card["label"])
     return {"day":today.isoformat(),"cards":visible,"total":len(cards),"captured":cache["captured"],
-            "reason":"No hay próximos encuentros de esta fecha con datos históricos comparables." if not cards else "",
+            "comparable":comparable,"pattern":pattern,
+            "reason":("Ningún participante cumple el filtro con muestra completa." if comparable and pattern!="all" else "No hay próximos encuentros de esta fecha con datos históricos comparables.") if not cards else "",
             "credit":CREDITS[src]}
 
