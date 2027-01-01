@@ -68,6 +68,14 @@ def select_page(rows, query="", page=1, only_played=False, model=True):
 
 # Each original illustration is bound to the verified ID and name in LOKI R2.
 EDITORIAL = {
+    "1627759": ("Jaylen Brown", "0% 0%"),
+    "1629027": ("Trae Young", "100% 0%"),
+    "1626157": ("Karl-Anthony Towns", "0% 100%"),
+    "1630169": ("Tyrese Haliburton", "100% 100%"),
+    "1628389": ("Bam Adebayo", "0% 0%"),
+    "1627750": ("Jamal Murray", "100% 0%"),
+    "203497": ("Rudy Gobert", "0% 100%"),
+    "203110": ("Draymond Green", "100% 100%"),
     "1628973": ("Jalen Brunson", "0% 0%"),
     "1628378": ("Donovan Mitchell", "100% 0%"),
     "1630595": ("Cade Cunningham", "0% 100%"),
@@ -91,7 +99,9 @@ EDITORIAL = {
 }
 
 
-SHEETS = {**dict.fromkeys(("1628973","1628378","1630595","1630178"), "04"),
+SHEETS = {**dict.fromkeys(("1627759","1629027","1626157","1630169"), "06"),
+          **dict.fromkeys(("1628389","1627750","203497","203110"), "07"),
+          **dict.fromkeys(("1628973","1628378","1630595","1630178"), "04"),
           **dict.fromkeys(("202681","202695","203076","203081"), "05"),
           **dict.fromkeys(("1629029","203507","1628369","1630162"), "02"),
           **dict.fromkeys(("201142","201935","1626164","203954"), "03")}
@@ -170,6 +180,8 @@ def page():
     if source not in ("model", "history", "recent", *ARC):
         source = "model"
     recent = source == "recent"
+    from golden_data.manual_line import filters, observed, METRICS
+    cfg = filters(request.args)
     captured = None
     arc = source in ARC
     model = source != "history"
@@ -188,7 +200,7 @@ def page():
             if not snapshot:
                 raise ValueError("recent data unavailable")
             captured = ms.dt(snapshot["captured"]).astimezone(ms.BOG).strftime("%d/%m/%Y %H:%M")
-            rows = ms.trend_rows(snapshot["games"], 10, "all", now)
+            rows = ms.trend_rows(snapshot["games"], cfg["window"], "all", now)
         elif arc:
             rows = arc_rows(target, source)
         elif model:
@@ -202,7 +214,9 @@ def page():
         LOG.warning("NBA player directory: %s", type(exc).__name__)
         error = True
     subset, count, number, pages = select_page(rows, query, page_number, only_played, model)
-    return render_template("nba_catalog.html", source=source, recent=recent, captured=captured, arc=arc, model=model, query=query, count=count,
+    if recent:
+        subset = [dict(r, analysis=observed(r["games"],cfg)) for r in subset]
+    return render_template("nba_catalog.html", cfg=cfg, metrics=METRICS, source=source, recent=recent, captured=captured, arc=arc, model=model, query=query, count=count,
                            total=len(rows), number=number, pages=pages, played=only_played, error=error,
                            cards=[decorate(r, model) for r in subset], luma_source=SOURCE, license_url=LICENSE,
                            historical_source=nba_season_pack.SOURCE, historical_license=nba_season_pack.LICENSE,

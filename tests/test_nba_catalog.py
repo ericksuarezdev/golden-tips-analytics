@@ -44,7 +44,7 @@ class CatalogTests(unittest.TestCase):
             c.luma_rows.cache_clear()
 
     def test_illustrations_require_id_and_name(self):
-        self.assertEqual(len(c.EDITORIAL),20)
+        self.assertEqual(len(c.EDITORIAL),28)
         for pid,(name,pos) in c.EDITORIAL.items():
             self.assertEqual(c.editorial_position(dict(pid=pid,name=name)),pos)
             self.assertIsNone(c.editorial_position(dict(pid=pid,name="wrong")))
@@ -99,3 +99,30 @@ class CatalogTests(unittest.TestCase):
         for bad in (float("nan"),3):
             with self.assertRaises(ValueError):
                 c.validate_skills(dict(row,shooting=bad))
+
+    def test_manual_lines(self):
+        from golden_data.manual_line import filters,observed
+        cfg=filters(dict(line="1,5",metric="tpm",window="5"))
+        games=[dict(tpm=i,tpa=4) for i in (0,1,2,3)]+[{},dict(tpm=4,tpa=5)]
+        a=observed(games,cfg)
+        self.assertEqual((a["hits"],a["n"],a["missing"],a["mean"]),(2,4,1,1.5))
+        b=observed(games,dict(cfg,side="under",line=2))
+        self.assertEqual((b["hits"],b["ties"]),(2,1))
+        for v in ("nan","-2","inf","0.7"):
+            self.assertTrue(filters(dict(line=v))["invalid"])
+        self.assertEqual(observed([dict(pts=2,ast=1)],dict(cfg,metric="pra"))["n"],0)
+
+    def test_manual_chart(self):
+        from flask import Flask,render_template
+        from golden_data.manual_line import filters,observed,METRICS
+        app=Flask(__name__,template_folder=str(Path(__file__).resolve().parents[1]/"public"))
+        app.add_url_rule("/datos/", endpoint="supplemental",view_func=lambda: "")
+        app.add_url_rule("/archivo/jugadores/nba/",endpoint="nba_catalog",view_func=lambda: "")
+        cfg=filters(dict(metric="ast",line="2.5",window="5"))
+        games=[dict(pts=0,reb=0,ast=3,minutes=15)]
+        with app.test_request_context():
+            html=render_template("nba_catalog.html",source="recent",recent=True,model=True,number=1,pages=2,
+                cfg=cfg,metrics=METRICS,cards=[dict(games=games,analysis=observed(games,cfg))])
+            self.assertIn("1/1 (100.0 %)",html)
+            self.assertIn("line=2.5",html)
+            self.assertIn('class="hit"',html)
