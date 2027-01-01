@@ -1,0 +1,113 @@
+"""Private, source-separated NBA player cards. No inferred identities or hit rates."""
+import hashlib
+import json
+import logging
+import math
+import os
+import unicodedata
+from functools import lru_cache
+
+PREFIX = "gd-luma-loki-v3-3-r2-2026-27"
+SHA256 = "8b04a54942ccc17c7e8bdbf2b0223844156b8c2add0c4ba2cc47606e99b2614d"
+SOURCE = "https://github.com/lumahoops/NBA/tree/main/loki/2026-27/R2/v3.3"
+LICENSE = "https://creativecommons.org/licenses/by/4.0/"
+PAGE_SIZE = 24
+LOG = logging.getLogger(__name__)
+
+
+def fold(value):
+    return "".join(c for c in unicodedata.normalize("NFKD", value.casefold()) if not unicodedata.combining(c))
+
+
+@lru_cache(maxsize=2)
+def luma_rows(target):
+    from app.db import db_session
+    with db_session(target) as db:
+        manifest = db.execute("SELECT data FROM model_cache WHERE name=?", (PREFIX+"-manifest",)).fetchone()
+        if manifest is None:
+            raise ValueError("missing LUMA manifest")
+        m = json.loads(manifest["data"])
+        names = {f"{PREFIX}-{i:02d}" for i in range(13)}
+        if (m.get("archive_sha256") != SHA256 or m.get("source") != SOURCE or
+                m.get("version") != "LOKI v3.3 R2" or m.get("cutoff") != "2026-12-20" or
+                m.get("license") != LICENSE or m.get("count") != 753 or
+                set(m.get("parts", {})) != names):
+            raise ValueError("invalid LUMA manifest")
+        chunks = db.execute("SELECT name,data FROM model_cache WHERE name LIKE ? AND name<>?",
+                            (PREFIX+"-%", PREFIX+"-manifest")).fetchall()
+    if {r["name"] for r in chunks} != names:
+        raise ValueError("missing LUMA chunks")
+    result = []
+    for chunk in chunks:
+        raw = chunk["data"]
+        if hashlib.md5(raw.encode(), usedforsecurity=False).hexdigest() != m["parts"][chunk["name"]]:
+            raise ValueError("invalid LUMA checksum")
+        for r in json.loads(raw):
+            if (not r["pid"].isdigit() or not r["name"].strip() or not r["team"].strip() or
+                    not isinstance(r["gp"], int) or not 0 <= r["gp"] <= 82 or
+                    not isinstance(r["poss"], int) or r["poss"] < 0 or
+                    any(not math.isfinite(r[k]) for k in ("net", "offense", "defense")) or
+                    abs(r["net"] - r["offense"] - r["defense"]) > .02):
+                raise ValueError("invalid LUMA player")
+            result.append(r)
+    if len(result) != 753 or len({r["pid"] for r in result}) != 753 or sum(r["gp"]>0 for r in result) != 500:
+        raise ValueError("invalid LUMA counts")
+    return tuple(result)
+
+
+def select_page(rows, query="", page=1, only_played=False, model=True):
+    key = "name" if model else "player"
+    tokens = fold(query.strip()[:80]).split()
+    matches = [r for r in rows if (not only_played or r.get("gp", r.get("games", 0))>0)
+               and all(x in fold(r[key]+" "+r["team"]) for x in tokens)]
+    matches.sort(key=lambda r: (fold(r[key]), r["team"], r.get("pid", "")))
+    pages = max(1, math.ceil(len(matches)/PAGE_SIZE))
+    page = min(max(1, page), pages)
+    return matches[(page-1)*PAGE_SIZE:page*PAGE_SIZE], len(matches), page, pages
+
+
+def decorate(row, model):
+    from golden_data.player_profiles import portrait
+    name = row["name"] if model else row["player"]
+    p = portrait(name, "nba")
+    # Name matches alone are not sufficient to automatically associate portraits
+    # to every new provider identity. Restrict approved art to explicit identities;
+    # legacy cards don't have stable IDs.
+    art = p if model and row["pid"] in {"203999", "1642843"} and p and p.get("illustration") else None
+    # The lookup also checks the reviewed portrait by the exact normalized name.
+    return dict(row, display_name=name, initials="".join(x[0].upper() for x in name.split()[:2] if x), portrait=art)
+
+
+def page():
+    from flask import abort, render_template, request
+    from personal_access import personal_mode_enabled
+    from app.db import is_postgres
+    from golden_data import nba_season_pack
+    if not personal_mode_enabled():
+        abort(404)
+    source = "history" if request.args.get("source") == "history" else "model"
+    model = source == "model"
+    query = request.args.get("q", "")[:80]
+    only_played = request.args.get("played") == "1"
+    page_number = request.args.get("page", 1, type=int)
+    target = os.getenv("GOLDEN_DAY_DATABASE_URL") or os.getenv("DATABASE_URL", "")
+    rows, error = (), False
+    try:
+        if not is_postgres(target):
+            raise ValueError("private persistent database required")
+        if model:
+            rows = luma_rows(target)
+        else:
+            manifest = nba_season_pack.summary(target)
+            if manifest.get("state") != "available":
+                raise ValueError("season archive unavailable")
+            rows = nba_season_pack.player_rows(target, "", manifest)
+    except Exception as exc:
+        LOG.warning("NBA player directory: %s", type(exc).__name__)
+        error = True
+    subset, count, number, pages = select_page(rows, query, page_number, only_played, model)
+    return render_template("nba_catalog.html", source=source, model=model, query=query, count=count,
+                           total=len(rows), number=number, pages=pages, played=only_played, error=error,
+                           cards=[decorate(r, model) for r in subset], luma_source=SOURCE, license_url=LICENSE,
+                           historical_source=nba_season_pack.SOURCE, historical_license=nba_season_pack.LICENSE,
+                           historical_credit=nba_season_pack.CREDIT)

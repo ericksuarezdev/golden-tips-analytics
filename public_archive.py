@@ -14,6 +14,7 @@ from golden_data.public_update import schedule
 from golden_data.public_api import season, seasons
 from golden_data.multi_source import page as supplemental_page
 from golden_data.open_history import page as history_page
+from golden_data.nba_catalog import page as nba_catalog_page
 
 ROOT = Path(__file__).resolve().parent
 archive = Flask(__name__, static_folder=None, template_folder="public")
@@ -22,6 +23,7 @@ archive.add_url_rule("/copas/", view_func=cups)
 archive.add_url_rule("/jornada/", view_func=matchday)
 archive.add_url_rule("/datos/", endpoint="supplemental", view_func=supplemental_page)
 archive.add_url_rule("/archivo/historial/", endpoint="open_history", view_func=history_page)
+archive.add_url_rule("/archivo/jugadores/nba/", endpoint="nba_catalog", view_func=nba_catalog_page)
 _lock = Lock()
 _cache = TemporaryDirectory(prefix="golden-public-")
 
@@ -60,12 +62,12 @@ def headers(response):
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; "
         "base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
-    if request.endpoint in ("cups","supplemental","open_history"):
+    if request.endpoint in ("cups","supplemental","open_history","nba_catalog"):
         response.headers["Content-Security-Policy"] = response.headers["Content-Security-Policy"].replace(
             "form-action 'none'", "form-action 'self'")
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
-    response.headers["Cache-Control"] = "no-store" if request.endpoint in ("matchday","supplemental","open_history") else "no-cache"
+    response.headers["Cache-Control"] = "no-store" if request.endpoint in ("matchday","supplemental","open_history","nba_catalog") else "no-cache"
     return response
 
 
