@@ -44,6 +44,8 @@ RETRY = timedelta(hours=6)
 WINDOW = timedelta(days=15)
 NBA_LOOKBACK = timedelta(days=90)
 NBA_BOX_LIMIT = 75
+NBA_RECENT_LOOKBACK = timedelta(days=14)
+NBA_RECENT_RESERVE = 15
 MAX_BYTES = 6 * 1024 * 1024
 guard = Lock()
 running = set()
@@ -317,6 +319,21 @@ def batch(items, execute, workers=4):
             except Exception as exc:
                 LOG.warning("Supplemental provider partial: %s",type(exc).__name__)
 
+def prioritize_nba_boxes(games, attempts, now):
+    """Reserve part of the existing budget for recent gaps, without starving history."""
+    def rank(g):
+        return (g["id"] not in attempts, bool(g.get("detail_id")),
+                -dt(attempts[g["id"]]).timestamp() if g["id"] in attempts else 0,
+                dt(g["start"]).timestamp())
+    pending=sorted((g for g in games.values() if g["status"]=="finished" and not g.get("box")
+                    and (g.get("detail_id") or g.get("detail_slug")) and dt(g["start"])>=now-NBA_LOOKBACK),
+                   key=rank,reverse=True)
+    recent=[g for g in pending if dt(g["start"])>=now-NBA_RECENT_LOOKBACK][:min(NBA_RECENT_RESERVE,NBA_BOX_LIMIT)]
+    seen={g["id"] for g in recent}
+    remaining=[g for g in pending if g["id"] not in seen]
+    return recent+remaining[:NBA_BOX_LIMIT-len(recent)]
+
+
 def collect_sportscore(scope, now, previous=None):
     sport, competition, expected = SCOPES[scope]
     listing = sc("matches",sport=sport,limit=50)
@@ -379,17 +396,11 @@ def collect_sportscore(scope, now, previous=None):
         previous_attempts=(previous or {}).get("box_attempts",{})
         attempts={key:value for key,value in previous_attempts.items()
                   if key in games and isinstance(value,str)} if isinstance(previous_attempts,dict) else {}
-        def attempt_rank(g):
-            return (g["id"] not in attempts, bool(g.get("detail_id")), 
-                    -dt(attempts[g["id"]]).timestamp() if g["id"] in attempts else 0,
-                    dt(g["start"]).timestamp())
         # Invalid cached metadata must not stop a refresh.
         for key,value in list(attempts.items()):
             try: dt(value)
             except (ValueError,TypeError,AttributeError): attempts.pop(key)
-        candidates=sorted((g for g in games.values() if g["status"]=="finished" and not g.get("box")
-                           and (g.get("detail_id") or g.get("detail_slug")) and dt(g["start"])>=now-NBA_LOOKBACK),
-                          key=attempt_rank,reverse=True)[:NBA_BOX_LIMIT]
+        candidates=prioritize_nba_boxes(games,attempts,now)
         for game in candidates:
             attempts[game["id"]]=now.isoformat()
         def fetch_box(game):
