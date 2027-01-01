@@ -393,7 +393,15 @@ def main():
                                 # Qualified player board: 12 registered games, therefore L10 qualifies but L20 cannot.
                                 page.goto(url+"?vista=player&sport=nba&scope=nba-recent&metric=pts&line=19.5&day_offset=1#daily-board")
                                 expect(page.locator("#board-streak")).to_have_value("qualified")
+                                for old in ("all","3","5"):
+                                    expect(page.locator(f'#board-streak option[value="{old}"]')).to_be_disabled()
                                 expect(page.locator("#board .trendcard")).to_have_count(5)
+                                checks=page.locator("#board .trendcard").first.locator(".board-window-check")
+                                expect(checks).to_have_count(3)
+                                expect(checks.nth(0).locator(".board-window-strip i")).to_have_count(5)
+                                expect(checks.nth(1).locator(".board-window-strip i")).to_have_count(10)
+                                expect(checks.nth(2).locator(".board-window-strip i")).to_have_count(20)
+                                expect(checks.nth(2)).to_contain_text("12/20 observados")
                                 expect(page.locator("#board .trendcard").first.locator(".board-qualifications")).to_contain_text("L10 · 10/10")
                                 page.select_option("#board-streak","8/10")
                                 expect(page.locator("#board .trendcard").first.locator(".board-mini-values span")).to_have_count(10)
