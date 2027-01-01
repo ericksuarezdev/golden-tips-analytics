@@ -43,7 +43,7 @@
    if(focus&&current!=="home")$(({favoritos:"favorites-title",perfil:"profile-title",fichas:"directory-title"})[current]).focus();
    if(current==="home"&&!loaded)refresh();
  }
- const links=()=>{const p=params();history.replaceState(null,"",homeURL()+location.hash);document.querySelectorAll("[data-jornada]").forEach(a=>a.href="/jornada/?liga="+league());document.querySelectorAll("[data-data]").forEach(a=>a.href="/datos/?liga="+league());document.querySelectorAll("[data-analysis]").forEach(a=>a.href=analysisURL(p));document.querySelectorAll("[data-board]").forEach(a=>a.href=analysisURL(p,null,true));document.querySelectorAll("[data-intelligence]").forEach(a=>a.href=analysisURL(p)+"#intelligence");
+ const links=()=>{const p=params();history.replaceState(null,"",homeURL()+location.hash);document.querySelectorAll("[data-jornada]").forEach(a=>a.href="/jornada/?liga="+league()+(day==="1"?"&dia=manana":""));document.querySelectorAll("[data-data]").forEach(a=>a.href="/datos/?liga="+league());document.querySelectorAll("[data-analysis]").forEach(a=>a.href=analysisURL(p));document.querySelectorAll("[data-board]").forEach(a=>a.href=analysisURL(p,null,true));document.querySelectorAll("[data-intelligence]").forEach(a=>a.href=analysisURL(p)+"#intelligence");
    document.querySelectorAll("[data-home],[data-brand-home]").forEach(a=>a.href=homeURL());
    document.querySelectorAll("[data-favorites]").forEach(a=>a.href="#favoritos");
    document.querySelectorAll("[data-profile]").forEach(a=>a.href="#perfil");
@@ -155,4 +155,5 @@
  window.addEventListener("pageshow",()=>{if(view()==="favoritos")renderFavorites();});
  window.addEventListener("storage",e=>{if(e.key==="gta-stars"&&view()==="favoritos")renderFavorites();});
 })();
+
 
