@@ -26,7 +26,7 @@ def main():
         games=[]
         for i in range(12):
             players=[{"name":"Player "+str(j),"team":"Alpha","team_key":"a","pts":20,"reb":5,"ast":4,"minutes":32,"fgm":7,"fga":14,"tpm":2,"tpa":5,"ftm":4,"fta":5} for j in range(5)]
-            players += [{"name":"Unique Beta Player" if j==4 else "Player "+str(j),"team":"Beta","team_key":"b","pts":18,"reb":4,"ast":3,"minutes":30} for j in range(5)]
+            players += [{"name":"Unique Beta Player" if j==4 else "Player "+str(j),"team":"Beta","team_key":"b","pts":18,"reb":6 if j==4 else 4,"ast":3,"minutes":30} for j in range(5)]
             home=25 if i%2==0 else 29
             games.append({"id":str(i),"home":"Alpha","away":"Beta","home_key":"a","away_key":"b",
                           "start":(now-timedelta(days=i+1)).isoformat(),"status":"finished","score":[100,90],
@@ -88,7 +88,8 @@ def main():
                                 expect(page.locator("#board .trend").first).to_be_visible()
                                 page.locator('[data-metric="reb"]').click()
                                 expect(page.locator("#line")).to_have_value("5.5")
-                                expect(page.locator("#board .trend").first).to_be_visible()
+                                expect(page.locator("#board .trend")).to_have_count(1)
+                                expect(page.locator("#board .trend h3")).to_have_text("Unique Beta Player")
                                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
                                 page.locator("#search").fill("Unique Beta Player")
                                 first=page.locator("#board .trend").first
@@ -420,7 +421,6 @@ def main():
                         finally:browser.close()
                 finally:server.shutdown();thread.join(timeout=5);server.server_close()
 if __name__=="__main__":main()
-
 
 
 
