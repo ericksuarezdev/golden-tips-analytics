@@ -8,7 +8,7 @@
  let sport="nba",metric="pts",day="0",token=0,loaded=null,visible=PAGE_SIZE;
  const league=()=>sport==="nba"?"nba":$("league").value;
  const scope=()=>league()+"-recent";
- const params=()=>({scope:scope(),mode:sport==="nba"?"player":"team",metric,period:"game",line:$("line").value,direction:$("direction").value,day_offset:day,venue:"all",season:""});
+ const params=()=>({scope:scope(),mode:sport==="nba"?"player":"team",metric,period:"game",line:$("line").value,direction:$("direction").value,day_offset:day,venue:"all",season:"",pattern:sport==="nba"?"4/5":"all"});
  const formatDay=d=>typeof d==="string"?d.slice(0,10).split("-").reverse().join("/"):"Fecha no disponible";
  const formatTime=d=>{const date=new Date(d);return Number.isNaN(date.getTime())?"":date.toLocaleString("es-CO",{timeZone:"America/Bogota",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"});};
  const pressed=(selector,key,val)=>document.querySelectorAll(selector).forEach(b=>b.setAttribute("aria-pressed",String(b.dataset[key]===val)));
@@ -107,7 +107,7 @@
      const header=add(a,"div",null,"trend-header");
      if(p.mode==="player")playerPortrait(header,row,credits);
      const info=add(header,"div",null,"trend-info");add(info,"h3",row.label);add(info,"p",(p.mode==="player"?row.team+" · ":"")+"vs "+row.opponent+" · "+formatTime(row.start));
-     const s=add(a,"div",null,"sample");add(s,"span",row.summary.hits+"/"+row.summary.resolved);add(s,"small","cumplen");add(s,"small",row.summary.observed+"/"+row.summary.games+" observados");
+     const s=add(a,"div",null,"sample");const denominator=p.mode==="player"&&row.qualifications?.length?row.summary.games:row.summary.resolved;add(s,"span",row.summary.hits+"/"+denominator);add(s,"small","cumplen");add(s,"small",row.summary.observed+"/"+row.summary.games+" observados");
      const chart=add(a,"div",null,"trend-chart");
      add(chart,"div",metricLine(p),"trend-market");
      const mini=add(chart,"div",null,"mini"),line=Number(p.line),max=Math.max(1,line,...row.values.filter(v=>typeof v==="number"&&Number.isFinite(v)).map(v=>Math.max(0,v)));
@@ -121,7 +121,7 @@
        const bar=add(plot,"i",null,state(v,line,p.direction));bar.style.height=(known?100*Math.max(0,v)/max:0)+"%";bar.title=known?fmt(v)+" "+metricNames[p.metric]:"Sin dato";
        add(labels,"span",fmt(v));
      }
-     const numbers=row.values.filter(Number.isFinite),mean=numbers.length?numbers.reduce((a,b)=>a+b,0)/numbers.length:null,rate=row.summary.resolved>0?100*row.summary.hits/row.summary.resolved:null;
+     const numbers=row.values.filter(Number.isFinite),mean=numbers.length?numbers.reduce((a,b)=>a+b,0)/numbers.length:null,rate=denominator>0?100*row.summary.hits/denominator:null;
      const kpis=add(a,"div",null,"trend-kpis");
      for(const [value,label,kind] of [[fmt(mean),"Promedio",""],[rate===null?"—":fmt(rate)+"%","Cumplimiento","positive"],[row.summary.observed+"/"+row.summary.games,"Muestra válida",""]]){const cell=add(kpis,"div");add(cell,"strong",value,kind);add(cell,"small",label);}
    }
