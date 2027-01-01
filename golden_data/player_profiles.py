@@ -169,7 +169,7 @@ def group(rows,metric,line,direction,scope,entity,rosters):
     return {"games":len(rows),"stats":{k:{"mean":mean(v) if v else None,"n":len(v)} for k,v in vals.items()},
             "shooting":shooting_summary(rows),"productivity":productivity(rows),
             "events":event_context(rows,scope,entity,rosters),
-            "summary":t.summary(series,line,direction),"series":[{k:r[k] for k in ("day","opponent","minutes","value")} for r in series[:40]]}
+            "summary":t.summary(series,line,direction),"series":[{k:r[k] for k in ("day","opponent","minutes","value","venue","score","team","shooting","parts")} for r in series[:40]]}
 
 def profile(target,scope,entity,metric,window,venue,opponent,season,min_minutes,teammate,line,direction,now,teammate2=""):
     if scope not in ("nba-recent","nba-dunk") or metric not in t.metrics(scope,"player"):
