@@ -45,6 +45,7 @@ def check(browser, width):
     page.route(BASE + "/signals/portraits/missing.jpg", lambda r: r.fulfill(status=404, body="Missing"))
     page.goto(BASE + "/signals/home/")
     expect(page.locator("#board .trend")).to_have_count(6)
+    assert requests[0]["pattern"] == ["4/5"]
     expect(page.locator("#board-status")).to_contain_text("12 cargadas de 20")
     expect(page.locator("#show-more")).to_have_text("Mostrar 6 más")
     first = page.locator("#board .trend").first

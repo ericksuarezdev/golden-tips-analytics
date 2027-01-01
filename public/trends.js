@@ -59,6 +59,14 @@
    const home="/signals/home/"+(league?"?liga="+league:"");
    for(const [key,hash] of [["data-home",""],["data-favorites","#favoritos"],["data-profile","#perfil"]])document.querySelectorAll("["+key+"]").forEach(a=>a.href=home+hash);
  }
+ function syncBoardPattern(){
+   const el=$("board-streak"), player=mode==="player";
+   for(const opt of el.options){
+     const legacy=["all","3","5"].includes(opt.value);
+     opt.hidden=opt.disabled=player&&legacy;
+   }
+   if(player&&["all","3","5"].includes(el.value))el.value="qualified";
+ }
  function showWorkspace(){
    const map={"#daily-board":"board","#props-panel":"odds","#schedule-panel":"schedule","#intelligence":"intelligence"};
    const previous=workspaceView;
@@ -819,6 +827,20 @@
      const condition=(params.direction==="over"?"Más de ":"Menos de ")+fmt(line)+" · "+metric;
      node(graph,"div",condition+" · L"+(r.window||5),"board-market");
      if(qualified){const tags=node(graph,"div",null,"board-qualifications");for(const q of r.qualifications)node(tags,"span","L"+q.window+" · "+q.hits+"/"+q.window); }
+     if(mode==="player"&&Array.isArray(r.window_checks)){
+       const checks=node(graph,"div",null,"board-window-checks");
+       for(const q of r.window_checks){
+         const row=node(checks,"div",null,"board-window-check");
+         const label=node(row,"div",null,"board-window-label");
+         node(label,"span","L"+q.window+" · mínimo "+q.threshold+"/"+q.window);
+         node(label,"strong",q.complete?q.hits+"/"+q.window+" · "+pct(q.hits/q.window):q.observed+"/"+q.window+" observados",q.qualified?"hit-text":"");
+         const strip=node(row,"div",null,"board-window-strip");
+         strip.setAttribute("role","img");
+         strip.setAttribute("aria-label","L"+q.window+"; "+q.hits+" cumplen, "+q.observed+" observados; "+(q.complete?(q.qualified?"cumple mínimo":"no cumple mínimo"):"muestra insuficiente"));
+         for(let i=q.values.length;i<q.window;i++)node(strip,"i",null,"na");
+         for(const v of q.values)node(strip,"i",null,state(v,line,params.direction));
+       }
+     }
      const mini=node(graph,"div",null,"mini"),numbers=r.values.filter(Number.isFinite),low=Math.min(0,line,...numbers),high=Math.max(low+1,line,...numbers),portion=v=>100*(v-low)/(high-low);
      mini.setAttribute("role","img");mini.setAttribute("aria-label",condition+"; valores: "+r.values.map(fmt).join(", "));
      const plot=node(mini,"div",null,"board-mini-plot"),labels=node(mini,"div",null,"board-mini-values");plot.setAttribute("aria-hidden","true");labels.setAttribute("aria-hidden","true");
@@ -833,6 +855,7 @@
    $("board-photo-credits").hidden=!photoCredits.size;
  }
  async function loadBoard(params){
+   syncBoardPattern();
    const q={scope:params.scope,mode:params.mode,metric:params.metric,period:params.period,line:params.line,direction:params.direction,day_offset:boardDay,venue:params.venue,season:params.season,pattern:$("board-streak").value};
    const key=JSON.stringify(q);if(lastBoardKey===key)return;lastBoardKey=key;boardData=null;
    const token=++boardToken,parent=$("board");parent.replaceChildren();$("board-credit").textContent="";$("board-photo-list").replaceChildren();$("board-photo-credits").hidden=true;
@@ -866,7 +889,7 @@
    }catch(e){parent.replaceChildren();node(parent,"p","Cuotas temporalmente no disponibles.","muted");}
  }
  $("scope").onchange=()=>{updateNavigation();loadCatalog();};
- $("modes").querySelectorAll("button").forEach(b=>b.onclick=()=>{mode=b.dataset.value;if(!boardPatternTouched)$("board-streak").value=mode==="player"?"qualified":"all";pressed("modes",mode);loadCatalog()});
+ $("modes").querySelectorAll("button").forEach(b=>b.onclick=()=>{mode=b.dataset.value;if(!boardPatternTouched)$("board-streak").value=mode==="player"?"qualified":"all";syncBoardPattern();pressed("modes",mode);loadCatalog()});
  $("windows").querySelectorAll("button").forEach(b=>b.onclick=()=>{windowSize=b.dataset.value;pressed("windows",windowSize);if(windowSize==="h2h")$("advanced-filters").open=true;queue()});
  $("metric").onchange=metricChanged;$("period").onchange=()=>{if($("period").value!=="game"){const nba=$("scope").value.startsWith("nba"),match=mode==="match";$("line").value=$("metric").value==="score"?(nba?($("period").value.startsWith("q")?(match?53.5:26.5):(match?108.5:54.5)):(match?1.5:0.5)):0.5;}else{setDefaultLine();}queue()};
  for(const id of ["entity","direction","venue","season","opponent"])$(id).onchange=queue;

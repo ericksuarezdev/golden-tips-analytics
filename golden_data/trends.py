@@ -564,6 +564,20 @@ def current_props(target,now,fixture=None):
 
 BOARD_PATTERNS={"4/5":(5,4),"8/10":(10,8),"18/20":(20,18)}
 
+def board_window_checks(history,line,direction):
+    """Fixed windows: never treat a missing or unobserved game as a hit."""
+    checks=[]
+    for window,minimum in BOARD_PATTERNS.values():
+        rows=history[:window]
+        stat=summary(rows,line,direction)
+        complete=stat["games"]==window and stat["observed"]==window
+        checks.append({"window":window,"threshold":minimum,"hits":stat["hits"],
+                       "observed":stat["observed"],"games":stat["games"],
+                       "complete":complete,"qualified":complete and stat["hits"]>=minimum,
+                       "values":[r["value"] for r in reversed(rows)]})
+    return checks
+
+
 def board_sample(history,line,direction,pattern):
     """Longest qualifying complete sample; ties count as known non-hits."""
     if pattern in ("all","3","5"):
@@ -596,6 +610,10 @@ def day_board(target,scope,mode,metric,period,line,direction,now,day_offset=0,ve
         raise ValueError("Línea inválida")
     if day_offset not in (0,1) or venue not in ("all","home","away") or len(season)>16 or pattern not in ("all","3","5","qualified",*BOARD_PATTERNS):
         raise ValueError("Filtro de jornada inválido")
+    # An old bookmark or direct API request must not bypass the player's
+    # qualification floor. Team/match/rival boards retain their own filters.
+    if mode=="player" and pattern in ("all","3","5"):
+        pattern="qualified"
     _,src,sport,_=SOURCES[scope]
     today=date_local(now)+timedelta(days=day_offset)
     if src!="sportscore": return {"day":today.isoformat(),"cards":[],"total":0,"reason":"El archivo no contiene calendario futuro verificado."}
@@ -639,7 +657,8 @@ def day_board(target,scope,mode,metric,period,line,direction,now,day_offset=0,ve
         cards.append({"entity":ident,"label":name,"opponent":fixture[opp],"opponent_id":fixture[opp+"_key"],"start":fixture["start"],
                       "home":fixture["home"],"away":fixture["away"],"fixture_key":fixture.get("id") or fixture["start"]+"|"+fixture["home_key"],
                       "team":fixture["home"] if team==fixture["home_key"] else fixture["away"],
-                     "summary":stat,"window":len(rows) if pattern=="qualified" else BOARD_PATTERNS.get(pattern,(5,0))[0],"qualifications":qualifications,"values":[r["value"] for r in reversed(rows)]})
+                     "summary":stat,"window":len(rows) if pattern=="qualified" else BOARD_PATTERNS.get(pattern,(5,0))[0],"qualifications":qualifications,"values":[r["value"] for r in reversed(rows)],
+                      "window_checks":board_window_checks(eligible,line,direction) if mode=="player" else []})
     cards.sort(key=lambda c:(c["start"],-c["summary"]["observed"],c["label"].casefold(),c["entity"]))
     visible=cards[:60]
     if sport=="nba" and mode=="player":

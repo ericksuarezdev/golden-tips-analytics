@@ -26,7 +26,7 @@ def main():
         games=[]
         for i in range(12):
             players=[{"name":"Player "+str(j),"team":"Alpha","team_key":"a","pts":20,"reb":5,"ast":4,"minutes":32,"fgm":7,"fga":14,"tpm":2,"tpa":5,"ftm":4,"fta":5} for j in range(5)]
-            players += [{"name":"Unique Beta Player" if j==4 else "Player "+str(j),"team":"Beta","team_key":"b","pts":18,"reb":4,"ast":3,"minutes":30} for j in range(5)]
+            players += [{"name":"Unique Beta Player" if j==4 else "Player "+str(j),"team":"Beta","team_key":"b","pts":18,"reb":6 if j==4 else 4,"ast":3,"minutes":30} for j in range(5)]
             home=25 if i%2==0 else 29
             games.append({"id":str(i),"home":"Alpha","away":"Beta","home_key":"a","away_key":"b",
                           "start":(now-timedelta(days=i+1)).isoformat(),"status":"finished","score":[100,90],
@@ -88,7 +88,8 @@ def main():
                                 expect(page.locator("#board .trend").first).to_be_visible()
                                 page.locator('[data-metric="reb"]').click()
                                 expect(page.locator("#line")).to_have_value("5.5")
-                                expect(page.locator("#board .trend").first).to_be_visible()
+                                expect(page.locator("#board .trend")).to_have_count(1)
+                                expect(page.locator("#board .trend h3")).to_have_text("Unique Beta Player")
                                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
                                 page.locator("#search").fill("Unique Beta Player")
                                 first=page.locator("#board .trend").first
@@ -393,7 +394,15 @@ def main():
                                 # Qualified player board: 12 registered games, therefore L10 qualifies but L20 cannot.
                                 page.goto(url+"?vista=player&sport=nba&scope=nba-recent&metric=pts&line=19.5&day_offset=1#daily-board")
                                 expect(page.locator("#board-streak")).to_have_value("qualified")
+                                for old in ("all","3","5"):
+                                    expect(page.locator(f'#board-streak option[value="{old}"]')).to_be_disabled()
                                 expect(page.locator("#board .trendcard")).to_have_count(5)
+                                checks=page.locator("#board .trendcard").first.locator(".board-window-check")
+                                expect(checks).to_have_count(3)
+                                expect(checks.nth(0).locator(".board-window-strip i")).to_have_count(5)
+                                expect(checks.nth(1).locator(".board-window-strip i")).to_have_count(10)
+                                expect(checks.nth(2).locator(".board-window-strip i")).to_have_count(20)
+                                expect(checks.nth(2)).to_contain_text("12/20 observados")
                                 expect(page.locator("#board .trendcard").first.locator(".board-qualifications")).to_contain_text("L10 · 10/10")
                                 page.select_option("#board-streak","8/10")
                                 expect(page.locator("#board .trendcard").first.locator(".board-mini-values span")).to_have_count(10)
