@@ -370,6 +370,13 @@ def page():
             error=True
     else:
         error=True
+    from golden_data import tt_sample
+    tt_rows = None
+    if is_postgres(target):
+        try:
+            tt_rows = tt_sample.summary(target,today)
+        except Exception as exc:
+            LOG.warning("Table tennis sample unavailable: %s",type(exc).__name__)
     references, extras, details = [], {}, []
     mlb_players, mlb_error, mlb_notice = {}, True, ""
     euroleague_count = None
@@ -420,6 +427,7 @@ def page():
     else:
         ref_error=extra_error=detail_error=True
     return render_template("open_history.html",games=games,players=players,batches=batches,
+                           tt_rows=tt_rows,tt_source=tt_sample.SOURCE,
                            references=references,ref_error=ref_error,extras=extras,extra_error=extra_error,
                            details=details,detail_error=detail_error,euroleague_count=euroleague_count,
                            euroleague_start=history_start(today,"euroleague"),
