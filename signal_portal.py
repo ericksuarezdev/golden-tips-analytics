@@ -320,3 +320,25 @@ def trends_player_profile():
         args.get("direction","over"),now,args.get("teammate2","")))
 
 
+
+@portal.post("/signals/nba/live")
+def nba_live():
+    from golden_data.nba_live import LiveLimit, read
+    data, error = private_json()
+    if error:
+        return error
+    gid = data.get("game_id")
+    if set(data) - {"game_id"} or ("game_id" in data and
+            (not isinstance(gid, str) or not gid.isascii() or not gid.isdecimal() or len(gid)>18)):
+        return jsonify(error="Partido no válido."), 400
+    target = os.getenv("GOLDEN_DAY_DATABASE_URL")
+    if not target or not is_postgres(target):
+        return jsonify(error="Seguimiento automático sin conexión a Golden Data."), 503
+    try:
+        return jsonify(games=read(target,gid))
+    except LiveLimit:
+        return jsonify(error="Límite de consultas en vivo alcanzado. Puedes continuar en modo manual."), 429
+    except PermissionError:
+        return jsonify(error="DunkAPI gratuito no habilitado."), 503
+    except Exception:
+        return jsonify(error="No se pudo verificar el marcador. Sigue disponible el registro manual."), 502

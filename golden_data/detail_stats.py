@@ -288,7 +288,12 @@ def request_json(target,source,endpoint,args,cost,now):
     key=os.getenv(PROVIDERS[source][0],"")
     if not key or os.getenv("GOLDEN_DETAIL_"+source.upper()+"_FREE","0")!="1":
         raise PermissionError("free account not confirmed")
-    reserve(target,source,now,cost)
+    if source=="dunkapi" and endpoint=="get_live_scores":
+        from golden_data.nba_live import reserve_live
+        if cost!=2: raise ValueError("unsupported live budget")
+        reserve_live(target,now)
+    else:
+        reserve(target,source,now,cost)
     # Do not log responses / exceptions containing credentials or raw odds.
     with requests.post(f"https://mcp.{source}.com/v1/{endpoint}",json=args,
             headers={"x-api-key":key,"User-Agent":"GoldenTipsAnalytics/1.0"},

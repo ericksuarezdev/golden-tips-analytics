@@ -214,7 +214,15 @@ h3{font:750 17px/1.3 Manrope,system-ui,sans-serif;letter-spacing:-.025em;margin:
 .recentSource h3{margin:0 0 6px}.recentSource .formGrid{margin:10px 0}
 .recentSource .formGrid>div{background:#1b2938}
 .recentSource .recentSourceMean{color:#ffda88}
-.gt-brand{display:inline-flex!important;align-items:center!important;gap:9px!important;line-height:1.08!important;text-decoration:none!important;text-align:left;flex:none;max-width:100%;color:#f1f5f9!important}.gt-brand img{width:43px;height:43px;object-fit:contain;border-radius:10px;flex:none}.gt-brand strong{display:block;font-size:18px!important;font-weight:850;color:#f1f5f9!important;letter-spacing:.06em!important}.gt-brand small{display:block;font-size:9px!important;color:#e8bd59!important;font-weight:750;letter-spacing:.14em!important;margin-top:4px;white-space:nowrap}.gt-brand:hover strong{color:#e8bd59!important}.gt-brand:focus-visible{outline:2px solid #e8bd59;outline-offset:3px}@media(max-width:440px){.gt-brand img{width:36px;height:36px}.gt-brand strong{font-size:15px!important}.gt-brand small{font-size:8px!important}}#nbaFollow{background:#161e2b;color:#f1f5f9;border:1px solid #435069}
+.gt-brand{display:inline-flex!important;align-items:center!important;gap:9px!important;line-height:1.08!important;text-decoration:none!important;text-align:left;flex:none;max-width:100%;color:#f1f5f9!important}.gt-brand img{width:43px;height:43px;object-fit:contain;border-radius:10px;flex:none}.gt-brand strong{display:block;font-size:18px!important;font-weight:850;color:#f1f5f9!important;letter-spacing:.06em!important}.gt-brand small{display:block;font-size:9px!important;color:#e8bd59!important;font-weight:750;letter-spacing:.14em!important;margin-top:4px;white-space:nowrap}.gt-brand:hover strong{color:#e8bd59!important}.gt-brand:focus-visible{outline:2px solid #e8bd59;outline-offset:3px}@media(max-width:440px){.gt-brand img{width:36px;height:36px}.gt-brand strong{font-size:15px!important}.gt-brand small{font-size:8px!important}}#nbaLive{margin:16px 0;padding:14px;border:1px solid #435069;border-radius:14px;background:#161e2b}
+#nbaLive button{cursor:pointer;background:#e8bd59;color:#0b1018;min-height:44px;border:0;border-radius:10px;padding:10px;font-weight:700}
+#nbaLive button:disabled{opacity:.55}
+#nbaLive small{display:block;line-height:1.5;color:#bdcbe0;margin-top:6px}
+#nbaLive table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px}
+#nbaLive th:first-child{width:40%;text-align:left;overflow-wrap:anywhere}
+#nbaLive td,#nbaLive th{padding:7px 0;text-align:center;border-bottom:1px solid #374457}
+#nbaLive h3{color:#e8bd59;margin-bottom:4px}
+#nbaFollow{background:#161e2b;color:#f1f5f9;border:1px solid #435069}
 #nbaFollow summary{color:#e8bd59;cursor:pointer;padding:14px 0}
 #nbaFollow .followGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:12px;margin:12px 0}
 #nbaFollow label{display:flex;flex-direction:column;justify-content:space-between;gap:5px;min-width:0;font-size:13px}
@@ -228,16 +236,22 @@ h3{font:750 17px/1.3 Manrope,system-ui,sans-serif;letter-spacing:-.025em;margin:
 <header><a class="gt-brand" href="{{ golden_home|default('/') }}">{% if golden_mark %}<img alt="" src="{{ golden_mark }}" width="45" height="45">{% endif %}<span><strong>GOLDEN</strong><small>TIPS ANALYTICS</small></span></a>{% if golden_home|default('/') != '/signals/home/' %}<a href="/datos/?liga={{ league }}">Golden Data</a><a href="/copas/">Copas ↗</a>{% endif %}<b>JORNADA</b></header>
 <div class="eyebrow">HORA DE COLOMBIA</div>
 <h1>{{ leagues[league][0] }}</h1>
-<p>Calendario y resultados guardados · Cuotas de EE. UU. · Sin seguimiento en vivo{% if league=="nba" and golden_home|default('/') == '/signals/home/' %} automático{% endif %}</p>
+<p>Calendario y resultados guardados · Cuotas de EE. UU. · {% if league=="nba" and golden_home|default('/') == '/signals/home/' %}En vivo bajo demanda{% else %}Sin seguimiento en vivo{% endif %}</p>
 <nav aria-label="Seleccionar liga">{% for key,info in leagues.items() %}<a href="/jornada/?liga={{ key }}" {% if key==league %}aria-current="page"{% endif %}>{{ info[0] }}</a>{% endfor %}{% if golden_home|default('/') == '/signals/home/' and league != 'nba' %}<a href="/copas/">Copas</a>{% endif %}</nav>
 <details class="updates"><summary>Actualización de datos · {{ 'Disponible' if odds_status==scores_status=='Consulta disponible' else 'Revisar estado' }}</summary><div class="cut" role="status">{% for label,ts,state in [('Cuotas', odds_time,odds_status),('Resultados',scores_time,scores_status)] %}
 <div><b>{{ label }}</b> · <small>{{ stamp(ts) if ts else '—' }}</small><br><span class="{{ 'ready' if state=='Consulta disponible' else 'pending' }}">{{ state }}</span></div>
 {% endfor %}</div></details>
 {% if supplemental_used %}<p class="cut">Partidos complementados por <a href="https://sportscore.com/">SportScore</a> para ampliar el calendario disponible sin duplicar encuentros identificados. Sin cuotas inferidas. <a href="/datos/?liga={{ league }}">Ver captura y estadísticas →</a></p>{% endif %}
 {% if league=="nba" and golden_home|default('/') == '/signals/home/' %}
+<section id="nbaLive" hidden>
+<button type="button" id="liveRefresh">Consultar NBA en vivo</button>
+<small>DunkAPI · 2 créditos por consulta nueva. Hasta 3 al día UTC y 22 al mes. Sin actualización automática.</small>
+<p id="liveStatus" role="status"></p>
+<div id="liveGames"></div>
+</section>
 <details id="nbaFollow" hidden>
 <summary>Seguimiento NBA · Registro manual</summary>
-<p>Actualiza los datos al ver el partido. Sin conexión a un marcador en directo. Se guardan solo en esta pestaña hasta cerrarla.</p>
+<p>Actualiza los datos al ver el partido. Los registros manuales se mantienen separados de DunkAPI. Se guardan solo en esta pestaña hasta cerrarla.</p>
 <div class="followGrid">
 <label>Seguimiento<select id="followList"><option value="">Nuevo jugador</option></select></label>
 <label>Jugador y partido<input id="followName" maxlength="100" placeholder="Nombre · equipo vs. rival"></label>
@@ -337,7 +351,7 @@ h3{font:750 17px/1.3 Manrope,system-ui,sans-serif;letter-spacing:-.025em;margin:
 <nav class="golden-nav journey-dock" aria-label="Navegación móvil">
  {% if golden_home|default('/') == '/signals/home/' %}
  <a href="/signals/home/?liga={{ league }}">Inicio</a>
- <a href="/jornada/?liga={{ league }}" aria-current="page" title="Jornada; sin seguimiento en directo">En vivo</a>
+ <a href="/jornada/?liga={{ league }}" aria-current="page" title="Jornada">En vivo</a>
  <a href="/signals/trends/?sport={{ 'nba' if league=='nba' else 'football' }}&amp;scope={{ league }}-recent">Análisis</a>
  <a href="/signals/home/?liga={{ league }}#favoritos">Favoritos</a>
  <a href="/signals/home/?liga={{ league }}#perfil">Perfil</a>

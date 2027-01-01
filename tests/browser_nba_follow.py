@@ -15,6 +15,17 @@ with sync_playwright() as p:
  page.route('**/*',lambda r:r.fulfill(body=Path("public/matchday.js").read_text(),content_type='text/javascript') if 'matchday.js' in r.request.url else r.fulfill(body=render(games=[game] if 'game' in r.request.url else []),content_type='text/html') if r.request.resource_type=='document' else r.abort())
  page.set_default_timeout(2500)
  page.goto('http://test/game')
+ calls=[]
+ def respond(route):
+  calls.append(route.request.post_data_json)
+  route.fulfill(json=dict(games=[dict(teams=["AAA","BBB"],scores=[0,7],period=2,clock="5:30",stamp="2027-01-01T01:00:00Z",captured="2027-01-01T01:00:00Z",players=[dict(team="AAA",name="Test",pts=0,reb=None)])]))
+ page.route("**/signals/nba/live",respond)
+ assert not calls
+ page.click("#liveRefresh")
+ page.wait_for_selector("#liveGames td")
+ assert calls==[{}]
+ assert page.locator("#liveGames td").all_text_contents()[1:3]==["0","—"]
+ assert page.evaluate("document.querySelector('#nbaLive').scrollWidth<=document.querySelector('#nbaLive').clientWidth")
  page.evaluate("document.querySelector('.followPick').click()")
  def f(k,v):page.fill('#follow'+k,str(v))
  def result():return page.inner_text('#followResult')
