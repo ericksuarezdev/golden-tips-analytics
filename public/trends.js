@@ -487,16 +487,30 @@
       for(const [k,label] of [["pts","Puntos"],["reb","Rebotes"],["ast","Asistencias"],["minutes","Minutos"],["tpm","Triples"],["pra","PRA"],["oreb","Reb. ofensivos"],["dreb","Reb. defensivos"]]){
         const v=data.all.stats[k];stat($("profile-kpis"),label,fmt(v.mean),v.n+" partidos");
       }
-      fill("profile-teammate",data.teammates.map(x=>({id:x.id,label:x.label+" · "+x.shared+" PJ juntos"})),"Elegir jugador",teammate);
+      const teammateOption=x=>({id:x.id,label:x.label+" · "+
+        (x.coverage?x.coverage.with+" con / "+x.coverage.without+" sin jugar":
+          x.shared+" PJ juntos")+(data.suggested_teammate?.id===x.id?" · sugerido":"")});
+      fill("profile-teammate",data.teammates.map(teammateOption),"Elegir jugador",teammate);
        if(prepared&&queryCohort?.identity===identity){
          $("player-profile").querySelector("details").open=true;
          $("profile-min").value=String(data.min_minutes);
        }
       if(teammate&&!data.teammates.some(x=>x.id===teammate)){const opt=node($("profile-teammate"),"option","Compañero anterior · sin registro");opt.value=teammate;$("profile-teammate").value=teammate;}
-      const options2=data.teammates.filter(x=>x.id!==teammate).map(x=>({id:x.id,label:x.label+" · "+x.shared+" PJ juntos"}));
+      const options2=data.teammates.filter(x=>x.id!==teammate).map(teammateOption);
       fill("profile-teammate2",options2,"Ninguno",teammate2);$("profile-teammate2").disabled=!teammate;
       if(teammate2&&!options2.some(x=>x.id===teammate2)){const opt=node($("profile-teammate2"),"option","Compañero anterior · sin registro");opt.value=teammate2;$("profile-teammate2").value=teammate2;}
       $("profile-status").textContent=data.all.games+" partidos jugados · mínimo "+data.min_minutes+" min. Ausencia confirmada = registro explícito de no participación; sin registro no significa lesión. No mide minutos simultáneos en cancha.";
+      if(data.cohort_min_games){
+        const suggestion=data.suggested_teammate;
+        $("profile-status").textContent+=suggestion?
+          " Comparación sugerida: "+suggestion.label+" ("+suggestion.coverage.with+
+          " con / "+suggestion.coverage.without+" sin jugar; "+
+          suggestion.coverage.unknown+" sin confirmar"+(suggestion.minutes_mean!=null?
+            " · "+fmt(suggestion.minutes_mean)+" min medios del compañero cuando jugó":"")+
+          "). Selección por cobertura, no por rendimiento.":
+          " Ningún compañero tiene "+data.cohort_min_games+
+          " partidos con dato válido en cada grupo; amplía la ventana si hay más historial.";
+      }
       if(data.groups){
          const table=node($("profile-cohorts"),"table",null,"profile-table"),head=node(node(table,"thead"),"tr");
          for(const label of ["Métrica",teammate2?"Con ambos":"Con",teammate2?"Faltó alguno":"Sin jugar","No consta"])node(head,"th",label);

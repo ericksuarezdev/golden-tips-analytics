@@ -46,6 +46,7 @@ PROFILE_METRICS = ("pts","reb","ast","tpm","oreb","dreb","minutes","pra")
 RATE_METRICS = ("pts","reb","ast","tpm","oreb","dreb","stl","blk","tov","pra")
 RATE_MIN_GAMES = 5
 RATE_MIN_MINUTES = 60
+COHORT_MIN_GAMES = 5
 # Each teammate is independently observed as played (p), explicit DNP (a),
 # or unknown (u). The 3x3 partition is exhaustive and disjoint.
 PAIR_KEYS = tuple("pair_"+a+b for a in "pau" for b in "pau")
@@ -95,8 +96,17 @@ def count_stat(player,metric):
     """Only non-negative integer counting stats; every PRA component must exist."""
     if not isinstance(player,dict):
         return None
-    keys=("pts","reb","ast") if metric=="pra" else (metric,)
-    values=[t.num(player.get(key)) for key in keys]
+    if metric=="tov":
+        # Both normalized NBA sources store turnovers as "to"; the profile
+        # response has historically exposed the rate key "tov".
+        canonical=t.num(player.get("to"))
+        legacy=t.num(player.get("tov"))
+        if canonical is not None and legacy is not None and canonical!=legacy:
+            return None
+        values=[canonical if canonical is not None else legacy]
+    else:
+        keys=("pts","reb","ast") if metric=="pra" else (metric,)
+        values=[t.num(player.get(key)) for key in keys]
     return sum(values) if all(v is not None and v>=0 and v==int(v) for v in values) else None
 
 
@@ -171,6 +181,38 @@ def group(rows,metric,line,direction,scope,entity,rosters):
             "events":event_context(rows,scope,entity,rosters),
             "summary":t.summary(series,line,direction),"series":[{k:r[k] for k in ("day","opponent","minutes","value","venue","score","team","shooting","parts")} for r in series[:40]]}
 
+def teammate_options(raw, metric, participants, dnp, names, peer_minutes):
+    """Comparison coverage in the same filtered window and metric.
+
+    Unknown participation is never counted as a confirmed absence. A
+    recommendation orders candidates by balanced observed sample, then the
+    total known sample and observed teammate minutes, never by effect size,
+    hit rate or a future prediction.
+    """
+    shared=Counter(pid for present in participants.values() for pid in present)
+    with_valid,without_valid=Counter(),Counter()
+    observed=0
+    for game,_,player in raw:
+        if t.num(t.val(player,metric)) is None:
+            continue
+        observed+=1
+        with_valid.update(participants[game["id"]])
+        without_valid.update(dnp[game["id"]])
+    options=[]
+    for pid,name in sorted(names.items(),key=lambda r:(-shared[r[0]],r[1].casefold(),r[0])):
+        w,wo=with_valid[pid],without_valid[pid]
+        minutes=peer_minutes.get(pid,[])
+        options.append({"id":pid,"label":name,"shared":shared[pid],
+                        "coverage":{"with":w,"without":wo,"unknown":observed-w-wo,
+                                    "missing_metric":len(raw)-observed},
+                        "minutes_mean":mean(minutes) if minutes else None})
+    candidates=[o for o in options if min(o["coverage"]["with"],o["coverage"]["without"])>=COHORT_MIN_GAMES]
+    candidates.sort(key=lambda o:(-min(o["coverage"]["with"],o["coverage"]["without"]),
+                                  -(o["coverage"]["with"]+o["coverage"]["without"]),
+                                  -(o["minutes_mean"] or 0),o["label"].casefold(),o["id"]))
+    return options, candidates[0] if candidates else None
+
+
 def profile(target,scope,entity,metric,window,venue,opponent,season,min_minutes,teammate,line,direction,now,teammate2=""):
     if scope not in ("nba-recent","nba-dunk") or metric not in t.metrics(scope,"player"):
         raise ValueError("Perfil NBA sin cobertura")
@@ -193,7 +235,7 @@ def profile(target,scope,entity,metric,window,venue,opponent,season,min_minutes,
         if opponent and opponent!=g["away_key" if home else "home_key"]: continue
         seen.add(g["id"]);eligible.append((g,team,p))
     raw=eligible[:{"5":5,"10":10,"20":20,"all":t.MAX_ROWS,"h2h":t.MAX_ROWS}[window]]
-    rosters=defaultdict(list); names={}; participants={}; dnp={}
+    rosters=defaultdict(list); names={}; participants={}; dnp={}; peer_minutes=defaultdict(list)
     if scope=="nba-dunk" and raw:
         # Same provider, native IDs, exact game/team. No fuzzy player joins.
         ids=[g["id"] for g,_,_ in raw]
@@ -214,18 +256,25 @@ def profile(target,scope,entity,metric,window,venue,opponent,season,min_minutes,
             peers=rosters[(g["id"],team)]
             did_not_play=[(x["id"],x["name"]) for x in g.get("metrics",{}).get("nba_dnp_v1",[]) if x.get("team")==team]
             if player_name is None: player_name=next((name for pid,name,_ in peers if pid==entity),None)
-        present={pid for pid,name,m in peers if pid!=entity and (t.val(m,"minutes") or 0)>0}
+        present={pid for pid,name,m in peers if pid!=entity and valid_minutes(t.val(m,"minutes")) is not None}
         absent={pid for pid,name in did_not_play if pid!=entity}
         # Conflicting or ambiguous records are unknown.
         conflict=present & absent
         participants[g["id"]]=present-conflict
         dnp[g["id"]]=absent-conflict
-        for pid,name,_ in peers:
-            if pid in present: names[pid]=name
+        observed_minutes=defaultdict(set)
+        for pid,name,metrics in peers:
+            if pid in participants[g["id"]]:
+                names[pid]=name
+                m=valid_minutes(t.val(metrics,"minutes"))
+                if m is not None:
+                    observed_minutes[pid].add(m)
+        for pid,values in observed_minutes.items():
+            if len(values)==1:
+                peer_minutes[pid].append(next(iter(values)))
         for pid,name in did_not_play:
-            if pid in absent: names[pid]=name
-    counts=Counter(x for group_ in participants.values() for x in group_)
-    options=[{"id":pid,"label":name,"shared":counts[pid]} for pid,name in sorted(names.items(),key=lambda r:(-counts[r[0]],r[1].casefold(),r[0]))]
+            if pid in dnp[g["id"]]: names[pid]=name
+    options,suggested=teammate_options(raw,metric,participants,dnp,names,peer_minutes)
     groups={"with":[],"without":[],"unknown":[]}
     pairs={key:[] for key in PAIR_KEYS} if teammate2 else None
     if teammate:
@@ -240,7 +289,8 @@ def profile(target,scope,entity,metric,window,venue,opponent,season,min_minutes,
                 pairs["pair_"+first+second].append(row)
     overall=group(raw,metric,line,direction,scope,entity,rosters)
     return {"name":player_name,"teams":sorted(teams),"portrait":portrait(player_name) if player_name else None,
-            "all":overall,"teammates":options,"selected":teammate,"selected2":teammate2,
+            "all":overall,"teammates":options,"suggested_teammate":suggested,
+            "cohort_min_games":COHORT_MIN_GAMES,"selected":teammate,"selected2":teammate2,
             "groups":{key:group(rows,metric,line,direction,scope,entity,rosters) for key,rows in groups.items()} if teammate else None,
             "pair_groups":{key:group(rows,metric,line,direction,scope,entity,rosters) for key,rows in pairs.items()} if pairs is not None else None,
             "events":overall["events"],"credit":t.CREDITS[t.SOURCES[scope][1]],"min_minutes":min_minutes}

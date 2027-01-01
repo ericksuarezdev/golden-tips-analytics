@@ -303,6 +303,8 @@ def main():
                                 expect(page.locator("#line")).to_have_value("18.5")
                                 expect(page.locator('#windows button[data-value="5"]')).to_have_attribute("aria-pressed","true")
                                 expect(page.locator("#profile-teammate")).to_have_value("peer")
+                                expect(page.locator('#profile-teammate option[value="peer"]')).to_contain_text("1 con / 1 sin jugar")
+                                expect(page.locator("#profile-status")).to_contain_text("Ningún compañero tiene 5 partidos con dato válido")
                                 expect(page.locator("#profile-group")).to_have_value("without")
                                 expect(page.locator("#profile-cohorts")).to_contain_text("Sin jugar")
                                 expect(page.locator("#profile-teammate")).to_be_visible()
