@@ -109,6 +109,64 @@ class DetailTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT count(*) FROM golden_detail_games WHERE source_url=?",(d.DUNK_SUMMARY_URL,)).fetchone()[0],0)
             self.assertEqual(db.execute("SELECT metrics FROM golden_detail_games WHERE external_id='g1'").fetchone()[0],rows[0]["metrics"])
 
+    def test_nba_prefers_newest_list_and_rejects_conflict_without_wasting_second_slot(self):
+        old=self.nba_fixture("old","2026-12-22")
+        recent=self.nba_fixture("recent","2026-12-27")
+        middle=self.nba_fixture("middle","2026-12-25")
+        bad=self.nba_fixture("recent","2026-12-26") # real ID, mismatched date
+        listed={"games":[old["game"],middle["game"],recent["game"]]}
+        with patch.dict("os.environ",{"DUNKAPI_API_KEY":"test","GOLDEN_DETAIL_DUNKAPI_FREE":"1"}), \
+                patch.object(d,"request_json",side_effect=[listed,bad,middle]) as req:
+            self.assertEqual(d.api_daily(self.db,"dunkapi","nba",NOW),"partial")
+            self.assertEqual([c.args[3]["game_id"] for c in req.call_args_list[1:]],["recent","middle"])
+            self.assertEqual(sum(c.args[4] for c in req.call_args_list),12)
+        with db_session(self.db) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM golden_detail_games").fetchone()[0],3)
+            self.assertEqual(db.execute("SELECT count(*) FROM golden_detail_players").fetchone()[0],1)
+            self.assertEqual(db.execute("SELECT source_url FROM golden_detail_games WHERE external_id='recent'").fetchone()[0],d.DUNK_SUMMARY_URL)
+            self.assertEqual(db.execute("SELECT source_url FROM golden_detail_games WHERE external_id='middle'").fetchone()[0],"https://dunkapi.com/docs/get-game")
+
+    def test_nba_score_only_day_preserves_detail_and_budget(self):
+        existing=self.nba_fixture("existing","2026-12-26")
+        new=self.nba_fixture("new","2026-12-27")
+        games,players=d.normalize_api("dunkapi","nba",existing,NOW-timedelta(hours=1))
+        d.save(self.db,games,players)
+        d.reserve(self.db,"dunkapi",NOW,10)
+        def request(target,source,endpoint,args,cost,now):
+            self.assertEqual(endpoint,"list_games")
+            d.reserve(target,source,now,cost)
+            return {"games":[existing["game"],new["game"]]}
+        with patch.dict("os.environ",{"DUNKAPI_API_KEY":"test","GOLDEN_DETAIL_DUNKAPI_FREE":"1"}), \
+                patch.object(d,"request_json",side_effect=request) as req:
+            # Even if a late box-score job asks for details, the 10 credits
+            # previously spent on advanced plays make only the list affordable.
+            self.assertEqual(d.api_daily(self.db,"dunkapi","nba",NOW),"partial")
+            self.assertEqual(req.call_count,1)
+            self.assertEqual(d.api_daily(self.db,"dunkapi","nba",NOW,detail_limit=0),"already-attempted")
+        with db_session(self.db) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM golden_detail_games").fetchone()[0],2)
+            self.assertEqual(db.execute("SELECT count(*) FROM golden_detail_players").fetchone()[0],1)
+            self.assertEqual(json.loads(db.execute("SELECT metrics FROM golden_detail_games WHERE external_id='existing'").fetchone()[0])["home"]["ast"],15)
+            self.assertEqual(db.execute("SELECT used FROM golden_detail_quota WHERE period='2026-12-28-credits'").fetchone()[0],12)
+        self.assertEqual(d.nba_recent_detail_count(self.db,NOW),1)
+
+    def test_nba_daily_prefers_boxscores_until_coverage_floor_and_keeps_scores_with_advanced(self):
+        with patch.object(plays,"due",return_value=True),patch.object(plays,"daily",return_value="complete") as advanced,patch.object(d,"api_daily",return_value="partial") as boxes:
+            self.assertEqual(d.nba_daily(self.db,NOW),"partial")
+            advanced.assert_not_called()
+            boxes.assert_called_once_with(self.db,"dunkapi","nba",NOW)
+        for i in range(d.NBA_DETAIL_FLOOR):
+            g,p=d.normalize_api("dunkapi","nba",self.nba_fixture("g"+str(i)),NOW)
+            d.save(self.db,g,p)
+        self.assertEqual(d.nba_recent_detail_count(self.db,NOW),d.NBA_DETAIL_FLOOR)
+        with patch.object(plays,"due",return_value=True),patch.object(plays,"daily",return_value="complete") as advanced,patch.object(d,"api_daily",return_value="partial") as boxes:
+            self.assertEqual(d.nba_daily(self.db,NOW),"partial")
+            advanced.assert_called_once_with(self.db,NOW)
+            boxes.assert_called_once_with(self.db,"dunkapi","nba",NOW,detail_limit=0)
+        with patch.object(plays,"due",return_value=True),patch.object(plays,"daily",return_value="unchanged"),patch.object(d,"api_daily",return_value="partial") as boxes:
+            d.nba_daily(self.db,NOW)
+            boxes.assert_called_once_with(self.db,"dunkapi","nba",NOW,detail_limit=2)
+
     def test_dunk_finals_survive_detail_failure_and_plays_skip_summary(self):
         fixture=self.nba_fixture("g1")
         with patch.dict("os.environ",{"DUNKAPI_API_KEY":"test","GOLDEN_DETAIL_DUNKAPI_FREE":"1"}), \
@@ -243,3 +301,4 @@ class OpenSyncTests(unittest.TestCase):
         with patch.object(d.requests,"get",return_value=response):
             with self.assertRaisesRegex(d.OpenFetchError,"size-limit"):
                 d.fetch_open("https://example.invalid",10)
+

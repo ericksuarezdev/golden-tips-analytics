@@ -25,6 +25,13 @@ from app.db import db_session, is_postgres
 LOG = logging.getLogger(__name__)
 UTC = timezone.utc
 DUNK_SUMMARY_URL = "https://dunkapi.com/docs/list-games"
+# Build a recent base of individual stats before spending 10 credits on one
+# play-by-play. Keep advanced capture on its established Tue/Fri schedule.
+NBA_DETAIL_FLOOR = 10
+NBA_DETAIL_LOOKBACK_DAYS = 14
+MONTHLY_CREDIT_LIMIT = 450
+DAILY_CREDIT_LIMIT = 13
+DAILY_CALL_LIMIT = 36
 PIN = "8e703cc56bcd7fdc2c31c1110e625bbec69d2482"
 PUCK_REPO = "nightlydata-official/nhl-analytics-open-data"
 PUCK_BASE = "https://raw.githubusercontent.com/" + PUCK_REPO + "/"
@@ -258,12 +265,25 @@ def reserve(target,source,now,cost):
     # Daily call cap also covers zero-credit NHL boxscores, including failed attempts.
     if source not in PROVIDERS or cost not in (0,2,5,10): raise ValueError("unsupported budget")
     with db_session(target) as db:
-        for period,inc,limit in ((now.strftime("%Y-%m"),cost,450),(now.strftime("%Y-%m-%d")+"-credits",cost,13),
-                                  (now.strftime("%Y-%m-%d")+"-calls",1,36)):
+        for period,inc,limit in ((now.strftime("%Y-%m"),cost,MONTHLY_CREDIT_LIMIT),(now.strftime("%Y-%m-%d")+"-credits",cost,DAILY_CREDIT_LIMIT),
+                                  (now.strftime("%Y-%m-%d")+"-calls",1,DAILY_CALL_LIMIT)):
             row=db.execute("""INSERT INTO golden_detail_quota(source,period,used) VALUES(?,?,?)
                  ON CONFLICT(source,period) DO UPDATE SET used=golden_detail_quota.used+excluded.used
                  WHERE golden_detail_quota.used+excluded.used<=? RETURNING used""",(source,period,inc,limit)).fetchone()
             if not row: raise ValueError("local budget exhausted")
+def affordable_detail_calls(target,source,now,cost):
+    """Conservative read after a list request; reserve() still arbitrates writes."""
+    periods=(now.strftime("%Y-%m"),now.strftime("%Y-%m-%d")+"-credits",now.strftime("%Y-%m-%d")+"-calls")
+    with db_session(target) as db:
+        used={r["period"]:int(r["used"]) for r in db.execute(
+            "SELECT period,used FROM golden_detail_quota WHERE source=? AND period IN (?,?,?)",
+            (source,*periods)).fetchall()}
+    calls=DAILY_CALL_LIMIT-used.get(periods[2],0)
+    if cost:
+        calls=min(calls,(MONTHLY_CREDIT_LIMIT-used.get(periods[0],0))//cost,
+                  (DAILY_CREDIT_LIMIT-used.get(periods[1],0))//cost)
+    return max(0,calls)
+
 def request_json(target,source,endpoint,args,cost,now):
     key=os.getenv(PROVIDERS[source][0],"")
     if not key or os.getenv("GOLDEN_DETAIL_"+source.upper()+"_FREE","0")!="1":
@@ -294,7 +314,9 @@ def finish(target,source,league,now,state,games,players):
         db.execute("""UPDATE golden_detail_runs SET state=?,game_count=?,player_count=? WHERE source=? AND competition=? AND cycle=?""",
                    (state,games,players,source,league,now.date().isoformat()))
 
-def api_daily(target,source,league,now):
+def api_daily(target,source,league,now,*,detail_limit=None):
+    if detail_limit is not None and (source!="dunkapi" or type(detail_limit) is not int or detail_limit not in (0,2)):
+        raise ValueError("invalid NBA detail limit")
     if not os.getenv(PROVIDERS[source][0]) or os.getenv("GOLDEN_DETAIL_"+source.upper()+"_FREE")!="1": return "missing-key-or-free-confirmation"
     if not claim(target,source,league,now): return "already-attempted"
     _,_,list_ep,detail_ep,list_cost,detail_cost=PROVIDERS[source]
@@ -322,15 +344,35 @@ def api_daily(target,source,league,now):
                 sql+=" AND source_url<>?"
                 params+=(DUNK_SUMMARY_URL,)
             known={r["external_id"] for r in db.execute(sql,params).fetchall()}
-        ids=list(dict.fromkeys(ident(g["id" if source=="puckapi" else "game_id"]) for g in listed))
+        if source=="dunkapi":
+            # List order isn't a recency contract. Keep newest first, stable
+            # native ID tie-break, and never request the same game twice.
+            ordered=sorted(summaries,key=lambda g:(-date.fromisoformat(g[3]).toordinal(),g[2]))
+            ids=[g[2] for g in ordered]
+            expected={g[2]:g for g in ordered}
+        else:
+            ids=list(dict.fromkeys(ident(g["id" if source=="puckapi" else "game_id"]) for g in listed))
         pending=[gid for gid in ids if gid not in known]
-        # Bound costly providers to 2 games/day; NHL zero-credit to 24.
-        for gid in pending[:24 if source=="puckapi" else 2]:
+        # Advanced NBA days can still save the 2-credit final-score list
+        # while explicitly reserving zero detail calls (10+2 <= daily cap).
+        limit=detail_limit if detail_limit is not None else (24 if source=="puckapi" else 2)
+        if source=="dunkapi":
+            limit=min(limit,affordable_detail_calls(target,source,now,detail_cost))
+        for gid in pending[:limit]:
             detail=request_json(target,source,detail_ep,{"league":code,"game_id":gid},detail_cost,now)
-            games,players=normalize_api(source,league,detail,now)
-            if games[0][2]!=gid: raise ValueError("response id mismatch")
+            try:
+                games,players=normalize_api(source,league,detail,now)
+                if len(games)!=1 or games[0][2]!=gid: raise ValueError("response id mismatch")
+                if source=="dunkapi" and games[0][3:9]!=expected[gid][3:9]:
+                    raise ValueError("NBA list/detail conflict")
+            except (ValueError,TypeError,KeyError,IndexError) as exc:
+                if source!="dunkapi": raise
+                # A malformed game must not prevent the next already-budgeted
+                # game from being captured. HTTP/rate-limit/DB failures still stop.
+                LOG.warning("NBA detail validation rejected: %s",type(exc).__name__)
+                continue
             save(target,games,players); count+=len(games);pc+=len(players)
-        state="complete" if len(pending)==count and not res.get("next_offset") else "partial"
+        state="complete" if len(pending)==count and not res.get("next_offset") else ("failed" if pending and limit and count==0 else "partial")
     except Exception as exc:
         LOG.warning("Detail %s %s stopped: %s",source,league,type(exc).__name__)
         state="failed" if count==0 else "partial"
@@ -422,6 +464,28 @@ def open_sync(target,now):
         LOG.warning("Puck Nightly kept previous: stage=%s reason=%s",stage,reason)
     finally: finish(target,"puck-nightly","nhl",now,state,gcount,pcount)
     return state
+def nba_recent_detail_count(target,now):
+    # Score-only games and empty rosters do not count towards the floor.
+    start=(now.date()-timedelta(days=NBA_DETAIL_LOOKBACK_DAYS)).isoformat()
+    end=(now.date()-timedelta(days=1)).isoformat()
+    with db_session(target) as db:
+        row=db.execute("""SELECT COUNT(*) AS n FROM golden_detail_games g
+            WHERE g.source='dunkapi' AND g.competition='nba'
+              AND g.game_date BETWEEN ? AND ? AND g.source_url<>?
+              AND EXISTS (SELECT 1 FROM golden_detail_players p WHERE p.source=g.source
+                  AND p.competition=g.competition AND p.external_id=g.external_id)""",
+            (start,end,DUNK_SUMMARY_URL)).fetchone()
+        return int(row["n"])
+
+def nba_daily(target,now):
+    from golden_data.nba_play_context import daily, due
+    if not due(target,now) or nba_recent_detail_count(target,now)<NBA_DETAIL_FLOOR:
+        return api_daily(target,"dunkapi","nba",now)
+    advanced=daily(target,now)
+    # Preserve the daily list on advanced days, even on failed/repeated
+    # advanced attempts. The shared persistent quota remains authoritative.
+    return api_daily(target,"dunkapi","nba",now,detail_limit=2 if advanced=="unchanged" else 0)
+
 def sync():
     if os.getenv("GOLDEN_PERSONAL_MODE")!="1": return
     target=os.getenv("GOLDEN_DAY_DATABASE_URL")
@@ -433,10 +497,7 @@ def sync():
     for source,league in (("dunkapi","nba"),("strikerapi",league),("puckapi","nhl")):
         try:
             if source=="dunkapi":
-                from golden_data.nba_play_context import daily, due
-                if due(target,now):
-                    if daily(target,now)=="unchanged": api_daily(target,source,league,now)
-                else: api_daily(target,source,league,now)
+                nba_daily(target,now)
             else: api_daily(target,source,league,now)
         except Exception as exc: LOG.warning("Detailed stage %s %s",source,type(exc).__name__)
 if __name__=="__main__":
@@ -450,4 +511,5 @@ if __name__=="__main__":
     else:
         init_local(a.database)
         print(open_sync(a.database,now))
+
 
