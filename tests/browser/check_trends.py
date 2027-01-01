@@ -147,6 +147,13 @@ def main():
                                 page.locator('[data-workspace-tab="odds"]').click()
                                 expect(page.locator("#props-panel")).to_be_visible()
                                 expect(page.locator("#filters")).to_be_hidden()
+                                # The exact fixture query must not borrow an adjacent
+                                # game's line, even if the teams coincide.
+                                response=context.request.get(url+"props",params={"home":"Alpha","away":"Beta","start":tomorrow.isoformat()})
+                                assert response.ok and len(response.json()["rows"])==1
+                                assert response.json()["rows"][0]["line"]==5.5
+                                response=context.request.get(url+"props",params={"home":"Alpha","away":"Beta","start":(tomorrow+timedelta(minutes=10)).isoformat()})
+                                assert response.ok and response.json()["rows"]==[]
                                 page.locator('[data-workspace-tab="intelligence"]').click()
                                 expect(page.locator("#intelligence a")).to_have_count(3)
                                 expect(page.locator("#props-panel")).to_be_hidden()
@@ -347,6 +354,7 @@ def main():
                         finally:browser.close()
                 finally:server.shutdown();thread.join(timeout=5);server.server_close()
 if __name__=="__main__":main()
+
 
 
 
