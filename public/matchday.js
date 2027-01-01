@@ -938,3 +938,160 @@ const goldenTracker = (() => {
     });
   });
 })();
+
+// Manual observations stay separate from provider data and the match model.
+(function(){
+  "use strict";
+  const panel=document.getElementById("nbaFollow");
+  if(!panel)return;
+  const get=id=>document.getElementById("follow"+id);
+  const metrics=["Puntos","Rebotes","Asistencias","Triples","PRA"];
+  const fields=["Name","State","Quarter","Clock","Min","Total","Fouls","Metric","Goal"];
+  metrics.forEach((title,i)=>{
+    get("Metric").add(new Option(title,String(i)));
+    if(i===4)return;
+    const label=document.createElement("label"),input=document.createElement("input");
+    label.textContent=title;
+    input.type="number";
+    input.min="0";
+    input.max="150";
+    input.placeholder="Sin dato";
+    input.id="followStat"+i;
+    fields.push("Stat"+i);
+    label.append(input);
+    get("Stats").append(label);
+  });
+  const key="golden:nba:manual:v1",list=get("List");
+  let records=[];
+  try{
+    const data=JSON.parse(sessionStorage.getItem(key));
+    if(Array.isArray(data))records=data.filter(r=>r&&typeof r.Name==="string"&&Array.isArray(r.log)&&r.log.every(x=>typeof x==="string"));
+  }catch{}
+  function options(index){
+    list.length=1;
+    records.forEach((r,i)=>list.add(new Option(r.Name,String(i))));
+    list.value=index;
+  }
+  function line(root,str){
+    const p=document.createElement("p");
+    p.textContent=str;
+    root.append(p);
+  }
+  function load(index,label="",base=""){
+    options(index);
+    const r=records[index]||{Name:label,State:"Sin confirmar",Metric:"0",Goal:"20",base,log:[]};
+    fields.forEach(id=>get(id).value=r[id]??"");
+    get("Name").readOnly=index!=="";
+    get("Base").textContent=r.base||"";
+    get("Message").textContent="";
+    get("Log").replaceChildren();
+    r.log.forEach(x=>line(get("Log"),x));
+    draw();
+  }
+  const value=id=>get(id).value===""?null:get(id).valueAsNumber;
+  const fmt=n=>n.toLocaleString("es-CO",{maximumFractionDigits:1});
+  function draw(){
+    const box=get("Result");
+    box.replaceChildren();
+    const invalid=fields.find(id=>!get(id).validity.valid);
+    if(invalid){
+      line(box,"Revisa el campo "+get(invalid).parentElement.firstChild.textContent+".");
+      return;
+    }
+    const min=value("Min"),total=value("Total"),fouls=value("Fouls"),goal=value("Goal");
+    const stats=[0,1,2,3].map(i=>value("Stat"+i));
+    if(stats[3]!=null&&stats[0]!=null&&3*stats[3]>stats[0]){
+      line(box,"Los triples anotados superan los puntos registrados.");
+      return;
+    }
+    stats.push(stats.slice(0,3).includes(null)?null:stats[0]+stats[1]+stats[2]);
+    const idx=Number(get("Metric").value),current=stats[idx];
+    if(current==null||goal==null){
+      line(box,idx===4?"Completa puntos, rebotes, asistencias y objetivo para calcular PRA.":"Ingresa el valor observado y el objetivo. Usa 0 solo si lo confirmaste.");
+      return;
+    }
+    const quarter=Number(get("Quarter").value),clock=get("Clock").value.trim();
+    let remaining=null;
+    if(quarter||clock){
+      if(!quarter||!(/^(?:[0-9]|0[0-9]|1[01]):[0-5][0-9]$|^12:00$/).test(clock)){
+        line(box,"Indica cuarto y reloj de 0:00 a 12:00, o deja ambos vacíos.");
+        return;
+      }
+      const [m,s]=clock.split(":").map(Number);
+      remaining=(4-quarter)*12+m+s/60;
+      if(min!=null&&min>48-remaining+0.05){
+        line(box,"Los minutos jugados exceden el tiempo transcurrido.");
+        return;
+      }
+    }
+    const end=remaining===0||get("State").value==="Finalizado"||fouls===6||min===48;
+    if(!end&&total!=null&&min!=null&&total<min){
+      line(box,"Los minutos previstos deben cubrir los ya jugados.");
+      return;
+    }
+    line(box,metrics[idx]+" · "+current+" / "+goal+" · "+(current>=goal?"Objetivo alcanzado":end?"Objetivo sin alcanzar":"Faltan "+(goal-current)));
+    const bar=document.createElement("progress");
+    bar.max=goal;
+    bar.value=Math.min(current,goal);
+    bar.setAttribute("aria-label","Avance del objetivo");
+    box.append(bar);
+    if(fouls>=5)line(box,fouls===6?"Seis faltas · Proyección detenida.":"Cinco faltas · Riesgo de jugar menos minutos.");
+    if(!end){
+      if(min==null||total==null)line(box,"Añade minutos jugados y previstos para estimar el cierre.");
+      else{
+        const left=Math.min(total-min,remaining??48);
+        if(left<total-min)line(box,"Previsión limitada por el reloj del partido.");
+        line(box,fmt(left)+" min por jugar según tu previsión.");
+        if(min<6)line(box,"Muy temprano para extrapolar.");
+        else line(box,"Al ritmo actual · "+fmt(current*(min+left)/min)+" al cierre");
+        if(left>0&&current<goal)line(box,"Ritmo necesario · "+fmt((goal-current)/left)+" por minuto");
+      }
+    }
+    return (quarter?"C"+quarter+" "+clock+" · ":"")+(min==null?"—":fmt(min))+" min · "+get("State").value+" · "+stats.map(x=>x??"—").join(" / ")+" · PTS / REB / AST / 3PM / PRA";
+  }
+  panel.addEventListener("input",e=>{
+    if(e.target===list)return;
+    if(e.target===get("Name"))get("Base").textContent="";
+    get("Message").textContent="Cambios sin guardar";
+    draw();
+  });
+  list.onchange=()=>load(list.value);
+  get("New").onclick=()=>load("");
+  get("Save").onclick=()=>{
+    const summary=draw(),name=get("Name").value.trim();
+    if(!name||!summary){
+      get("Message").textContent=!name?"Indica jugador y partido.":"Revisa los datos antes de guardar.";
+      return;
+    }
+    const index=list.value===""?records.length:Number(list.value);
+    if(records[index]&&records[index].Name!==name){
+      get("Message").textContent="Usa Otro jugador para separar los registros de cada partido.";
+      return;
+    }
+    if(records.some((r,i)=>i!==index&&r.Name===name)){
+      get("Message").textContent="Ya existe. Selecciónalo en Seguimiento.";
+      return;
+    }
+    const time=new Date().toLocaleTimeString("es-CO",{timeZone:"America/Bogota",hour12:false});
+    records[index]={...Object.fromEntries(fields.map(id=>[id,get(id).value])),Name:name,base:get("Base").textContent,
+      log:[time+" COL · "+summary,...(records[index]?.log||[])].slice(0,20)};
+    load(String(index));
+    try{
+      sessionStorage.setItem(key,JSON.stringify(records));
+      get("Message").textContent="Guardado en esta pestaña · Últimos 20 cortes";
+    }catch{get("Message").textContent="Solo en memoria. Se pierde al actualizar."}
+  };
+  document.querySelectorAll(".followPick").forEach(btn=>{
+    btn.hidden=false;
+    btn.onclick=()=>{
+      const {label,minutes,count}=btn.dataset;
+      const index=records.findIndex(r=>r.Name===label);
+      load(index<0?"":String(index),label,"Media histórica · "+minutes+" min en "+count+" partidos. No es una proyección.");
+      panel.open=true;
+      panel.scrollIntoView({block:"start"});
+      get("State").focus({preventScroll:true});
+    };
+  });
+  load(records.length?"0":"");
+  panel.hidden=false;
+})();
