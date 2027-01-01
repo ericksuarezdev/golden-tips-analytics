@@ -1095,3 +1095,71 @@ const goldenTracker = (() => {
   load(records.length?"0":"");
   panel.hidden=false;
 })();
+
+(function(){
+  "use strict";
+  const panel=document.getElementById("nbaLive");
+  if(!panel)return;
+  const refresh=document.getElementById("liveRefresh"),out=document.getElementById("liveGames");
+  const status=document.getElementById("liveStatus");
+  const time=stamp=>new Date(stamp).toLocaleTimeString("es-CO",{timeZone:"America/Bogota",hour12:false});
+  function add(parent,tag,value){
+    const el=document.createElement(tag);
+    el.textContent=value??"—";
+    parent.append(el);
+    return el;
+  }
+  function show(game){
+    const section=add(out,"section","");
+    const score=game.teams.map((t,i)=>t+" "+(game.scores[i]??"—")).join(" · ");
+    add(section,"h3",score);
+    const period=game.period>4?"Prórroga "+(game.period-4):"C"+(game.period??"—");
+    add(section,"small",period+" · "+(game.clock??"Reloj sin dato")+" · Marcador "+time(game.stamp)+" COL");
+    if(!game.players.length){
+      add(section,"p","Sin estadísticas individuales recientes verificadas.");
+      if(game.withheld||out.childElementCount>1||out.dataset.multiple==="yes"){
+        const btn=add(section,"button","Consultar este partido · 2 créditos");
+        btn.type="button";
+        btn.onclick=()=>query(game.id);
+      }
+      return;
+    }
+    add(section,"small","Jugadores a las "+time(game.captured)+" COL · — sin dato");
+    for(const team of game.teams){
+      const players=game.players.filter(p=>p.team===team);
+      if(!players.length)continue;
+      const table=add(section,"table","");
+      const head=table.createTHead().insertRow();
+      for(const name of [team,"MIN","PTS","REB","AST","3P","F"])add(head,"th",name).scope="col";
+      const body=table.createTBody();
+      for(const player of players){
+        const tr=body.insertRow();
+        add(tr,"th",player.name).scope="row";
+        for(const key of ["minutes","pts","reb","ast","tpm","pf"])add(tr,"td",player[key]);
+      }
+    }
+  }
+  async function query(id){
+    if(refresh.disabled)return;
+    refresh.disabled=true;
+    status.textContent="Consultando la jornada…";
+    out.replaceChildren();
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
+    try{
+      const response=await fetch("/signals/nba/live",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify(id?{game_id:id}:{}),signal:controller.signal});
+      const data=await response.json();
+      if(!response.ok){status.textContent=data.error||"Consulta no disponible.";return}
+      out.dataset.multiple=data.games.length>1?"yes":"no";
+      status.textContent=data.games.length?"Datos provisionales · Corte de la consulta":"Sin partidos en vivo con datos recientes verificados.";
+      data.games.forEach(show);
+    }catch{
+      status.textContent="No se pudo consultar DunkAPI. Puedes usar el registro manual.";
+    }finally{
+      clearTimeout(timer);
+      refresh.disabled=false;
+    }
+  }
+  refresh.onclick=()=>query();
+  panel.hidden=false;
+})();
