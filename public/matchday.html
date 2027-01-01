@@ -261,6 +261,8 @@ h3{font:750 17px/1.3 Manrope,system-ui,sans-serif;letter-spacing:-.025em;margin:
 {% if league=="nba" and golden_home|default('/') == '/signals/home/' %}
 <section class="nba-preview" aria-label="Estadísticas antes del partido">
 <h3>Previa NBA · Equipos y jugadores</h3>
+<p><a href="https://www.nba.com/players/injury-report" target="_blank" rel="noopener noreferrer">Consultar parte oficial de la NBA ↗</a></p>
+<p>Comprueba el rival, la fecha y la hora del informe. Los cambios de disponibilidad aún no se incorporan a la simulación.</p>
 {% if g.player_preview %}
 <p>Fuente: <a href="https://sportscore.com/">SportScore</a> · Últimos 5 partidos observados por equipo o jugador. {% if g.preview_captured %}Captura UTC: {{ g.preview_captured }}.{% endif %}</p>
 <p>Histórico, no alineaciones confirmadas. Minutos jugados, no proyectados. Ausencias y zonas de triple solo cuando exista evidencia independiente.</p>
