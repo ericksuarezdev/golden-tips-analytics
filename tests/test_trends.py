@@ -122,7 +122,7 @@ class TrendsTests(unittest.TestCase):
         self.assertEqual(cat["archive_state"],"empty")
         self.assertEqual(cat["entities"],[])
         self.assertTrue(cat["partial"])
-    def nba_cache(self,age=1,portrait_name=None):
+    def nba_cache(self,age=1,portrait_name=None,player_games=1):
         players=[{"name":"Player "+str(i),"team":"Team A","team_key":"a","pts":20,"ast":4,
                   "reb":5,"tpm":2,"fgm":8,"fga":15,"tpa":5,"minutes":32} for i in range(5)]
         players += [{"name":"Player "+str(i),"team":"Team B","team_key":"b","pts":18,"ast":3,
@@ -136,6 +136,9 @@ class TrendsTests(unittest.TestCase):
                 "start":"2026-12-25T23:00:00+00:00","score":[110,105],"status":"finished"},
                {"id":"g3","home":"Team A","away":"Team B","home_key":"a","away_key":"b",
                 "start":(NOW+timedelta(hours=2)).isoformat(),"status":"upcoming"}]
+        for i in range(player_games-1):
+            games.append({**games[0],"id":f"extra-{i}",
+                          "start":(NOW-timedelta(days=i+4)).isoformat()})
         with db_session(self.target) as db:
             db.execute("INSERT INTO model_cache VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET updated=excluded.updated,data=excluded.data",
                        ("gd-supplemental-v1-sportscore-nba-data",(NOW-timedelta(hours=age)).isoformat(),json.dumps({"games":games,"partial":True})))
@@ -176,6 +179,12 @@ class TrendsTests(unittest.TestCase):
         self.assertIsNone(t.board_sample(incomplete,10,"over","8/10"))
         self.assertIsNone(t.board_sample(rows,10,"under","4/5"))
         self.assertLess(sample[1]["streak"]["current"],18)
+        checks=t.board_window_checks(incomplete[:12],10,"over")
+        self.assertEqual([c["window"] for c in checks],[5,10,20])
+        self.assertTrue(all(not c["complete"] and not c["qualified"] for c in checks))
+        self.assertEqual(checks[2]["games"],12)
+        self.assertEqual(checks[2]["observed"],11)
+        self.assertIsNone(checks[2]["values"][-1])
 
     def test_board_filter_precedes_limit_and_uses_next_day(self):
         games=[]
@@ -190,7 +199,11 @@ class TrendsTests(unittest.TestCase):
         with db_session(self.target) as db:
             db.execute("INSERT INTO model_cache VALUES (?,?,?)",("gd-supplemental-v1-sportscore-nba-data",NOW.isoformat(),json.dumps({"games":games})))
         args=(self.target,"nba-recent","player","pts","game",10.5,"over",NOW,1)
-        self.assertEqual(len(t.day_board(*args)["cards"]),60)
+        for legacy in ("all","3","5"):
+            legacy_result=t.day_board(*args,pattern=legacy)
+            self.assertEqual(legacy_result["pattern"],"qualified")
+            self.assertEqual(legacy_result["total"],1)
+            self.assertEqual(legacy_result["cards"][0]["label"],"Z Qualified")
         for pattern,window,hits in [("4/5",5,4),("8/10",10,8),("18/20",20,18),("qualified",20,18)]:
             r=t.day_board(*args,pattern=pattern)
             self.assertEqual(r["total"],1)
@@ -198,10 +211,12 @@ class TrendsTests(unittest.TestCase):
             card=r["cards"][0]
             self.assertEqual((card["label"],card["window"],card["summary"]["hits"]),("Z Qualified",window,hits))
             self.assertEqual(len(card["values"]),window)
+            self.assertEqual([(c["window"],c["hits"],c["qualified"]) for c in card["window_checks"]],
+                             [(5,4,True),(10,8,True),(20,18,True)])
         with self.assertRaises(ValueError): t.day_board(*args,pattern="100/100")
 
     def test_daily_board_reuses_attributed_local_player_portraits(self):
-        self.nba_cache(portrait_name="Stephen Curry")
+        self.nba_cache(portrait_name="Stephen Curry",player_games=5)
         r=t.day_board(self.target,"nba-recent","player","pts","game",14.5,"over",NOW)
         cards={c["label"]:c for c in r["cards"]}
         self.assertEqual(cards["Stephen Curry"]["portrait"]["url"],"/signals/portraits/curry.jpg")
