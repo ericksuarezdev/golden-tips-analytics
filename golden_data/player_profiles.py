@@ -41,6 +41,12 @@ PORTRAITS = {
     'victor wembanyama': ('victor-wembanyama.jpg', 'Frenchieinportland', 'CC BY 4.0', 'Victor_Wembanyama_San_Antonio_Spurs_2024.jpg'),
     'zion williamson': ('zion-williamson.jpg', 'Erik Drost', 'CC BY 2.0', 'Zion_Williamson_2020_(cropped).jpg'),
 }
+# Local editorial artwork, reviewed against the original source and license.
+PORTRAITS_BY_SPORT = {"nba": PORTRAITS, "football": {}, "euroleague": {}, "nfl": {},
+                      "nhl": {}, "mlb": {}, "tennis": {}, "table_tennis": {}}
+ARTWORK = {("nba", "cooper flagg"): "art-cooper-flagg.jpg",
+           ("nba", "nikola jokic"): "art-jokic.jpg"}
+
 ZONES = ("restricted_area","paint","midrange","corner_3","above_break_3")
 PROFILE_METRICS = ("pts","reb","ast","tpm","oreb","dreb","minutes","pra")
 RATE_METRICS = ("pts","reb","ast","tpm","oreb","dreb","stl","blk","tov","pra")
@@ -58,15 +64,20 @@ def participation(pid, present, absent):
         return "a"
     return "u"
 
-def portrait(name):
+def portrait(name, sport="nba"):
     key = "".join(c for c in unicodedata.normalize("NFKD",name.casefold()) if not unicodedata.combining(c))
-    entry=PORTRAITS.get(key)
+    entry=PORTRAITS_BY_SPORT.get(sport, {}).get(key)
     if not entry: return None
     file,author,lic,source=entry
-    return {"url":"/signals/portraits/"+file,"author":author,"license":lic,
+    result={"url":"/signals/portraits/"+file,"author":author,"license":lic,
             "source":"https://commons.wikimedia.org/wiki/File:"+source,
             "license_url":("https://creativecommons.org/publicdomain/zero/1.0/" if lic=="CC0" else
                 "https://creativecommons.org/licenses/"+("by-sa/" if "SA" in lic else "by/")+lic.split()[-1]+"/")}
+    art=ARTWORK.get((sport, key))
+    if art:
+        result["illustration"]={"url":"/signals/portraits/"+art, "kind":"ai-editorial",
+                                "disclosure":"Ilustración IA no oficial, adaptada de la foto atribuida."}
+    return result
 
 def shooting_summary(rows):
     """Per-type box-score sample. Missing pairs remain unavailable, not zero.
@@ -294,3 +305,4 @@ def profile(target,scope,entity,metric,window,venue,opponent,season,min_minutes,
             "groups":{key:group(rows,metric,line,direction,scope,entity,rosters) for key,rows in groups.items()} if teammate else None,
             "pair_groups":{key:group(rows,metric,line,direction,scope,entity,rosters) for key,rows in pairs.items()} if pairs is not None else None,
             "events":overall["events"],"credit":t.CREDITS[t.SOURCES[scope][1]],"min_minutes":min_minutes}
+
