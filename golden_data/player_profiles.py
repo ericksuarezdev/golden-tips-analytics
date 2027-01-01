@@ -1,6 +1,7 @@
 """Owner-only NBA profiles. Derived observations, never raw provider records."""
 from collections import Counter, defaultdict
-from statistics import mean
+from datetime import date
+from statistics import mean, median, pstdev
 import json
 import unicodedata
 
@@ -141,6 +142,7 @@ def productivity(rows):
         total=sum(v for v,_ in observed)
         result[metric]={"games":games,"minutes":minutes if games else None,
                         "per_game":total/games if games else None,
+                        "per_minute":total/minutes if games else None,
                         "per36":36*total/minutes if games else None,
                         "small_sample":bool(games and (games<RATE_MIN_GAMES or minutes<RATE_MIN_MINUTES))}
     return result
@@ -152,8 +154,12 @@ def event_context(rows,scope,entity,rosters):
             "assists_total":0,"unmapped_assists":0,"rebounds_linked":0,"rebounds_total":0}
     if scope!="nba-dunk":
         return events
+    changes={"starting":[],"bench":[]}
     for g,team,p in rows:
         e=g.get("metrics",{}).get("nba_events_v1",{}).get(entity,{})
+        clock=e.get("first_q1_change")
+        if type(clock) is int and 0<=clock<=720 and type(p.get("starter")) is bool:
+            changes["starting" if p["starter"] else "bench"].append(clock)
         if e.get("zones") is not None:
             events["shot_games"]+=1
             for zone,stat in e["zones"].items():
@@ -182,12 +188,94 @@ def event_context(rows,scope,entity,rosters):
             events["rebounds_total"]+=reb
             for zone,n in e["rebound_context"].items():
                 events["rebound_context"][zone]=events["rebound_context"].get(zone,0)+n
+    events["rotations"]={role:{"n":len(times),"clock":round(median(times)) if len(times)>=3 else None}
+                         for role,times in changes.items()}
     return events
+
+def calendar_context(target,scope,now,cache):
+    """Same-source team scores only. Never use the game being analyzed."""
+    index=defaultdict(dict)
+    if scope=="nba-recent":
+        for g in (cache or {}).get("games",[]):
+            if g["status"]!="finished" or t.iso(g["start"])>=now:
+                continue
+            day=t.iso(g["start"]).astimezone(t.BOG).date()
+            score=g.get("score")
+            if isinstance(score,list) and len(score)==2:
+                index[g["home_key"]][day]=t.num(score[1])
+                index[g["away_key"]][day]=t.num(score[0])
+    else:
+        today=t.date_local(now)
+        with db_session(target) as db:
+            games=db.execute("""SELECT game_date,home_team,away_team,home_score,away_score
+                FROM golden_detail_games WHERE source='dunkapi' AND competition='nba'
+                AND game_date BETWEEN ? AND ?""",
+                (t.history_start(today,"nba").isoformat(),today.isoformat())).fetchall()
+        for g in games:
+            day=date.fromisoformat(g["game_date"])
+            index[g["home_team"]][day]=g["away_score"]
+            index[g["away_team"]][day]=g["home_score"]
+    return index
+
+
+def enrich(rows,index):
+    """Compute context before venue, minutes, H2H or teammate filtering."""
+    past=defaultdict(list)
+    result=[]
+    seen=set()
+    for g,team,p in sorted(rows,key=lambda row:row[0]["day"]):
+        minutes=valid_minutes(t.val(p,"minutes"))
+        if g["id"] in seen or minutes is None or team not in (g["home_key"],g["away_key"]):
+            continue
+        seen.add(g["id"])
+        day=date.fromisoformat(g["day"])
+        start=date(day.year if day.month>=7 else day.year-1,7,1)
+        opponent=g["away_key"] if team==g["home_key"] else g["home_key"]
+        dates=index.get(team,{})
+        prior=max((d for d in dates if start<=d<day),default=None)
+        allowed=index.get(opponent,{})
+        previous=sorted((d for d in allowed if start<=d<day and (day-d).days<=30),reverse=True)[:5]
+        defense=None
+        if len(previous)==5 and all(allowed[d] is not None and 0<allowed[d]<=300 for d in previous):
+            defense=mean(allowed[d] for d in previous)
+        recent=[m for d,m in past[team,start] if d<day and (day-d).days<=30][-5:]
+        drop=minutes<=0.8*median(recent) if len(recent)==5 else None
+        past[team,start].append((day,minutes))
+        result.append(({**g,"gap":(day-prior).days if prior else None,
+                        "allowed5":defense,"drop20":drop},team,p))
+    return result
+
+
+def patterns(rows,series,line,direction):
+    values=[r["value"] for r in series if t.num(r["value"]) is not None]
+    by_id={r["id"]:r for r in series}
+    def split(matches):
+        subset=[by_id[g["id"]] for g,_,p in rows if matches(g,p)]
+        s=t.summary(subset,line,direction)
+        return {key:s[key] for key in ("observed","mean","hits","resolved","minutes")}
+    drops=[g["drop20"] for g,_,_ in rows if g.get("drop20") is not None]
+    reference=rows[0][0].get("allowed5") if rows else None
+    similar=split(lambda g,p:g["id"]!=rows[0][0]["id"] and
+                  g.get("allowed5") is not None and abs(g["allowed5"]-reference)<=3) if reference is not None else None
+    attempts=[t.shooting_context(p) for _,_,p in rows]
+    matched=[s for s in attempts if s["two"] and s["three"]]
+    return {"spread":pstdev(values) if len(values)>1 else None,
+            "drop_games":len(drops),"drops":sum(drops),
+            "back_to_back":split(lambda g,p:g.get("gap")==1),
+            "one_day_gap":split(lambda g,p:g.get("gap")==2),
+            "long_gap":split(lambda g,p:3<=(g.get("gap") or 0)<=7),
+            "starting":split(lambda g,p:p.get("starter") is True),
+            "bench":split(lambda g,p:p.get("starter") is False),
+            "allowed5":reference,"similar":similar,
+            "mix_games":len(matched),"three":sum(s["three"][1] for s in matched),
+            "field":sum(s["field"][1] for s in matched)}
+
 
 def group(rows,metric,line,direction,scope,entity,rosters):
     vals={k:[t.val(p,k) for g,team,p in rows if t.val(p,k) is not None] for k in PROFILE_METRICS}
     series=t.result_rows(rows,metric,"game","player","nba")
     return {"games":len(rows),"stats":{k:{"mean":mean(v) if v else None,"n":len(v)} for k,v in vals.items()},
+            "patterns":patterns(rows,series,line,direction),
             "shooting":shooting_summary(rows),"productivity":productivity(rows),
             "events":event_context(rows,scope,entity,rosters),
             "summary":t.summary(series,line,direction),"series":[{k:r[k] for k in ("day","opponent","minutes","value","venue","score","team","shooting","parts")} for r in series[:40]]}
@@ -234,7 +322,10 @@ def profile(target,scope,entity,metric,window,venue,opponent,season,min_minutes,
     if window=="h2h" and not opponent: raise ValueError("Selecciona rival")
     if teammate==entity or teammate2==entity or (teammate2 and (not teammate or teammate2==teammate)):
         raise ValueError("Selecciona compañeros distintos")
-    raw=t.base_rows(target,scope,"player",entity,now)
+    cache=t.cache_for(target,scope,now) if scope=="nba-recent" else None
+    raw=t.base_rows(target,scope,"player",entity,now,cache=cache)
+    if raw:
+        raw=enrich(raw,calendar_context(target,scope,now,cache))
     eligible=[]; seen=set()
     for g,team,p in sorted(raw,key=lambda r:(r[0]["day"],r[0]["id"]),reverse=True):
         m=valid_minutes(t.val(p,"minutes"))
@@ -299,6 +390,11 @@ def profile(target,scope,entity,metric,window,venue,opponent,season,min_minutes,
                 second=participation(teammate2,participants[gid],dnp[gid])
                 pairs["pair_"+first+second].append(row)
     overall=group(raw,metric,line,direction,scope,entity,rosters)
+    if teammate and not teammate2:
+        started=[row for row in groups["with"] if any(
+            pid==teammate and stats.get("starter") is True
+            for pid,_,stats in rosters[row[0]["id"],row[1]])]
+        overall["peer_starts"]=t.summary(t.result_rows(started,metric,"game","player","nba"),line,direction)
     return {"name":player_name,"teams":sorted(teams),"portrait":portrait(player_name) if player_name else None,
             "all":overall,"teammates":options,"suggested_teammate":suggested,
             "cohort_min_games":COHORT_MIN_GAMES,"selected":teammate,"selected2":teammate2,

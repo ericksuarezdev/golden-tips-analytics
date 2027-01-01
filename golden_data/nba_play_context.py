@@ -22,6 +22,7 @@ def normalize(game_id,payload,players):
     zones=defaultdict(lambda:defaultdict(lambda:{"attempts":0,"made":0}))
     field=defaultdict(Counter); assists=defaultdict(Counter); rebound=defaultdict(Counter)
     missing=Counter()
+    changes={}
     seqs=set(); previous=None
     for p in plays:
         seq=p.get("seq")
@@ -29,6 +30,13 @@ def normalize(game_id,payload,players):
             raise ValueError("invalid play identity/order")
         seqs.add(seq)
         pid=p.get("player_id"); shot=p.get("shot"); zone=None
+        if str(p.get("type_id"))=="584":
+            other=p.get("player2_id")
+            period,clock=p.get("period"),p.get("clock_seconds")
+            if (pid in roster and other in roster and pid!=other and roster[pid][0]==roster[other][0]
+                    and type(period) is int and period==1 and type(clock) is int and 0<=clock<=720):
+                for player in (pid,other):
+                    changes.setdefault(player,clock)
         if pid in roster and isinstance(shot,dict) and shot.get("points_attempted") in (2,3):
             points=shot["points_attempted"]; made=shot.get("made"); zone=shot.get("zone")
             if type(made) is not bool: raise ValueError("invalid shot")
@@ -56,6 +64,8 @@ def normalize(game_id,payload,players):
     for pid,(_,stats) in roster.items():
         f=field[pid]; a=assists[pid]; r=rebound[pid]
         item={}
+        if pid in changes and type(stats.get("starter")) is bool:
+            item["first_q1_change"]=changes[pid]
         if all(type(stats.get(key)) in (int,float) and stats[key]==f[k] for key,k in (("fga","attempted"),("fgm","made"),("tpa","three_attempted"),("tpm","three_made"))) and not missing[pid]:
             item["zones"]=dict(zones[pid])
         if type(stats.get("ast")) in (int,float) and sum(a.values())==stats["ast"]:

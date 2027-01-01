@@ -18,7 +18,7 @@ with sync_playwright() as p:
  calls=[]
  def respond(route):
   calls.append(route.request.post_data_json)
-  route.fulfill(json=dict(games=[dict(teams=["AAA","BBB"],scores=[0,7],period=2,clock="5:30",stamp="2027-01-01T01:00:00Z",captured="2027-01-01T01:00:00Z",players=[dict(team="AAA",name="Test",pts=0,reb=None)])]))
+  route.fulfill(json=dict(games=[dict(teams=["AAA","BBB"],scores=[0,7],period=2,clock="5:30",stamp="2027-01-01T01:00:00Z",captured="2027-01-01T01:00:00Z",players=[dict(team="AAA",name="Test",pts=0,reb=None,field=[0,2])])]))
  page.route("**/signals/nba/live",respond)
  assert not calls
  page.click("#liveRefresh")
@@ -26,6 +26,18 @@ with sync_playwright() as p:
  assert calls==[{}]
  assert page.locator("#liveGames td").all_text_contents()[1:3]==["0","—"]
  assert page.evaluate("document.querySelector('#nbaLive').scrollWidth<=document.querySelector('#nbaLive').clientWidth")
+ assert "Campo 0/2" in page.text_content("#liveGames")
+ page.clock.install()
+ page.click("#liveBurst")
+ page.click("#liveBurst")
+ page.clock.fast_forward(31000)
+ assert len(calls)==1
+ page.click("#liveBurst")
+ for _ in range(2):
+  page.clock.fast_forward(31000)
+  page.wait_for_selector("#liveBurst",state="visible")
+ page.clock.fast_forward(31000)
+ assert len(calls)==3
  page.evaluate("document.querySelector('.followPick').click()")
  def f(k,v):page.fill('#follow'+k,str(v))
  def result():return page.inner_text('#followResult')

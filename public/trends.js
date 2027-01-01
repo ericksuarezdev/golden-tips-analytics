@@ -433,9 +433,55 @@
    input.oninput=draw;draw();
    node(section,"p","Sensibilidad = tasa observada por 36 min × minutos hipotéticos ÷ 36. Supone ritmo constante; no estima el tiempo real de juego, el resultado futuro ni su probabilidad.","profile-note");
  }
+ function paintPatterns(panel,group){
+   const v=group.patterns,s=group.summary;
+   if(!v||!s)return;
+   const metric=metricNames[profileParams.metric]||chosen("metric");
+   const box=node(panel,"details",null,"profile-patterns");
+   node(box,"summary","Regularidad, minutos y rival · "+metric);
+   const note=text=>node(box,"p",text,"profile-note");
+   const row=(label,value)=>{
+     const el=node(box,"div",null,"profile-event-row");
+     node(el,"span",label);node(el,"b",value);
+   };
+   const split=(label,x)=>{
+     if(x?.observed)row(label,fmt(x.mean)+" · n="+x.observed+" · "+(x.resolved?x.hits+"/"+x.resolved:"sin resolver"));
+   };
+   note("Media · partidos con dato · cumplimiento "+(profileParams.direction==="over"?"por encima de ":"por debajo de ")+fmt(Number(profileParams.line))+". Se excluyen empates del último cociente.");
+   row("Cumplimiento histórico",s.resolved?s.hits+"/"+s.resolved+" · "+pct(s.rate):"Sin casos resueltos");
+   row("Desviación estándar",fmt(v.spread)+" · n="+s.observed);
+   row("Mediana y rango",fmt(s.median)+" · "+fmt(s.min)+" a "+fmt(s.max));
+   if(v.field)row("Intentos de campo",pct(1-v.three/v.field)+" dobles · "+pct(v.three/v.field)+" triples · n="+v.field);
+   node(box,"h4","Minutos y rotación");
+   row("Bajó al menos un 20%",v.drop_games?v.drops+"/"+v.drop_games+" · "+pct(v.drops/v.drop_games):"Sin base previa");
+   note("Compara cada actuación con la mediana de las cinco previas observadas en el mismo equipo, dentro de 30 días. La frecuencia no predice la próxima rotación.");
+   split("De titular",v.starting);split("Desde la banca",v.bench);
+   if(!v.starting.observed&&!v.bench.observed)note("Sin titularidad verificada para esta métrica.");
+   for(const [key,label] of [["starting","titular"],["bench","suplente"]]){
+     const r=group.events?.rotations?.[key];
+     if(r?.n)row("Primer cambio como "+label,r.clock==null?"Muestra corta · n="+r.n:
+       "1C "+Math.floor(r.clock/60)+":"+String(r.clock%60).padStart(2,"0")+" · n="+r.n);
+   }
+   note("Primer cambio observado en el primer cuarto. Se muestra la mediana del reloj desde tres partidos con sustituciones y rol verificados.");
+   if(group.peer_starts){
+     const start=group.peer_starts,absent=profileData.groups.without.summary;
+     split("Compañero titular",start);split("Compañero sin jugar",absent);
+     if(Math.min(start.observed,absent.observed)>=5)row("Diferencia de medias",fmt(start.mean-absent.mean));
+     else note("Se necesitan cinco observaciones por grupo para comparar al compañero como titular y sin jugar.");
+   }
+   node(box,"h4","Calendario y defensa");
+   split("Días consecutivos",v.back_to_back);split("Un día entre fechas",v.one_day_gap);split("De 2 a 6 días entre fechas",v.long_gap);
+   note("Días entre partidos observados del equipo. Puede faltar algún encuentro. No mide el descanso personal.");
+   if(v.allowed5!=null){
+     note("Referencia del rival más reciente del grupo: "+fmt(v.allowed5)+" puntos recibidos de media en cinco partidos anteriores de los últimos 30 días.");
+     if(v.similar?.observed)split("Rivales a ±3 puntos",v.similar);
+     else note("Sin otros partidos comparables dentro del grupo.");
+   }else note("Faltan cinco resultados previos del rival en 30 días para comparar defensas.");
+ }
  function paintProfileRates(group){
    const panel=$("profile-role");panel.replaceChildren();
    if(!group)return;
+   paintPatterns(panel,group);
    node(panel,"h4","Productividad por 36 minutos");
    const labels=[["pts","Puntos"],["reb","Rebotes"],["ast","Asistencias"],["tpm","Triples"],
       ["oreb","Reb. ofensivos"],["dreb","Reb. defensivos"],["stl","Robos"],["blk","Tapones"],
@@ -453,7 +499,9 @@
       const v=group.productivity?.[key],row=node(body,"tr");row.dataset.metric=key;
       node(row,"th",label);
       node(row,"td",fmt(v?.per_game));
-      node(row,"td",fmt(v?.per36),"profile-rate-value");
+      const rateCell=node(row,"td");
+      node(rateCell,"span",fmt(v?.per36),"profile-rate-value");
+      if(Number.isFinite(v?.per_minute))node(rateCell,"small",v.per_minute.toLocaleString("es-CO",{maximumFractionDigits:3})+"/min");
       const sample=node(row,"td",v?.games?v.games+"/"+group.games+" PJ":"—");
       if(v?.games){node(sample,"small",fmt(v.minutes)+" min");if(v.small_sample)node(sample,"small","Muestra limitada","profile-rate-small");}
       else node(sample,"small","Sin dato");
