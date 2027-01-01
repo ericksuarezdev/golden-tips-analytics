@@ -42,3 +42,22 @@ class CatalogTests(unittest.TestCase):
             with db_session(target) as db: db.execute("UPDATE model_cache SET data='[]' WHERE name=?",(c.PREFIX+"-00",))
             with self.assertRaises(ValueError): c.luma_rows(target)
             c.luma_rows.cache_clear()
+
+    def test_illustrations_require_id_and_name(self):
+        self.assertEqual(len(c.EDITORIAL),4)
+        for pid,(name,pos) in c.EDITORIAL.items():
+            self.assertEqual(c.editorial_position(dict(pid=pid,name=name)),pos)
+            self.assertIsNone(c.editorial_position(dict(pid=pid,name="wrong")))
+            self.assertIsNone(c.editorial_position(dict(name=name)))
+
+    def test_render_catalog_links_and_assets(self):
+        from flask import Flask, render_template
+        app=Flask(__name__,template_folder=str(Path(__file__).resolve().parents[1]/"public"))
+        app.add_url_rule("/datos/", endpoint="supplemental",view_func=lambda: "")
+        with app.test_request_context():
+            html=render_template("nba_catalog.html",model=True,number=1,pages=1,
+                cards=[dict(display_name="Stephen Curry",editorial="100% 0%",pid="201939",
+                            net=1,offense=2,defense=-1,team="GSW",gp=2,poss=100)])
+            self.assertIn("background-position:100% 0%",html)
+            self.assertIn("ventana=20",html)
+            self.assertIn("jugador=Stephen+Curry",html)

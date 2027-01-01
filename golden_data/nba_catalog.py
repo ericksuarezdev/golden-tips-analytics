@@ -66,6 +66,20 @@ def select_page(rows, query="", page=1, only_played=False, model=True):
     return matches[(page-1)*PAGE_SIZE:page*PAGE_SIZE], len(matches), page, pages
 
 
+# Each original illustration is bound to the verified ID and name in LOKI R2.
+EDITORIAL = {
+    "2544": ("LeBron James", "0% 0%"),
+    "201939": ("Stephen Curry", "100% 0%"),
+    "1641705": ("Victor Wembanyama", "0% 100%"),
+    "1628983": ("Shai Gilgeous-Alexander", "100% 100%"),
+}
+
+
+def editorial_position(row):
+    expected = EDITORIAL.get(row.get("pid"))
+    return expected[1] if expected and row.get("name") == expected[0] else None
+
+
 def decorate(row, model):
     from golden_data.player_profiles import portrait
     name = row["name"] if model else row["player"]
@@ -75,7 +89,7 @@ def decorate(row, model):
     # legacy cards don't have stable IDs.
     art = p if model and row["pid"] in {"203999", "1642843"} and p and p.get("illustration") else None
     # The lookup also checks the reviewed portrait by the exact normalized name.
-    return dict(row, display_name=name, initials="".join(x[0].upper() for x in name.split()[:2] if x), portrait=art)
+    return dict(row, display_name=name, editorial=editorial_position(row) if model else None, initials="".join(x[0].upper() for x in name.split()[:2] if x), portrait=art)
 
 
 def page():
