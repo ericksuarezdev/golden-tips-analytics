@@ -26,6 +26,11 @@ STATUS_KEY = "golden-calendar-bridge-status-v1"
 RECEIPT_PREFIX = "golden-calendar-receipt-v1-"
 MAX_RECEIPT_SIZE = 300000
 COUNT_KEYS = ("eligible", "inserted", "refreshed", "unchanged", "conflicts", "rejected")
+# Rejected raw candidates may be ambiguous or invalid; do not attribute them
+# to a league. Scope counts describe only validated entries reconciled in the
+# canonical events transaction, not the number of observations in the ledger.
+SCOPE_COUNT_KEYS = tuple(key for key in COUNT_KEYS if key != "rejected")
+SCOPE_BY_EVENT = {value: key for key, value in SCOPES.items()}
 
 
 class CalendarLedgerMissing(RuntimeError):
@@ -188,6 +193,8 @@ def reconcile_entries(events_target, entries, rejected):
     """Write only validated identity projections, not scores or forecasts."""
     counts = dict(eligible=len(entries), rejected=rejected, inserted=0,
                   refreshed=0, unchanged=0, conflicts=0)
+    by_scope = {scope: dict.fromkeys(SCOPE_COUNT_KEYS, 0) for scope in SCOPES}
+    counts["scope_counts"] = by_scope
     if not entries:
         return counts
     with db_session(events_target) as db:
@@ -195,6 +202,8 @@ def reconcile_entries(events_target, entries, rejected):
             db.execute("BEGIN IMMEDIATE")
         suffix = " FOR UPDATE" if is_postgres(events_target) else ""
         for e in entries:
+            scope_counts = by_scope[SCOPE_BY_EVENT[(e["sport"], e["league"])]]
+            scope_counts["eligible"] += 1
             values = (e["sport"], e["league"], e["home_team"], e["away_team"],
                       e["start_time"], EVENT_SOURCE, e["external_id"], e["updated_at"])
             inserted = db.execute("""INSERT INTO events
@@ -205,6 +214,7 @@ def reconcile_entries(events_target, entries, rejected):
                 RETURNING id""", values).fetchone()
             if inserted:
                 counts["inserted"] += 1
+                scope_counts["inserted"] += 1
                 continue
             old = db.execute("""SELECT id,sport,league,home_team,away_team,start_time,
                         status,home_score,away_score,result_observed_at,updated_at
@@ -212,6 +222,7 @@ def reconcile_entries(events_target, entries, rejected):
                         (EVENT_SOURCE, e["external_id"])).fetchone()
             if old is None:
                 counts["conflicts"] += 1
+                scope_counts["conflicts"] += 1
                 continue
             try:
                 exact = (all(old[k] == e[k] for k in ("sport", "league", "home_team", "away_team"))
@@ -219,19 +230,23 @@ def reconcile_entries(events_target, entries, rejected):
                 previous = _instant(old["updated_at"]) if old["updated_at"] is not None else None
             except (ValueError, TypeError, OverflowError):
                 counts["conflicts"] += 1
+                scope_counts["conflicts"] += 1
                 continue
             if (not exact or old["status"] != "scheduled"
                     or any(old[k] is not None for k in ("home_score", "away_score", "result_observed_at"))):
                 counts["conflicts"] += 1
+                scope_counts["conflicts"] += 1
                 continue
             if previous is not None and previous >= _instant(e["updated_at"]):
                 counts["unchanged"] += 1
+                scope_counts["unchanged"] += 1
                 continue
             # The row lock (or SQLite write transaction) protects against
             # concurrent result writes. No result/status field is overwritten.
             db.execute("UPDATE events SET updated_at=? WHERE id=?",
                        (e["updated_at"], old["id"]))
             counts["refreshed"] += 1
+            scope_counts["refreshed"] += 1
     return counts
 
 
@@ -249,6 +264,23 @@ def _record_status(target, started, state, counts=None, error_type=None, *, sour
     if counts is not None:
         record["counts"] = {key: counts[key] for key in COUNT_KEYS
                             if type(counts.get(key)) is int and counts[key] >= 0}
+        raw_scopes = counts.get("scope_counts")
+        if isinstance(raw_scopes, dict):
+            scope_counts = {}
+            for scope in SCOPES:
+                values = raw_scopes.get(scope)
+                if not isinstance(values, dict):
+                    continue
+                clean = {key: values[key] for key in SCOPE_COUNT_KEYS
+                         if type(values.get(key)) is int and values[key] >= 0}
+                if (len(clean) == len(SCOPE_COUNT_KEYS)
+                        and clean["eligible"] == sum(clean[key] for key in SCOPE_COUNT_KEYS if key != "eligible")):
+                    scope_counts[scope] = clean
+            # Never present a partial or inconsistent breakdown as complete.
+            if (len(scope_counts) == len(SCOPES)
+                    and all(sum(row[key] for row in scope_counts.values()) == record["counts"].get(key)
+                            for key in SCOPE_COUNT_KEYS)):
+                record["scope_counts"] = scope_counts
     if error_type and error_type.isidentifier() and len(error_type) <= 80:
         record["error_type"] = error_type
     if source_mode in ("ledger", "receipt"):
@@ -316,7 +348,8 @@ def sync():
     except Exception as exc:
         _report_status(status_target, started, "error", error_type=type(exc).__name__)
         raise
-    _report_status(status_target, started, "ok" if counts["eligible"] else "no_candidates", counts)
+    _report_status(status_target, started, "ok" if counts["eligible"] else "no_candidates", counts,
+                   source_mode="ledger")
     log.info("Private calendar bridge eligible=%d inserted=%d refreshed=%d unchanged=%d conflicts=%d rejected=%d",
              *(counts[key] for key in COUNT_KEYS))
     return counts
