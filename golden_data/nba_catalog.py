@@ -68,6 +68,37 @@ def select_page(rows, query="", page=1, only_played=False, model=True):
 
 # Each original illustration is bound to the verified ID and name in LOKI R2.
 EDITORIAL = {
+    "1629627": ("Zion Williamson", "100% 0%"),
+    "203944": ("Julius Randle", "0% 100%"),
+    "1629636": ("Darius Garland", "100% 100%"),
+    "1627734": ("Domantas Sabonis", "0% 0%"),
+    "1627783": ("Pascal Siakam", "100% 0%"),
+    "1630578": ("Alperen Sengun", "0% 100%"),
+    "1629639": ("Tyler Herro", "100% 100%"),
+    "1628401": ("Derrick White", "0% 0%"),
+    "1630559": ("Austin Reaves", "100% 0%"),
+    "1630532": ("Franz Wagner", "0% 100%"),
+    "1630581": ("Josh Giddey", "100% 100%"),
+    "1630217": ("Desmond Bane", "0% 0%"),
+    "1628969": ("Mikal Bridges", "100% 0%"),
+    "202331": ("Paul George", "0% 100%"),
+    "1628386": ("Jarrett Allen", "100% 100%"),
+    "1641718": ("Keyonte George", "0% 0%"),
+    "1630183": ("Jaden McDaniels", "100% 0%"),
+    "1630245": ("Ayo Dosunmu", "0% 100%"),
+    "1630558": ("Davion Mitchell", "100% 100%"),
+    "1642264": ("Stephon Castle", "0% 0%"),
+    "1642846": ("Ace Bailey", "100% 0%"),
+    "1642845": ("VJ Edgecombe", "0% 100%"),
+    "1630700": ("Dyson Daniels", "100% 100%"),
+    "1630170": ("Devin Vassell", "0% 0%"),
+    "1630228": ("Jonathan Kuminga", "100% 0%"),
+    "1631095": ("Jabari Smith Jr.", "0% 100%"),
+    "1629008": ("Michael Porter Jr.", "100% 100%"),
+    "1641708": ("Amen Thompson", "0% 0%"),
+    "1641739": ("Toumani Camara", "100% 0%"),
+    "1630166": ("Deni Avdija", "0% 100%"),
+    "1629675": ("Naz Reid", "100% 100%"),
     "1627759": ("Jaylen Brown", "0% 0%"),
     "1629027": ("Trae Young", "100% 0%"),
     "1626157": ("Karl-Anthony Towns", "0% 100%"),
@@ -99,7 +130,16 @@ EDITORIAL = {
 }
 
 
-SHEETS = {**dict.fromkeys(("1627759","1629027","1626157","1630169"), "06"),
+SHEETS = {
+          **dict.fromkeys(("1629627","203944","1629636"), "08"),
+          **dict.fromkeys(("1627734","1627783","1630578","1629639"), "09"),
+          **dict.fromkeys(("1628401","1630559","1630532","1630581"), "10"),
+          **dict.fromkeys(("1630217","1628969","202331","1628386"), "11"),
+          **dict.fromkeys(("1641718","1630183","1630245","1630558"), "12"),
+          **dict.fromkeys(("1642264","1642846","1642845","1630700"), "13"),
+          **dict.fromkeys(("1630170","1630228","1631095","1629008"), "14"),
+          **dict.fromkeys(("1641708","1641739","1630166","1629675"), "15"),
+          **dict.fromkeys(("1627759","1629027","1626157","1630169"), "06"),
           **dict.fromkeys(("1628389","1627750","203497","203110"), "07"),
           **dict.fromkeys(("1628973","1628378","1630595","1630178"), "04"),
           **dict.fromkeys(("202681","202695","203076","203081"), "05"),
@@ -169,6 +209,29 @@ def arc_rows(target, season):
     return decode_arc(row["data"], season)
 
 
+HAPM = {'hapm-2026-27': '8a38fc939eeedd97f27e6e07a22d0ae1f2e27fb74a22e589bd9c80820070ed15',
+        'hapm-2025-26': 'cf9c9a2764f5a9a0fc2b056afd6e4fb976eb8a702af5700e892121072e8d44d2',
+        'hapm-2024-25': '92268cb072028f192836b4871204405ace5e6f5520cb87e9c9ffcb48220ac000'}
+
+def decode_hapm(raw, source):
+    if hashlib.sha256(raw.encode()).hexdigest() != HAPM[source]:
+        raise ValueError("HAPM checksum mismatch")
+    doc = json.loads(raw)
+    if doc["season"] != source[5:] or doc["version"] != "HAPM v2":
+        raise ValueError("HAPM season mismatch")
+    return [dict(zip(doc["columns"], values, strict=True)) for values in doc["rows"]]
+
+
+def hapm_rows(target, source):
+    from app.db import db_session
+    with db_session(target) as db:
+        row = db.execute("SELECT data FROM model_cache WHERE name=?",
+                         ("gd-luma-hapm-v2-"+source[5:],)).fetchone()
+    if row is None:
+        raise ValueError("missing HAPM season")
+    return decode_hapm(row["data"], source)
+
+
 def page():
     from flask import abort, render_template, request
     from personal_access import personal_mode_enabled
@@ -177,16 +240,17 @@ def page():
     if not personal_mode_enabled():
         abort(404)
     source = request.args.get("source", "model")
-    if source not in ("model", "history", "recent", *ARC):
+    if source not in ("model", "history", "recent", *HAPM, *ARC):
         source = "model"
     recent = source == "recent"
     from golden_data.manual_line import filters, observed, METRICS
     cfg = filters(request.args)
     captured = None
+    hapm = source in HAPM
     arc = source in ARC
     model = source != "history"
     query = request.args.get("q", "")[:80]
-    only_played = not recent and not arc and request.args.get("played") == "1"
+    only_played = not recent and not hapm and not arc and request.args.get("played") == "1"
     page_number = request.args.get("page", 1, type=int)
     target = os.getenv("GOLDEN_DAY_DATABASE_URL") or os.getenv("DATABASE_URL", "")
     rows, error = (), False
@@ -200,7 +264,9 @@ def page():
             if not snapshot:
                 raise ValueError("recent data unavailable")
             captured = ms.dt(snapshot["captured"]).astimezone(ms.BOG).strftime("%d/%m/%Y %H:%M")
-            rows = ms.trend_rows(snapshot["games"], cfg["window"], "all", now)
+            rows = ms.trend_rows(snapshot["games"], cfg["window"], cfg["venue"], now)
+        elif hapm:
+            rows = hapm_rows(target, source)
         elif arc:
             rows = arc_rows(target, source)
         elif model:
@@ -216,7 +282,7 @@ def page():
     subset, count, number, pages = select_page(rows, query, page_number, only_played, model)
     if recent:
         subset = [dict(r, analysis=observed(r["games"],cfg)) for r in subset]
-    return render_template("nba_catalog.html", cfg=cfg, metrics=METRICS, source=source, recent=recent, captured=captured, arc=arc, model=model, query=query, count=count,
+    return render_template("nba_catalog.html", cfg=cfg, metrics=METRICS, source=source, recent=recent, captured=captured, hapm=hapm, arc=arc, model=model, query=query, count=count,
                            total=len(rows), number=number, pages=pages, played=only_played, error=error,
                            cards=[decorate(r, model) for r in subset], luma_source=SOURCE, license_url=LICENSE,
                            historical_source=nba_season_pack.SOURCE, historical_license=nba_season_pack.LICENSE,

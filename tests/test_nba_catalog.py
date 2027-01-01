@@ -44,7 +44,13 @@ class CatalogTests(unittest.TestCase):
             c.luma_rows.cache_clear()
 
     def test_illustrations_require_id_and_name(self):
-        self.assertEqual(len(c.EDITORIAL),28)
+        self.assertEqual(len(c.EDITORIAL),59)
+        slots = {(c.SHEETS.get(pid, "01"), pos) for pid, (_, pos) in c.EDITORIAL.items()}
+        self.assertEqual(len(slots), len(c.EDITORIAL))
+        self.assertEqual(c.SHEETS["1630178"], "04")
+        for sheet, _ in slots:
+            asset = Path(__file__).resolve().parents[1] / "public" / f"nba-golden-{sheet}.webp"
+            self.assertEqual(asset.read_bytes()[8:12], b"WEBP")
         for pid,(name,pos) in c.EDITORIAL.items():
             self.assertEqual(c.editorial_position(dict(pid=pid,name=name)),pos)
             self.assertIsNone(c.editorial_position(dict(pid=pid,name="wrong")))
@@ -126,3 +132,28 @@ class CatalogTests(unittest.TestCase):
             self.assertIn("1/1 (100.0 %)",html)
             self.assertIn("line=2.5",html)
             self.assertIn('class="hit"',html)
+
+class RecentStatsTests(unittest.TestCase):
+    def test_derived_metrics_and_missing_values(self):
+        from golden_data.manual_line import filters, observed
+        sample = dict(pts=15, reb=4, ast=6, fga=11, fgm=6, stl=1, blk=0)
+        for metric, expected in dict(missed=5, stocks=1, pr=19, pa=21, ra=10, pra=25).items():
+            cfg = filters(dict(metric=metric, venue="away"))
+            result = observed([sample, {}, dict(fga=1,fgm=3)], cfg)
+            self.assertEqual((result["mean"], result["n"], cfg["venue"]), (expected,1,"away"))
+        self.assertEqual(filters({"venue":"unknown"})["venue"],"all")
+
+    def test_hapm_does_not_show_forecasts(self):
+        from flask import Flask, render_template
+        for source in c.HAPM:
+            with self.assertRaises(ValueError):
+                c.decode_hapm("{}", source)
+        app = Flask(__name__, template_folder=str(Path(__file__).resolve().parents[1]/"public"))
+        app.add_url_rule("/datos/", endpoint="supplemental", view_func=lambda: "")
+        with app.test_request_context():
+            html = render_template("nba_catalog.html", model=True, hapm=True, source="hapm-2025-26",
+                number=1, pages=1, cards=[dict(display_name="Example", pid="1", net=2,
+                offense=3, defense=-1, team="GSW", poss=123)])
+            self.assertIn("123</strong><small>Posesiones", html)
+            self.assertNotIn("Impacto neto proyectado", html)
+            self.assertIn('value="hapm-2025-26" selected', html)

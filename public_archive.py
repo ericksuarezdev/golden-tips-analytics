@@ -14,7 +14,7 @@ from golden_data.public_update import schedule
 from golden_data.public_api import season, seasons
 from golden_data.multi_source import page as supplemental_page
 from golden_data.open_history import page as history_page
-from golden_data.nba_catalog import page as nba_catalog_page
+from golden_data.nba_catalog import page as nba_catalog_page, SHEETS
 
 ROOT = Path(__file__).resolve().parent
 archive = Flask(__name__, static_folder=None, template_folder="public")
@@ -84,7 +84,7 @@ def page():
 
 @archive.get("/archivo/<path:name>")
 def asset(name):
-    if name in {"nba-golden-01.webp", "nba-golden-02.webp", "nba-golden-03.webp", "nba-golden-04.webp", "nba-golden-05.webp", "nba-golden-06.webp", "nba-golden-07.webp"}:
+    if name in {f"nba-golden-{sheet}.webp" for sheet in {"01", *SHEETS.values()}}:
         return send_from_directory(ROOT / "public", name)
     if name == "golden-mobile.css":
         return send_from_directory(ROOT / "design", name)
@@ -100,4 +100,3 @@ archive.add_url_rule("/archivo/golden-data/seasons", view_func=seasons)
 archive.add_url_rule("/archivo/golden-data/season", view_func=season)
 
 archive.add_url_rule("/archivo/golden-data/references", view_func=reference_finals)
-
