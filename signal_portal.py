@@ -285,7 +285,8 @@ def trends_series():
 @portal.get("/signals/trends/props")
 def trends_props():
     from golden_data.trends import current_props
-    return _trends_action(lambda target, now: {"rows":current_props(target,now),
+    fixture=tuple(request.args.get(k,"") for k in ("home","away","start"))
+    return _trends_action(lambda target, now: {"rows":current_props(target,now,fixture if any(fixture) else None),
                   "credit":"The Odds API · cuotas agregadas autorizadas, no feed bruto."})
 
 
@@ -316,3 +317,4 @@ def trends_player_profile():
         args.get("window","10"),args.get("venue","all"),args.get("opponent",""),args.get("season",""),
         float(args.get("min_minutes","0")),args.get("teammate",""),float(args.get("line","0.5")),
         args.get("direction","over"),now,args.get("teammate2","")))
+
