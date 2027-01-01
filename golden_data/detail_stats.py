@@ -225,6 +225,8 @@ def normalize_api(source,league,payload,now):
         team=id_team[key]
         vals=mapped(p,fields)
         if not vals: continue
+        if source=="dunkapi" and type(p.get("starter")) is bool:
+            vals["starter"]=p["starter"]
         if pid in players: raise ValueError("duplicate player")
         players[pid]=player_record(game,pid,p["name"],team,vals,now)
     if not players: raise ValueError("no validated individual stats")

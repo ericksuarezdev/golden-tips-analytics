@@ -1101,7 +1101,25 @@ const goldenTracker = (() => {
   const panel=document.getElementById("nbaLive");
   if(!panel)return;
   const refresh=document.getElementById("liveRefresh"),out=document.getElementById("liveGames");
-  const status=document.getElementById("liveStatus");
+  const status=document.getElementById("liveStatus"),burst=document.getElementById("liveBurst");
+  let pending=0,scheduled=null,selected=null;
+  const initial=burst.textContent;
+  function stop(){
+    clearTimeout(scheduled);
+    pending=0;
+    burst.textContent=initial;
+  }
+  function schedule(){
+    if(!pending||document.hidden){stop();return}
+    burst.textContent="Detener · "+pending+" actualizaciones pendientes";
+    scheduled=setTimeout(()=>{if(!document.hidden&&pending){pending--;query(selected,true)}else stop()},30000);
+  }
+  burst.onclick=()=>{
+    if(pending){stop();return}
+    if(!refresh.disabled){pending=2;schedule()}
+  };
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)stop()});
+  window.addEventListener("pagehide",stop);
   const time=stamp=>new Date(stamp).toLocaleTimeString("es-CO",{timeZone:"America/Bogota",hour12:false});
   function add(parent,tag,value){
     const el=document.createElement(tag);
@@ -1137,26 +1155,41 @@ const goldenTracker = (() => {
         add(tr,"th",player.name).scope="row";
         for(const key of ["minutes","pts","reb","ast","tpm","pf"])add(tr,"td",player[key]);
       }
+      const shots=players.filter(p=>p.field||p.three||p.free);
+      if(shots.length){
+        const detail=add(section,"details","");
+        add(detail,"summary",team+" · Lanzamientos");
+        const pair=v=>v?v.join("/"):"—";
+        for(const p of shots)add(detail,"small",p.name+" · Campo "+pair(p.field)+" · 3P "+pair(p.three)+" · TL "+pair(p.free));
+      }
     }
   }
-  async function query(id){
+  async function query(id,auto=false){
     if(refresh.disabled)return;
+    if(!auto)stop();
+    selected=id;
+    burst.hidden=true;
     refresh.disabled=true;
     status.textContent="Consultando la jornada…";
-    out.replaceChildren();
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
     try{
       const response=await fetch("/signals/nba/live",{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify(id?{game_id:id}:{}),signal:controller.signal});
       const data=await response.json();
       if(!response.ok){status.textContent=data.error||"Consulta no disponible.";return}
+      out.replaceChildren();
       out.dataset.multiple=data.games.length>1?"yes":"no";
       status.textContent=data.games.length?"Datos provisionales · Corte de la consulta":"Sin partidos en vivo con datos recientes verificados.";
       data.games.forEach(show);
+      if(data.games.length){
+        burst.hidden=false;
+        schedule();
+      }
     }catch{
       status.textContent="No se pudo consultar DunkAPI. Puedes usar el registro manual.";
     }finally{
       clearTimeout(timer);
+      if(burst.hidden)stop();
       refresh.disabled=false;
     }
   }

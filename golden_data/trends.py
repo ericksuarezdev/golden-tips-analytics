@@ -312,12 +312,14 @@ def metric_pair(game,metric,period,sport):
         return [val(game.get("metrics",{}).get(side,{}),metric) for side in ("home","away")]
     return [None,None]
 
-def base_rows(target,scope,mode,entity,now,cache=None):
+def base_rows(target,scope,mode,entity,now,cache=None,calendar_cache=None):
     _,src,sport,league=SOURCES[scope]
     lo=history_start(date_local(now),sport).isoformat(); today=date_local(now).isoformat()
     if src=="sportscore":
         cache=cache if cache is not None else cache_for(target,scope,now)
         if not cache: return []
+        if calendar_cache is not None:
+            calendar_cache["games"]=cache["games"]
         out=[]
         for game in cache["games"]:
             start=iso(game["start"])

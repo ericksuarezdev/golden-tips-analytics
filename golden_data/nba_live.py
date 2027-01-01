@@ -60,6 +60,13 @@ def player(row, teams):
     line = {k: count(stats.get(k, stats.get(alias)), 150) for k, alias in
             (("pts","points"),("reb","rebounds"),("ast","assists"),
              ("tpm","fg3m"),("pf","fouls"))}
+    for made,attempts,key in (("fgm","fga","field"),("tpm","tpa","three"),("ftm","fta","free")):
+        m=count(stats.get(made,stats.get("fg3m") if key=="three" else None))
+        a=count(stats.get(attempts,stats.get("fg3a") if key=="three" else None))
+        if m is not None and a is not None and m<=a:
+            line[key]=[m,a]
+        elif key=="three" and a is not None and m is not None:
+            line["tpm"]=None
     if all(v is None for v in line.values()):
         return None
     return dict(line, name=name.strip()[:80], team=team, minutes=minutes)
@@ -108,7 +115,7 @@ def read(target, gid=None):
         now = datetime.now(timezone.utc)
         for key in (gid, None):
             cached = _cache.get(key)
-            if cached and monotonic()-cached[0] < 60:
+            if cached and monotonic()-cached[0] < 30:
                 games = []
                 for g in cached[1]:
                     if (gid and gid != g["id"]) or age(g["stamp"],now)>600:
