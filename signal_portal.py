@@ -303,8 +303,9 @@ def trends_board():
 
 @portal.get("/signals/portraits/<filename>")
 def player_portrait(filename):
-    from golden_data.player_profiles import PORTRAITS
-    if filename not in {entry[0] for entry in PORTRAITS.values()}: abort(404)
+    from golden_data.player_profiles import PORTRAITS_BY_SPORT, ARTWORK
+    allowed={entry[0] for catalog in PORTRAITS_BY_SPORT.values() for entry in catalog.values()} | set(ARTWORK.values())
+    if filename not in allowed: abort(404)
     return send_from_directory(ROOT / "portraits", filename, conditional=False)
 
 
@@ -317,4 +318,5 @@ def trends_player_profile():
         args.get("window","10"),args.get("venue","all"),args.get("opponent",""),args.get("season",""),
         float(args.get("min_minutes","0")),args.get("teammate",""),float(args.get("line","0.5")),
         args.get("direction","over"),now,args.get("teammate2","")))
+
 

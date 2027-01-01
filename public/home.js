@@ -53,21 +53,22 @@
  const metricNames={pts:"puntos",reb:"rebotes",ast:"asistencias",tpm:"triples",pra:"puntos + rebotes + asistencias (PRA)",score:"goles",corners:"córners",shots:"remates",on_target:"remates a puerta"};
  const metricLine=p=>(p.direction==="over"?"Más de ":"Menos de ")+fmt(Number(p.line))+" "+metricNames[p.metric];
  const approvedPortrait=p=>p&&typeof p.url==="string"&&/^\/signals\/portraits\/[a-z0-9-]+\.jpg$/.test(p.url)&&typeof p.author==="string"&&typeof p.license==="string"&&typeof p.source==="string"&&p.source.startsWith("https://commons.wikimedia.org/wiki/File:")&&typeof p.license_url==="string"&&p.license_url.startsWith("https://creativecommons.org/");
+ const artUrl=p=>approvedPortrait(p)&&p.illustration?.kind==="ai-editorial"&&typeof p.illustration.url==="string"&&/^\/signals\/portraits\/art-[a-z0-9-]+\.jpg$/.test(p.illustration.url)&&p.illustration.url===p.url.replace("/portraits/","/portraits/art-")?p.illustration.url:null;
  function playerPortrait(root,row,credits){
    const frame=add(root,"div",null,"player-portrait");frame.setAttribute("aria-hidden","true");
    add(frame,"span",String(row.label||"").trim().split(/\s+/).slice(0,2).map(w=>w.charAt(0).toUpperCase()).join("")||"—","portrait-initials");
    frame.title="Retrato no disponible";
    const p=row.portrait;if(!approvedPortrait(p))return;
-   const img=add(frame,"img",null,"portrait-pending");img.alt="";img.width=56;img.height=64;img.loading="lazy";img.decoding="async";
-   img.onload=()=>{img.classList.remove("portrait-pending");frame.title="Foto de "+row.label+" · "+p.author+" · "+p.license;};
-   img.onerror=()=>{img.hidden=true;frame.title="Retrato no disponible";};
-   img.src=p.url;
-   if(!credits.has(p.url))credits.set(p.url,{name:row.label,...p});
+   const art=artUrl(p),img=add(frame,"img",null,"portrait-pending");img.alt="";img.width=56;img.height=64;img.loading="lazy";img.decoding="async";
+   img.onload=()=>{img.classList.remove("portrait-pending");frame.title=(img.dataset.illustration==="true"?"Ilustración IA, no oficial de ":"Foto de ")+row.label+" · "+p.author+" · "+p.license;};
+   img.onerror=()=>{if(art&&img.dataset.illustration==="true"){img.dataset.illustration="false";img.src=p.url;}else{img.hidden=true;frame.title="Retrato no disponible";}};
+   img.dataset.illustration=art?"true":"false";img.src=art||p.url;
+   if(!credits.has(p.url))credits.set(p.url,{name:row.label,...p,illustrated:!!art});
  }
  function renderPortraitCredits(credits){
    const details=$("portrait-credits"),list=$("portrait-credit-list");list.replaceChildren();details.hidden=!credits.size;
    for(const p of credits.values()){
-     const li=add(list,"li");add(li,"span",p.name+" · "+p.author+" · ");
+     const li=add(list,"li");add(li,"span",p.name+" · "+(p.illustrated?"Ilustración IA, no oficial · foto base: ":"")+p.author+" · ");
      const src=add(li,"a","Fuente");src.href=p.source;src.target="_blank";src.rel="noopener noreferrer";
      add(li,"span"," · ");const lic=add(li,"a",p.license);lic.href=p.license_url;lic.target="_blank";lic.rel="noopener noreferrer";
    }
@@ -155,5 +156,6 @@
  window.addEventListener("pageshow",()=>{if(view()==="favoritos")renderFavorites();});
  window.addEventListener("storage",e=>{if(e.key==="gta-stars"&&view()==="favoritos")renderFavorites();});
 })();
+
 
 

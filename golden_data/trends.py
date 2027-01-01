@@ -661,13 +661,14 @@ def day_board(target,scope,mode,metric,period,line,direction,now,day_offset=0,ve
                       "window_checks":board_window_checks(eligible,line,direction) if mode=="player" else []})
     cards.sort(key=lambda c:(c["start"],-c["summary"]["observed"],c["label"].casefold(),c["entity"]))
     visible=cards[:60]
-    if sport=="nba" and mode=="player":
-        # Same locally stored, attributed photos as the full private profile.
+    if mode=="player":
+        # Sport-scoped local catalog: identical names cannot inherit NBA art.
         from golden_data.player_profiles import portrait
         for card in visible:
-            card["portrait"]=portrait(card["label"])
+            card["portrait"]=portrait(card["label"],sport)
     return {"day":today.isoformat(),"cards":visible,"total":len(cards),"captured":cache["captured"],
             "comparable":comparable,"pattern":pattern,
             "reason":("Ningún participante cumple el filtro con muestra completa." if comparable and pattern!="all" else "No hay próximos encuentros de esta fecha con datos históricos comparables.") if not cards else "",
             "credit":CREDITS[src]}
+
 

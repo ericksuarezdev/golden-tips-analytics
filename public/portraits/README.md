@@ -40,3 +40,10 @@ Wikimedia Commons source thumbnails retrieved and reviewed 28 December 2026. The
 - scottie-barnes.jpg: All-Pro Reels from District of Columbia, USA; [Scottie Barnes – source file](https://commons.wikimedia.org/wiki/File:Scottie_Barnes,_Wizards_vs_Raptors_on_October_12,_2021.jpg), [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0). SHA-256: `15df2143536d79308dd2a51c7228adc3ff7c5f16190de804a71835031756c6ec`.
 - victor-wembanyama.jpg: Frenchieinportland; [Victor Wembanyama – source file](https://commons.wikimedia.org/wiki/File:Victor_Wembanyama_San_Antonio_Spurs_2024.jpg), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0). SHA-256: `72658cce89c0582ff944d4f6d1dba00dd1f4bcc54ff3da03848800538109d7bb`.
 - zion-williamson.jpg: Erik Drost; [Zion Williamson – source file](https://commons.wikimedia.org/wiki/File:Zion_Williamson_2020_(cropped).jpg), [CC BY 2.0](https://creativecommons.org/licenses/by/2.0). SHA-256: `848d406d9a09c61363ce89be00092de448b51262825d8a0c90ea72f96f915047`.
+
+
+
+## Golden editorial illustrations — 1 January 2027
+- art-cooper-flagg.jpg: existing editorial AI pilot extracted unchanged from trends.js; based on Hameltion's CC0 photograph listed above. SHA-256: bf9da7dfaf1e2a88223e47f6402e26ccf40328b9a152d8b08f6d105cffc7f7a2.
+- art-jokic.jpg: Golden editorial AI adaptation, navy and gold, of Erik Drost's [Nikola Jokić (2022)](https://commons.wikimedia.org/wiki/File:Nikola_Joki%C4%87_(2022).jpg), [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/). Source author credited in dashboard, profile and exports. Resized for mobile. Not an official photo, not an endorsement. SHA-256: 30e707c1a3c7b37d2b4be6915c6bc81e3f20700fd91649004556e88ca34eb4f6.
+- Only reviewed art is selected; otherwise show the attributed original, then initials. Sport-scoped registry prevents collisions; no illustration coverage claimed for other sports yet.

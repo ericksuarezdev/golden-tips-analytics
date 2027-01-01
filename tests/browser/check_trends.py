@@ -127,11 +127,11 @@ def main():
                                 expect(page.locator("#rival-reset")).to_be_visible()
                                 page.locator("#rival-reset").click()
                                 expect(page.locator('#windows button[data-value="5"]')).to_have_attribute("aria-pressed","true")
-                                # Synthetic profile response exercises the exact CC0 illustration gate.
+                                # Synthetic profile response exercises local attributed illustration and toggle.
                                 def portrait_pilot(route):
                                     response=route.fetch()
                                     payload=response.json()
-                                    payload.update(name="Cooper Flagg",portrait={"url":"/signals/portraits/cooper-flagg.jpg","author":"Hameltion","license":"CC0","license_url":"https://creativecommons.org/publicdomain/zero/1.0/","source":"https://commons.wikimedia.org/wiki/File:Duke_at_UNC,_Mar_2025,_Flagg.jpg"})
+                                    payload.update(name="Cooper Flagg",portrait={"url":"/signals/portraits/cooper-flagg.jpg","author":"Hameltion","license":"CC0","license_url":"https://creativecommons.org/publicdomain/zero/1.0/","source":"https://commons.wikimedia.org/wiki/File:Duke_at_UNC,_Mar_2025,_Flagg.jpg","illustration":{"url":"/signals/portraits/art-cooper-flagg.jpg","kind":"ai-editorial"}})
                                     route.fulfill(response=response,json=payload)
                                 page.route("**/player-profile?**",portrait_pilot)
                                 page.goto(url+"?sport=nba&scope=nba-recent&consulta=Unique%20Beta%20Player%20L5%20puntos")

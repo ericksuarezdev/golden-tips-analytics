@@ -215,6 +215,19 @@ class TrendsTests(unittest.TestCase):
                              [(5,4,True),(10,8,True),(20,18,True)])
         with self.assertRaises(ValueError): t.day_board(*args,pattern="100/100")
 
+    def test_editorial_portraits_are_attributed_and_sport_scoped(self):
+        from golden_data.player_profiles import portrait
+        for name, asset in (("Nikola Jokić", "art-jokic.jpg"), ("Cooper Flagg", "art-cooper-flagg.jpg")):
+            p=portrait(name, "nba")
+            self.assertEqual(p["illustration"]["url"], "/signals/portraits/"+asset)
+            self.assertEqual(p["illustration"]["kind"], "ai-editorial")
+            self.assertTrue(p["author"] and p["license_url"] and p["source"])
+            self.assertIsNone(portrait(name, "euroleague"))
+            self.assertIsNone(portrait(name, "football"))
+            self.assertTrue((Path(__file__).resolve().parents[1]/"public"/"portraits"/asset).is_file())
+        self.assertNotIn("illustration", portrait("LeBron James", "nba"))
+        self.assertIsNone(portrait("Unverified player", "nba"))
+
     def test_daily_board_reuses_attributed_local_player_portraits(self):
         self.nba_cache(portrait_name="Stephen Curry",player_games=5)
         r=t.day_board(self.target,"nba-recent","player","pts","game",14.5,"over",NOW)
@@ -316,3 +329,4 @@ class TrendsTests(unittest.TestCase):
         with self.assertRaises(ValueError):t.day_board(self.target,"nba-recent","team","score","game",90.5,"over",NOW,2)
 
 if __name__=="__main__": unittest.main()
+
