@@ -322,8 +322,8 @@ def profile(target,scope,entity,metric,window,venue,opponent,season,min_minutes,
     if window=="h2h" and not opponent: raise ValueError("Selecciona rival")
     if teammate==entity or teammate2==entity or (teammate2 and (not teammate or teammate2==teammate)):
         raise ValueError("Selecciona compañeros distintos")
-    cache=t.cache_for(target,scope,now) if scope=="nba-recent" else None
-    raw=t.base_rows(target,scope,"player",entity,now,cache=cache)
+    cache={}
+    raw=t.base_rows(target,scope,"player",entity,now,calendar_cache=cache)
     if raw:
         raw=enrich(raw,calendar_context(target,scope,now,cache))
     eligible=[]; seen=set()

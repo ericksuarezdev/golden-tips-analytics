@@ -437,8 +437,17 @@
    const v=group.patterns,s=group.summary;
    if(!v||!s)return;
    const metric=metricNames[profileParams.metric]||chosen("metric");
-   const box=node(panel,"details",null,"profile-patterns");
-   node(box,"summary","Regularidad, minutos y rival · "+metric);
+   const toggle=node(panel,"button","Regularidad, minutos y rival · "+metric);
+   toggle.type="button";
+   const box=node(panel,"div",null,"profile-patterns");
+   box.id="profile-patterns";
+   box.hidden=true;
+   toggle.setAttribute("aria-controls",box.id);
+   toggle.setAttribute("aria-expanded","false");
+   toggle.onclick=()=>{
+     box.hidden=!box.hidden;
+     toggle.setAttribute("aria-expanded",String(!box.hidden));
+   };
    const note=text=>node(box,"p",text,"profile-note");
    const row=(label,value)=>{
      const el=node(box,"div",null,"profile-event-row");
