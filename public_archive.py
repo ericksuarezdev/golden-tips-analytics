@@ -84,7 +84,7 @@ def page():
 
 @archive.get("/archivo/<path:name>")
 def asset(name):
-    if name in {"nba-golden-01.webp", "nba-golden-02.webp", "nba-golden-03.webp"}:
+    if name in {"nba-golden-01.webp", "nba-golden-02.webp", "nba-golden-03.webp", "nba-golden-04.webp", "nba-golden-05.webp"}:
         return send_from_directory(ROOT / "public", name)
     if name == "golden-mobile.css":
         return send_from_directory(ROOT / "design", name)
