@@ -153,6 +153,11 @@ h3{font:750 17px/1.3 Manrope,system-ui,sans-serif;letter-spacing:-.025em;margin:
 .trackResult.hit{color:#88efd2}.trackResult.miss{color:#ffac9c}
 .undoPick{color:#e8ca83;background:transparent;border:0;text-decoration:underline;font:inherit;min-height:44px;cursor:pointer}
 .pick button:disabled{opacity:.7;cursor:default}
+.nbaSim button{min-height:44px;background:#e8bd59;color:#0b1018;border:0;border-radius:10px;padding:10px 16px;font-weight:750}
+.nbaSim button[hidden]{display:none}
+.nbaSim .simTeam{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px}
+.nbaSim .simTeam strong{white-space:nowrap;font-size:19px}
+.nbaSim progress{display:block;accent-color:#e8bd59;width:100%;height:12px;margin:4px 0}
 .history .coverageScore{margin:12px 0 18px;padding:13px;background:#171f28;border:1px solid #43505a;border-radius:12px;overflow-wrap:anywhere}
 .history .coverageScore h3{margin:0 0 6px}.coverageScore strong{font:700 24px/1.3 system-ui;color:#f5cc68}
 .history .coverageScore p{margin:6px 0;font-size:13px;color:#ccd7df;line-height:1.45}
@@ -256,6 +261,8 @@ h3{font:750 17px/1.3 Manrope,system-ui,sans-serif;letter-spacing:-.025em;margin:
 {% if league=="nba" and golden_home|default('/') == '/signals/home/' %}
 <section class="nba-preview" aria-label="Estadísticas antes del partido">
 <h3>Previa NBA · Equipos y jugadores</h3>
+<p><a href="https://www.nba.com/players/injury-report" target="_blank" rel="noopener noreferrer">Consultar parte oficial de la NBA ↗</a></p>
+<p>Comprueba el rival, la fecha y la hora del informe. Los cambios de disponibilidad aún no se incorporan a la simulación.</p>
 {% if g.player_preview %}
 <p>Fuente: <a href="https://sportscore.com/">SportScore</a> · Últimos 5 partidos observados por equipo o jugador. {% if g.preview_captured %}Captura UTC: {{ g.preview_captured }}.{% endif %}</p>
 <p>Histórico, no alineaciones confirmadas. Minutos jugados, no proyectados. Ausencias y zonas de triple solo cuando exista evidencia independiente.</p>
@@ -302,7 +309,3 @@ h3{font:750 17px/1.3 Manrope,system-ui,sans-serif;letter-spacing:-.025em;margin:
 <a href="/jornada/?liga=nba" {% if league=='nba' %}aria-current="page"{% endif %}>NBA</a>
 <a href="/copas/">Copas</a><a href="/radar/">Radar</a>
 {% endif %}</nav></body></html>
-
-
-
-

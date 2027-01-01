@@ -654,6 +654,116 @@ const goldenTracker = (() => {
     node(panel,"a","Fuente: SportScore").href="https://sportscore.com/";
     return panel;
   }
+  // Bootstrap paired scoring errors. Each fixture uses strictly earlier dates.
+  function nbaSimulation(games,ids,day){
+    const ms=86400000,cut=Date.parse(day);
+    if(!Number.isFinite(cut)||!ids[0]||!ids[1]||ids[0]===ids[1])return null;
+    const counts=new Map(),form=new Map(),errors=[],checks=[];
+    const fixtures=games.filter(m=>{
+      const age=(cut-Date.parse(m.day))/ms;
+      return age>0&&age<=430&&m.h&&m.a&&m.h!==m.a&&m.hg!==m.ag&&
+        [m.hg,m.ag].every(x=>Number.isInteger(x)&&x>0&&x<=250);
+    }).sort((x,y)=>x.day.localeCompare(y.day)||x.h.localeCompare(y.h)||x.a.localeCompare(y.a));
+    for(const m of fixtures)for(const t of [m.h,m.a]){
+      const k=m.day+"|"+t;
+      counts.set(k,(counts.get(k)||0)+1);
+    }
+    function base(h,a,time){
+      const pair=[form.get(h),form.get(a)];
+      if(pair.some(r=>!r||r.length<10||time-r[0].time>60*ms||time-r[9].time>10*ms))return null;
+      return pair.map((r,i)=>r.reduce((s,v,j)=>s+v.forPts+pair[1-i][j].against,0)/20);
+    }
+    function scenarios(means,time){
+      if(!means)return [];
+      const valid=[];
+      let used=0;
+      for(let j=errors.length-1;j>=0&&used<500;j--){
+        const e=errors[j];
+        if(time<=e.time)continue;
+        if(time-e.time>365*ms)break;
+        used++;
+        const h=Math.round(means[0]+e.home),a=Math.round(means[1]+e.away);
+        if(h!==a&&h>0&&a>0)valid.push([h,a]);
+      }
+      return valid;
+    }
+    for(const m of fixtures){
+      if([m.h,m.a].some(t=>counts.get(m.day+"|"+t)!==1))continue;
+      const time=Date.parse(m.day),means=base(m.h,m.a,time);
+      if(means){
+        const sample=scenarios(means,time);
+        if(sample.length>=100){
+          const p=sample.filter(([x,y])=>x>y).length/sample.length;
+          checks.push({day:m.day,error:(p-Number(m.hg>m.ag))**2});
+        }
+        errors.push({time,home:m.hg-means[0],away:m.ag-means[1]});
+      }
+      for(const [t,forPts,against] of [[m.h,m.hg,m.ag],[m.a,m.ag,m.hg]]){
+        const rows=form.get(t)||[];
+        rows.push({time,forPts,against,day:m.day});
+        if(rows.length>10)rows.shift();
+        form.set(t,rows);
+      }
+    }
+    const sample=scenarios(base(...ids,cut),cut),test=checks.slice(-100);
+    if(sample.length<100||test.length<100)return null;
+    let state=938741,home=0,close=0,total=0;
+    const scores=new Map(),runs=50000;
+    for(let i=0;i<runs;i++){
+      state=(Math.imul(1664525,state)+1013904223)>>>0;
+      const [x,y]=sample[Math.floor(state/4294967296*sample.length)];
+      home+=Number(x>y);
+      close+=Number(Math.abs(x-y)<=5);
+      total+=x+y;
+      const score=x+" – "+y;
+      scores.set(score,(scores.get(score)||0)+1);
+    }
+    const [mode,hits]=[...scores].sort((a,b)=>b[1]-a[1])[0];
+    return {runs,home,away:runs-home,close,total:total/runs,mode,hits,n:sample.length,
+      last:ids.map(t=>form.get(t)[9].day),brier:test.reduce((s,c)=>s+c.error,0)/test.length,
+      firstTest:test[0].day,lastTest:test.at(-1).day};
+  }
+
+  function nbaSimulationPanel(box,data,teams,ids,day){
+    const panel=node(box,"section","","coverageScore nbaSim");
+    node(panel,"h3","Simulador NBA");
+    node(panel,"p","50.000 escenarios · Modelo experimental sin ajustar por lesiones ni alineaciones.");
+    const button=node(panel,"button","Simular partido");
+    button.type="button";
+    const output=node(panel,"div");
+    output.setAttribute("role","status");
+    button.onclick=()=>{
+      const r=nbaSimulation(data.games,ids,day);
+      button.hidden=true;
+      if(!r){
+        node(output,"p","Muestra insuficiente. Se necesitan 10 partidos por equipo en 60 días, el último en los 10 días previos, al menos 100 escenarios históricos válidos y 100 partidos de prueba.");
+        return;
+      }
+      const pct=n=>(100*n/r.runs).toFixed(1).replace(".",",")+" %";
+      node(output,"p","Victorias simuladas · Local y visitante");
+      for(const [i,n] of [r.home,r.away].entries()){
+        const row=node(output,"div","","simTeam");
+        node(row,"span",teams[i]);
+        node(row,"strong",pct(n));
+        const bar=node(output,"progress");
+        bar.max=r.runs;bar.value=n;bar.setAttribute("aria-label","Victorias de "+teams[i]);
+        node(output,"small","Último resultado incluido · "+date(r.last[i]));
+      }
+      node(output,"p","Margen de 5 puntos o menos · "+pct(r.close));
+      node(output,"p","Total medio · "+r.total.toFixed(1)+" puntos");
+      node(output,"p","Marcador más repetido · "+r.mode+" ("+pct(r.hits)+")");
+      node(output,"small","Frecuencias del modelo sin calibrar. El marcador más repetido puede ser poco frecuente.");
+      if(data.partial)node(output,"p","Archivo parcial. Pueden faltar resultados.");
+      const details=node(output,"details");
+      node(details,"summary","Método y prueba histórica");
+      node(details,"p","Para cada equipo se promedian sus puntos a favor y los recibidos por el rival en sus últimos 10 partidos. Se suman pares de errores de marcadores anteriores de la liga, conservando el orden local y visitante.");
+      node(details,"p","Se toman hasta 500 pares del último año y se excluyen marcadores empatados o no positivos. Se repiten al azar "+r.n+" pares válidos con semilla fija. Las repeticiones no amplían la muestra real.");
+      node(details,"p","Brier para victoria local · "+r.brier.toFixed(3)+" en los 100 últimos partidos evaluables de la liga, del "+date(r.firstTest)+" al "+date(r.lastTest)+". Menor es mejor. Asignar 50 % a ambos equipos da 0,250.");
+      node(details,"small","La prueba usa la proporción exacta de escenarios previos a cada fecha. El archivo puede incluir correcciones posteriores.");
+    };
+    return panel;
+  }
+
   function display(box,data,teams,nba,odds,day){
     const {games,loaded,partial,credits}=data;
     const [a,b]=teams.map(key);
@@ -683,6 +793,7 @@ const goldenTracker = (() => {
     if(partial)node(score,"p","Faltan temporadas. La cobertura puede cambiar al recuperar el archivo.");
     if(!fresh[0].length || !fresh[1].length)
       node(score,"p","Sin partidos recientes en el archivo para "+teams.filter((_,i)=>!fresh[i].length).join(" y ")+".");
+    const simulation=nba&&nbaSimulationPanel(box,data,teams,[a,b],day);
     const power=powerPanel(box,data,teams,[a,b],day);
     const similar=similarPanel(box,data,[a,b],nba,day);
     node(box,"h3","Enfrentamientos directos · H2H");
@@ -752,7 +863,7 @@ const goldenTracker = (() => {
     });
     const links=document.createElement("div");
     links.className="jumpLinks";
-    for(const [label,target] of [["Comparar",compare],["Tendencias",compare.querySelector(".teamMarket")],...(recentSource?[["Forma reciente",recentSource]]:[]),["Fuerza",power],["Similares",similar],["Recomendaciones",note],...(leaders?[["Jugadores",leaders]]:[]),["Forma",formTitle],["Cuotas",box.nextElementSibling]]){
+    for(const [label,target] of [...(simulation?[["Simular",simulation]]:[]),["Comparar",compare],["Tendencias",compare.querySelector(".teamMarket")],...(recentSource?[["Forma reciente",recentSource]]:[]),["Fuerza",power],["Similares",similar],["Recomendaciones",note],...(leaders?[["Jugadores",leaders]]:[]),["Forma",formTitle],["Cuotas",box.nextElementSibling]]){
       const jump=node(links,"button",label);
       jump.onclick=()=>{
         target.tabIndex=-1;
@@ -827,5 +938,3 @@ const goldenTracker = (() => {
     });
   });
 })();
-
-
