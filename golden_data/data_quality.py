@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from app.db import db_session
 from golden_data.tennis_scores import TENNIS_SCORE_KEYS
+from golden_data.history_window import history_start, nba_seasons
 
 LOG = logging.getLogger(__name__)
 LOCAL = ZoneInfo("America/Bogota")
@@ -22,7 +23,7 @@ DAY_LEAGUES = (
 JOURNEY_CACHE_LEAGUES = DAY_LEAGUES[:3]
 COLLECTORS = (
     ("dunkapi", ("nba",), "DunkAPI · NBA", "Marcadores y estadísticas individuales"),
-    ("dunkapi", ("nba-plays",), "DunkAPI · jugadas", "Martes/viernes UTC y arranque inicial elegible"),
+    ("dunkapi", ("nba-plays",), "DunkAPI · jugadas", "Martes/viernes UTC con al menos 10 partidos con detalle en los últimos 14 días"),
     ("puck-nightly", ("nhl",), "Puck Nightly · NHL", "Archivo abierto · intento diario"),
     ("puckapi", ("nhl",), "PuckAPI · NHL", "Detalle · intento diario si está habilitado"),
     ("strikerapi", ("epl","laliga","bundesliga","serie-a","ligue-1","ucl","uel",
@@ -97,6 +98,43 @@ def _cache_stamp(row, now):
         return {"state": "invalid"}
 
 
+def _nba_coverage(target,now):
+    """Persisted DunkAPI games and individual observations, not league completeness."""
+    today=now.astimezone(LOCAL).date()
+    seasons=nba_seasons(today)
+    start=history_start(today,"nba").isoformat()
+    end=today.isoformat()
+    with db_session(target) as db:
+        rows=db.execute("""SELECT g.season,COUNT(DISTINCT g.external_id) AS games,
+            COUNT(DISTINCT CASE WHEN p.player_id IS NOT NULL THEN g.external_id END) AS detailed,
+            COUNT(p.player_id) AS player_rows,COUNT(DISTINCT p.player_id) AS players,
+            MAX(g.game_date) AS newest_game,
+            MAX(CASE WHEN p.player_id IS NOT NULL THEN g.game_date END) AS newest_player_game
+            FROM golden_detail_games g LEFT JOIN golden_detail_players p
+              ON g.source=p.source AND g.competition=p.competition AND g.external_id=p.external_id
+            WHERE g.source='dunkapi' AND g.competition='nba' AND g.game_date BETWEEN ? AND ?
+              AND g.season IN (?,?,?) GROUP BY g.season""",(start,end,*seasons)).fetchall()
+    by_season={r["season"]:r for r in rows}
+    result=[]
+    for season in seasons:
+        row=by_season.get(season)
+        item={"season":season,"games":0,"detailed":0,"player_rows":0,"players":0,
+              "newest_game":None,"newest_player_game":None}
+        if row is not None:
+            item.update({k:row[k] for k in item if k!="season"})
+            games,detailed,player_rows,players=(item[k] for k in ("games","detailed","player_rows","players"))
+            if any(type(v) is not int or v<0 for v in (games,detailed,player_rows,players)) or not (detailed<=games and players<=player_rows and detailed<=player_rows):
+                raise ValueError("invalid coverage count")
+            for k, expected in (("newest_game", games>0),("newest_player_game",detailed>0)):
+                value=item[k]
+                if expected:
+                    if not isinstance(value,str) or date.fromisoformat(value).isoformat()!=value or not start<=value<=end:
+                        raise ValueError("invalid coverage date")
+                elif value is not None:
+                    raise ValueError("unexpected coverage date")
+        result.append(item)
+    return {"state":"available","seasons":result}
+
 def snapshot(target, now, *, available=True):
     """Source-scoped aggregates; distinguish real zero from an unread ledger."""
     if now.tzinfo is None:
@@ -106,6 +144,7 @@ def snapshot(target, now, *, available=True):
              for league, label in DAY_LEAGUES]
     cache = [{"league": league, "label": label, "scores": {"state":"unavailable"},
               "odds": {"state":"unavailable"}} for league,label in JOURNEY_CACHE_LEAGUES]
+    nba_coverage = {"state":"unavailable","seasons":[]}
     ledger_readable = False
     props = _unknown()
     collectors = [{"label": label, "cadence": cadence, "state": "unavailable"}
@@ -155,6 +194,11 @@ def snapshot(target, now, *, available=True):
             LOG.warning("Golden Data prop summary unavailable: %s",type(exc).__name__)
 
         try:
+            nba_coverage=_nba_coverage(target,now)
+        except Exception as exc:
+            LOG.warning("Golden Data NBA coverage unavailable: %s",type(exc).__name__)
+
+        try:
             # Scope each lookup to the known collectors; rotating football is
             # represented by its last actual competition rather than a daily
             # activity assertion for every league.
@@ -172,5 +216,6 @@ def snapshot(target, now, *, available=True):
             LOG.warning("Golden Data run summary unavailable: %s",type(exc).__name__)
     return {"checked_local": now.astimezone(LOCAL).strftime("%Y-%m-%d %H:%M"),
             "day": cards, "ledger_readable": ledger_readable, "cache": cache,
-            "props": props, "collectors": collectors}
+            "props": props, "collectors": collectors, "nba_coverage":nba_coverage}
+
 

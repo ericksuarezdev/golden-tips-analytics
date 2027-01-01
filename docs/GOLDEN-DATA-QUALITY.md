@@ -9,3 +9,6 @@ La beta personal muestra `/archivo/historial/#calidad`, enlazada desde el centro
 - Un registro con tiempo futuro, fecha incoherente o conteo inválido no se muestra como válido. Un fallo de lectura es distinto de un cero comprobado y no interrumpe los demás resúmenes. Los tiempos se muestran en Colombia, mientras que los ciclos del colector se guardan por fecha UTC. Las etiquetas de 48 horas son exclusivamente la edad de la última observación, no un SLA ni una afirmación sobre el estado de un partido.
 
 El histórico mantiene la ventana de tres temporadas NBA y cinco años en otros deportes. Esta vista operacional resume las observaciones almacenadas por separado; no modifica el histórico. No cambia cuotas de proveedores, derechos de acceso, estados pendientes ni credenciales.
+
+
+- Cobertura persistente NBA DunkAPI: únicamente temporada actual y dos anteriores; partidos únicos registrados, partidos con al menos una fila individual, filas jugador-partido, jugadores únicos y fecha del último marcador/detalle. Cero solo si la lectura es exitosa, no equivale a temporada completa; sin consulta al proveedor. La prioridad de box scores conserva los marcadores en días avanzados y mantiene los límites existentes.
