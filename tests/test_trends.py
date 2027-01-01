@@ -163,6 +163,43 @@ class TrendsTests(unittest.TestCase):
         self.assertEqual(r["cards"][0]["summary"]["missing"],1)
         self.assertEqual(r["cards"][0]["summary"]["hits"],1)
         self.assertEqual(t.day_board(self.target,"epl-history","team","score","game",2.5,"over",NOW)["cards"],[])
+    def test_board_patterns_complete_windows_and_ties(self):
+        rows=[{"value":v,"minutes":32} for v in [11,0,11,11,11,10]+[11]*14]
+        sample=t.board_sample(rows,10,"over","qualified")
+        self.assertEqual(sample[1]["hits"],18)
+        self.assertEqual(sample[1]["pushes"],1)
+        self.assertEqual([(q["window"],q["hits"]) for q in sample[2]],[(5,4),(10,8),(20,18)])
+        self.assertEqual(len(t.board_sample(rows,10,"over","8/10")[0]),10)
+        self.assertIsNone(t.board_sample(rows[:19],10,"over","18/20"))
+        incomplete=[dict(r) for r in rows]
+        incomplete[0]["value"]=None
+        self.assertIsNone(t.board_sample(incomplete,10,"over","8/10"))
+        self.assertIsNone(t.board_sample(rows,10,"under","4/5"))
+        self.assertLess(sample[1]["streak"]["current"],18)
+
+    def test_board_filter_precedes_limit_and_uses_next_day(self):
+        games=[]
+        for i in range(20):
+            players=[{"name":f"A {j:02}","team":"Team A","team_key":"a","pts":0,"minutes":20}
+                     for j in range(61)]
+            players.append({"name":"Z Qualified","team":"Team A","team_key":"a","pts":0 if i in (1,5) else 20,"minutes":32})
+            games.append({"id":str(i),"home":"Team A","away":"Team B","home_key":"a","away_key":"b",
+                          "start":(NOW-timedelta(days=i+1)).isoformat(),"score":[100,90],"status":"finished","box":{"players":players}})
+        games.append({"id":"next","home":"Team A","away":"Team B","home_key":"a","away_key":"b",
+                      "start":(NOW+timedelta(days=1)).isoformat(),"status":"upcoming"})
+        with db_session(self.target) as db:
+            db.execute("INSERT INTO model_cache VALUES (?,?,?)",("gd-supplemental-v1-sportscore-nba-data",NOW.isoformat(),json.dumps({"games":games})))
+        args=(self.target,"nba-recent","player","pts","game",10.5,"over",NOW,1)
+        self.assertEqual(len(t.day_board(*args)["cards"]),60)
+        for pattern,window,hits in [("4/5",5,4),("8/10",10,8),("18/20",20,18),("qualified",20,18)]:
+            r=t.day_board(*args,pattern=pattern)
+            self.assertEqual(r["total"],1)
+            self.assertEqual(r["comparable"],62)
+            card=r["cards"][0]
+            self.assertEqual((card["label"],card["window"],card["summary"]["hits"]),("Z Qualified",window,hits))
+            self.assertEqual(len(card["values"]),window)
+        with self.assertRaises(ValueError): t.day_board(*args,pattern="100/100")
+
     def test_daily_board_reuses_attributed_local_player_portraits(self):
         self.nba_cache(portrait_name="Stephen Curry")
         r=t.day_board(self.target,"nba-recent","player","pts","game",14.5,"over",NOW)
