@@ -40,6 +40,67 @@ class MultiSources(unittest.TestCase):
         d["match"]["box_score"]["home"][0]["pts"]=100
         self.assertIsNone(m.box_score(d,game,NOW))
 
+    def test_native_id_survives_date_listing_and_conflict(self):
+        a=nba_row(); a["id"]="provider-id1"
+        b=nba_row()
+        self.assertEqual(next(iter(m.safe_games([a,b],"nba",NOW).values()))["detail_id"],"provider-id1")
+        self.assertEqual(next(iter(m.safe_games([b,a],"nba",NOW).values()))["detail_id"],"provider-id1")
+        c=nba_row(); c["id"]="provider-id2"
+        self.assertNotIn("detail_id",next(iter(m.safe_games([a,c,b],"nba",NOW).values())))
+        d=box_detail(); d["match"]["id"]="provider-id2"
+        self.assertIsNone(m.box_score(d,m.sportscore_game(a,"nba",NOW),NOW))
+
+    def test_dated_fixtures_validate_utc_and_rotate_missing_boxes(self):
+        now=NOW
+        older=nba_row(); older["time"]=(now-timedelta(days=2)).isoformat()
+        older["id"]="older-native"
+        recent=nba_row()
+        game=m.sportscore_game(recent,"nba",now)
+        calls=[]
+        def fake(endpoint,**params):
+            if endpoint=="matches":
+                return {"matches":[recent]}
+            if endpoint=="standings":
+                return {"competition_slug":m.SCOPES["nba"][2],"tables":[]}
+            if endpoint=="fixtures":
+                day=params["date"]
+                if day==now.date().isoformat():
+                    rows=[recent]
+                elif day==(now-timedelta(days=2)).date().isoformat():
+                    rows=[older]
+                elif day==(now-timedelta(days=1)).date().isoformat():
+                    # The wrong UTC date cannot be accepted.
+                    rows=[recent]
+                else:
+                    rows=[]
+                return {"sport":"basketball","date":day,"count":len(rows),"matches":rows}
+            if endpoint=="match":
+                calls.append(params)
+                if params.get("id")=="older-native":
+                    # Mismatched date must never attach a different box.
+                    return box_detail()
+                return box_detail()
+            raise AssertionError(endpoint)
+        with patch.object(m,"sc",side_effect=fake),patch.object(m,"NBA_LOOKBACK",timedelta(days=3)),patch.object(m,"NBA_BOX_LIMIT",1):
+            first=m.collect_sportscore("nba",now)
+            self.assertEqual(len(first["games"]),2)
+            self.assertEqual(first["dates_read"],3)
+            self.assertEqual(first["dates_expected"],4)
+            self.assertTrue(first["partial"])
+            self.assertEqual(calls[0]["id"],"older-native")
+            self.assertFalse(any("box" in g for g in first["games"]))
+            self.assertIn(m.sportscore_game(older,"nba",now)["id"],first["box_attempts"])
+            second=m.collect_sportscore("nba",now,first)
+            self.assertIn("slug",calls[1])
+            self.assertEqual([g["id"] for g in second["games"] if "box" in g],[game["id"]])
+            self.assertFalse(any("detail_id" in g for g in second["games"]))
+
+    def test_older_fixtures_beyond_sixty_days_supported(self):
+        row=nba_row(); row["time"]=(NOW-timedelta(days=69)).isoformat()
+        self.assertIsNotNone(m.sportscore_game(row,"nba",NOW))
+        row["time"]=(NOW-timedelta(days=91)).isoformat()
+        self.assertIsNone(m.sportscore_game(row,"nba",NOW))
+
     def test_football_detail_metrics_and_identity(self):
         row=nba_row(); row.update(competition_slug="english-premier-league",home_score="2",away_score="0",url="/football/match/club-a-vs-club-b/abc/")
         game=m.sportscore_game(row,"epl",NOW)
@@ -163,3 +224,4 @@ class MultiSources(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+

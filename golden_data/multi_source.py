@@ -42,7 +42,8 @@ PLAYER_METRICS = ("pts", "reb", "oreb", "dreb", "ast", "stl", "blk", "to", "pf",
 TTL = timedelta(hours=36)
 RETRY = timedelta(hours=6)
 WINDOW = timedelta(days=15)
-NBA_LOOKBACK = timedelta(days=60)
+NBA_LOOKBACK = timedelta(days=90)
+NBA_BOX_LIMIT = 75
 MAX_BYTES = 6 * 1024 * 1024
 guard = Lock()
 running = set()
@@ -70,6 +71,12 @@ def get_json(url):
     return json.loads(raw)
 
 def sc(endpoint, **params):
+    # The documented public date-filtered v1 endpoint complements the widget
+    # endpoints. Keep it separate from historical paid/custom access.
+    if endpoint == "fixtures":
+        if set(params) != {"sport", "date", "competition"} or params["sport"] != "basketball" or params["competition"] != SCOPES["nba"][2]:
+            raise ValueError("unsupported fixtures scope")
+        return get_json("https://sportscore.com/api/v1/fixtures/?" + urlencode(params))
     if endpoint not in ("matches", "match", "standings", "team"):
         raise ValueError("unknown endpoint")
     return get_json("https://sportscore.com/api/widget/" + endpoint + "/?" +
@@ -131,6 +138,15 @@ def sportscore_game(row, scope, now):
         game["detail_slug"] = slug(path[2])
         if len(path)==4:
             game["detail_id"] = slug(path[3])
+    # Some listings provide an explicit native ID independently of the URL.
+    # A disagreement is never resolved by overwriting one identifier.
+    native = row.get("id")
+    if isinstance(native,str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,119}", native):
+        if game.get("detail_id") and game["detail_id"] != native:
+            game.pop("detail_id",None)
+            game["detail_ambiguous"]=True
+        else:
+            game["detail_id"]=native
     return game
 
 def box_score(detail, game, now):
@@ -138,6 +154,9 @@ def box_score(detail, game, now):
     m = detail.get("match", detail)
     check = sportscore_game(m, "nba", now)
     if not check or check["id"] != game["id"] or check["status"] != "finished" or check.get("score") != game.get("score"):
+        return None
+    if game.get("detail_id") and (check.get("detail_ambiguous") or
+            (check.get("detail_id") and game["detail_id"]!=check["detail_id"])):
         return None
     raw = m.get("box_score")
     if not isinstance(raw,dict):
@@ -273,6 +292,17 @@ def safe_games(rows, scope, now):
                     continue
                 if old and old.get("conflict"):
                     continue
+                if old:
+                    # A second, less detailed fixture listing must not erase
+                    # the first listing's exact identifier.
+                    a,b=old.get("detail_id"),game.get("detail_id")
+                    if old.get("detail_ambiguous") or game.get("detail_ambiguous") or (a and b and a!=b):
+                        game.pop("detail_id",None)
+                        game["detail_ambiguous"]=True
+                    elif a and not b:
+                        game["detail_id"]=a
+                    if not game.get("detail_slug") and old.get("detail_slug"):
+                        game["detail_slug"]=old["detail_slug"]
                 games[game["id"]]=game
         except (KeyError, ValueError, TypeError, AttributeError):
             continue
@@ -311,6 +341,26 @@ def collect_sportscore(scope, now, previous=None):
     for matches in batch(teams,fetch_team):
         rows.extend(matches)
         completed+=1
+    dates_read=0
+    dates_expected=0
+    if scope=="nba":
+        # The team endpoint returns at most 30 fixtures, so an active team
+        # silently loses older dates. Probe the supported UTC date API instead.
+        days=[(now-timedelta(days=i)).date().isoformat() for i in range(NBA_LOOKBACK.days+1)]
+        dates_expected=len(days)
+        def fetch_day(day):
+            response=sc("fixtures",sport="basketball",date=day,competition=expected)
+            items=response.get("matches")
+            if (response.get("date")!=day or response.get("sport")!="basketball"
+                    or not isinstance(items,list) or len(items)>50
+                    or response.get("count")!=len(items)):
+                raise ValueError("fixture day mismatch")
+            if any(row.get("competition_slug")!=expected or dt(row["time"]).date().isoformat()!=day for row in items):
+                raise ValueError("fixture scope mismatch")
+            return items
+        for matches in batch(days,fetch_day):
+            dates_read+=1
+            rows.extend(matches)
     games=safe_games(rows,scope,now)
     if not games:
         raise ValueError("no validated games; keep the previous snapshot")
@@ -323,9 +373,25 @@ def collect_sportscore(scope, now, previous=None):
             if past.get(field):
                 game[field]=past[field]
     if scope=="nba":
+        # A failed/ambiguous slug should not permanently occupy the newest
+        # slots. Rotate through unattempted finals, preferring native IDs,
+        # then retry older attempts. State is only in the expiring cache.
+        previous_attempts=(previous or {}).get("box_attempts",{})
+        attempts={key:value for key,value in previous_attempts.items()
+                  if key in games and isinstance(value,str)} if isinstance(previous_attempts,dict) else {}
+        def attempt_rank(g):
+            return (g["id"] not in attempts, bool(g.get("detail_id")), 
+                    -dt(attempts[g["id"]]).timestamp() if g["id"] in attempts else 0,
+                    dt(g["start"]).timestamp())
+        # Invalid cached metadata must not stop a refresh.
+        for key,value in list(attempts.items()):
+            try: dt(value)
+            except (ValueError,TypeError,AttributeError): attempts.pop(key)
         candidates=sorted((g for g in games.values() if g["status"]=="finished" and not g.get("box")
-                           and g.get("detail_slug") and dt(g["start"])>=now-NBA_LOOKBACK),
-                          key=lambda g:g["start"],reverse=True)[:45]
+                           and (g.get("detail_id") or g.get("detail_slug")) and dt(g["start"])>=now-NBA_LOOKBACK),
+                          key=attempt_rank,reverse=True)[:NBA_BOX_LIMIT]
+        for game in candidates:
+            attempts[game["id"]]=now.isoformat()
         def fetch_box(game):
             params={"id":game["detail_id"]} if game.get("detail_id") else {"slug":game["detail_slug"]}
             box=box_score(sc("match",sport="basketball",**params),game,now)
@@ -346,8 +412,13 @@ def collect_sportscore(scope, now, previous=None):
     for game in games.values():
         game.pop("detail_slug",None)
         game.pop("detail_id",None)
-    return dict(games=sorted(games.values(),key=lambda g:g["start"]), teams_read=completed,
-                teams_expected=len(teams), partial=not teams or completed!=len(teams))
+        game.pop("detail_ambiguous",None)
+    result=dict(games=sorted(games.values(),key=lambda g:g["start"]), teams_read=completed,
+                teams_expected=len(teams), partial=not teams or completed!=len(teams) or dates_read!=dates_expected)
+    if scope=="nba":
+        result.update(dates_read=dates_read,dates_expected=dates_expected,
+                      box_attempts={k:v for k,v in attempts.items() if not games[k].get("box")})
+    return result
 
 def season_year(now):
     return now.year if now.month>=7 else now.year-1
@@ -821,5 +892,6 @@ if __name__=="__main__":
         data=refresh(args.database,scope)
         info=display(scope,datetime.now(UTC),data)
         print(scope, json.dumps({key:info[key] for key in ("game_count","final_count","box_count","captured","partial","teams_read","teams_expected")},ensure_ascii=False))
+
 
 
