@@ -104,12 +104,43 @@ def main():
                                 page.locator("#context-quotes-load").click()
                                 expect(page.locator("#context-quotes-result")).to_contain_text("1,91")
                                 expect(page.locator("#context-quotes-result")).to_contain_text("1,95")
+                                expect(page.locator("#profile-export")).to_be_enabled()
+                                page.evaluate("""() => {
+                                    window.goldenExportText=[];
+                                    const old=CanvasRenderingContext2D.prototype.fillText;
+                                    CanvasRenderingContext2D.prototype.fillText=function(t,...args){
+                                        window.goldenExportText.push(String(t));return old.call(this,t,...args);
+                                    };
+                                }""")
+                                with page.expect_download() as quote_card:
+                                    page.locator("#profile-export").click()
+                                assert quote_card.value.path().read_bytes().startswith(b"\x89PNG")
+                                exported=page.evaluate("window.goldenExportText.join(' | ')")
+                                assert "Cuotas observadas 1,91 más / 1,95 menos" in exported
+                                assert "Media " in exported and "Mediana " in exported and "FGA/PJ" in exported
+                                assert "Minutos y disponibilidad futuros no confirmados" in exported
+
                                 expect(page.locator("#observed-insights")).to_contain_text("Limitaciones y riesgos")
                                 page.locator("#rival-h2h").click()
                                 expect(page.locator('#windows button[data-value="h2h"]')).to_have_attribute("aria-pressed","true")
                                 expect(page.locator("#rival-reset")).to_be_visible()
                                 page.locator("#rival-reset").click()
                                 expect(page.locator('#windows button[data-value="5"]')).to_have_attribute("aria-pressed","true")
+                                # Synthetic profile response exercises the exact CC0 illustration gate.
+                                def portrait_pilot(route):
+                                    response=route.fetch()
+                                    payload=response.json()
+                                    payload.update(name="Cooper Flagg",portrait={"url":"/signals/portraits/cooper-flagg.jpg","author":"Hameltion","license":"CC0","license_url":"https://creativecommons.org/publicdomain/zero/1.0/","source":"https://commons.wikimedia.org/wiki/File:Duke_at_UNC,_Mar_2025,_Flagg.jpg"})
+                                    route.fulfill(response=response,json=payload)
+                                page.route("**/player-profile?**",portrait_pilot)
+                                page.goto(url+"?sport=nba&scope=nba-recent&consulta=Unique%20Beta%20Player%20L5%20puntos")
+                                expect(page.locator("#profile-credit")).to_contain_text("Ilustración IA, no oficial")
+                                expect(page.locator("#profile-photo img")).to_have_attribute("data-illustration","true")
+                                page.locator("#profile-credit button").click()
+                                expect(page.locator("#profile-credit")).to_contain_text("Foto: Hameltion")
+                                page.locator("#profile-credit button").click()
+                                expect(page.locator("#profile-photo img")).to_have_attribute("data-illustration","true")
+                                page.unroute("**/player-profile?**",portrait_pilot)
                                 page.goto(url+"?vista=player&sport=nba&scope=nba-recent&entity=missing-id&metric=pts")
                                 expect(page.locator("#empty")).to_contain_text("Selecciona una entidad")
                                 page.goto(url)
@@ -203,11 +234,22 @@ def main():
                                 expect(page.locator('button[data-pair="pair_pp"]')).to_have_attribute("aria-pressed","true")
                                 expect(page.locator("#profile-bars>div")).to_have_count(10)
                                 expect(page.locator("#profile-export")).to_be_enabled()
+                                page.evaluate("""() => {
+                                    window.goldenExportText=[];
+                                    const old=CanvasRenderingContext2D.prototype.fillText;
+                                    CanvasRenderingContext2D.prototype.fillText=function(t,...args){
+                                        window.goldenExportText.push(String(t));return old.call(this,t,...args);
+                                    };
+                                }""")
                                 with page.expect_download() as dl:
                                     page.locator("#profile-export").click()
                                 data=dl.value.path().read_bytes()
                                 assert data.startswith(b"\x89PNG\r\n\x1a\n") and len(data)>10000
                                 assert dl.value.suggested_filename.endswith(".png")
+                                exported=page.evaluate("window.goldenExportText.join(' | ')")
+                                assert "No incluye cuota de mercado verificada" in exported
+                                assert "Racha de cumplimiento" in exported and "3PA/PJ" in exported
+
                                 expect(page.locator("#profile-events")).to_contain_text("Sin destinatarios verificados")
                                 expect(page.locator("#profile-events")).to_contain_text("Tiro por partido (box score)")
                                 expect(page.locator("#profile-role")).to_contain_text("Productividad por 36 minutos")
