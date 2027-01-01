@@ -13,7 +13,7 @@ from playwright.sync_api import sync_playwright,expect
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 from app.db import db_session,init_db
-from golden_data import reference_history as ref,bot_training as bot,open_history
+from golden_data import reference_history as ref,bot_training as bot,open_history,detail_stats as detail
 
 PASSWORD="synthetic-browser-test-only"
 
@@ -42,6 +42,11 @@ def main():
             db.execute("INSERT INTO golden_detail_runs VALUES(?,?,?,?,?,?,?)",
                        ("dunkapi","nba",now.date().isoformat(),"partial",2,40,now.isoformat()))
         now_day=ref.today_local(now)
+        license_url="https://dunkapi.com/docs/usage-rights"
+        summary=detail.game_record("dunkapi","nba","synthetic-score",now_day,"A","B",100,90,{},detail.DUNK_SUMMARY_URL,license_url,"fixture",now)
+        full=detail.game_record("dunkapi","nba","synthetic-box",now_day,"C","D",110,100,{"home":{"pts":110},"away":{"pts":100}},"https://dunkapi.com/docs/get-game",license_url,"fixture",now)
+        detail.save(target,[summary],[],score_only=True)
+        detail.save(target,[full],[detail.player_record(full,"p1","Synthetic Player","C",{"pts":10},now)])
         season=ref.seasons(now_day)[-1]
         season_start=date(int(season[:4]),7,1)
         sample_day=max(season_start,min(now_day,season_start+timedelta(days=3)))
@@ -92,6 +97,10 @@ def main():
                                 expect(page.locator('[data-cache-league="nba"]')).to_contain_text("Registro reciente")
                                 expect(page.locator('[data-cache-league="epl"]')).to_contain_text("Sin consulta registrada")
                                 expect(page.locator("#collector-status")).to_contain_text("Ciclo parcial")
+                                expect(page.locator("#nba-data-coverage .capture-card")).to_have_count(3)
+                                expect(page.locator("#nba-data-coverage .capture-card").first).to_contain_text("1 / 2")
+                                expect(page.locator("#nba-data-coverage .capture-card").first).to_contain_text("Filas jugador-partido")
+                                expect(page.locator("#nba-data-coverage .capture-card").nth(1)).to_contain_text("0 / 0")
                                 expect(page.locator("#capture-props")).to_contain_text("Última observación hace menos de 48 h")
                                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
                                 assert not errors,errors
@@ -104,3 +113,4 @@ def main():
 
 if __name__=="__main__":
     main()
+

@@ -49,6 +49,38 @@ class DataQualityTests(unittest.TestCase):
         self.assertEqual(self.day(report,"nhl","scores")["state"],"invalid")
         self.assertEqual(report["props"]["count"],1)
 
+    def test_nba_coverage_reports_actual_distinct_games_and_players_by_active_season(self):
+        with db_session(self.target) as db:
+            db.execute("CREATE TABLE golden_detail_games(source TEXT,competition TEXT,external_id TEXT,season TEXT,game_date TEXT)")
+            db.execute("CREATE TABLE golden_detail_players(source TEXT,competition TEXT,external_id TEXT,player_id TEXT)")
+            for row in [
+                ("dunkapi","nba","g1","2026-27","2026-12-26"),
+                ("dunkapi","nba","g2","2026-27","2026-12-27"),
+                ("dunkapi","nba","g3","2026-27","2026-12-28"),
+                ("dunkapi","nba","old","2023-24","2024-01-01"),
+                ("dunkapi","nba","future","2026-27","2027-01-02"),
+                ("other","nba","g1","2026-27","2026-12-26"),
+                ("dunkapi","other","g1","2026-27","2026-12-26"),
+                ("dunkapi","nba","hist","2025-26","2026-01-01"),
+            ]: db.execute("INSERT INTO golden_detail_games VALUES(?,?,?,?,?)",row)
+            for row in [
+                ("dunkapi","nba","g1","p1"),("dunkapi","nba","g1","p2"),
+                ("dunkapi","nba","g2","p1"),("other","nba","g3","p3"),
+                ("dunkapi","other","g3","p4"),("dunkapi","nba","future","p5"),
+                ("dunkapi","nba","old","p6"),("dunkapi","nba","hist","p7"),
+            ]: db.execute("INSERT INTO golden_detail_players VALUES(?,?,?,?)",row)
+        report=quality.snapshot(self.target,NOW)["nba_coverage"]
+        self.assertEqual(report["state"],"available")
+        self.assertEqual([r["season"] for r in report["seasons"]],["2026-27","2025-26","2024-25"])
+        first=report["seasons"][0]
+        self.assertEqual(tuple(first[k] for k in ("games","detailed","player_rows","players")),(3,2,3,2))
+        self.assertEqual(first["newest_game"],"2026-12-28")
+        self.assertEqual(first["newest_player_game"],"2026-12-27")
+        self.assertEqual(report["seasons"][1]["players"],1)
+        self.assertEqual(report["seasons"][2]["games"],0)
+        with db_session(self.target) as db: db.execute("DROP TABLE golden_detail_players")
+        self.assertEqual(quality.snapshot(self.target,NOW)["nba_coverage"],{"state":"unavailable","seasons":[]})
+
     def test_tennis_tournaments_aggregated_only_when_reviewed(self):
         with db_session(self.target) as db:
             for source,key in (("the-odds-api","tennis_atp_us_open"),("the-odds-api","tennis_wta_us_open"),
@@ -103,5 +135,6 @@ class DataQualityTests(unittest.TestCase):
         disabled=quality.snapshot(self.target,NOW,available=False)
         self.assertEqual(disabled["props"]["state"],"unavailable")
         self.assertIsNone(disabled["props"]["count"])
+
 
 
