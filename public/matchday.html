@@ -57,6 +57,17 @@ details{padding:0 15px;margin:14px 0}details[open]{padding-bottom:12px}
 #filters button{cursor:pointer;font-weight:650}
 .modes{margin-top:12px}.modes button{border-radius:24px;font-size:13px}
 .modes [aria-pressed=true]{color:#88efd2;border-color:#358572;background:#14332e}
+.dayFilters{display:flex;gap:8px;margin-top:8px}
+.dayFilters button{flex:1;min-height:44px;border-radius:10px;background:#18212b;color:#edf4fc;border:1px solid #314050;font:inherit}
+.dayFilters button[aria-pressed=true]{background:#30291c;border-color:#e8bd59;color:#f4d17b}
+.nba-preview{margin:14px 0;padding:12px;border:1px solid #344455;border-radius:12px;overflow-wrap:anywhere;background:#111b27}
+.nba-preview h3,.nba-preview h4{margin:0 0 8px}.nba-preview p{margin:6px 0;font-size:13px}
+.nba-preview details{margin:10px 0;padding:0 8px;background:#18212b}
+.nba-preview details summary{display:flex;min-height:44px;gap:6px;flex-wrap:wrap;font-size:14px}
+.nba-preview .players{list-style:none;margin:0;padding:0}
+.nba-preview .players li{padding:8px 0;border-top:1px solid #344455}
+.nba-preview .players a{display:inline-block;padding:7px 0;color:#e8bd59;font-weight:650}
+.nba-preview .players small{display:block;line-height:1.5}
 #counter{margin:12px 0 0;color:#bdd0df;font-size:13px}
 .columns.single{grid-template-columns:minmax(0,760px);justify-content:center}
 output{font:600 14px monospace;color:var(--gold);padding:4px 8px;border-radius:7px;background:#29271f}
@@ -207,7 +218,7 @@ h3{font:750 17px/1.3 Manrope,system-ui,sans-serif;letter-spacing:-.025em;margin:
 <details class="updates"><summary>Actualización de datos · {{ 'Disponible' if odds_status==scores_status=='Consulta disponible' else 'Revisar estado' }}</summary><div class="cut" role="status">{% for label,ts,state in [('Cuotas', odds_time,odds_status),('Resultados',scores_time,scores_status)] %}
 <div><b>{{ label }}</b> · <small>{{ stamp(ts) if ts else '—' }}</small><br><span class="{{ 'ready' if state=='Consulta disponible' else 'pending' }}">{{ state }}</span></div>
 {% endfor %}</div></details>
-{% if supplemental_used %}<p class="cut">Partidos complementados por <a href="https://sportscore.com/">SportScore</a> cuando la fuente principal no aporta registros. Sin cuotas inferidas. <a href="/datos/?liga={{ league }}">Ver captura y estadísticas →</a></p>{% endif %}
+{% if supplemental_used %}<p class="cut">Partidos complementados por <a href="https://sportscore.com/">SportScore</a> para ampliar el calendario disponible sin duplicar encuentros identificados. Sin cuotas inferidas. <a href="/datos/?liga={{ league }}">Ver captura y estadísticas →</a></p>{% endif %}
 {% if upcoming or finals %}
 <section class="tracker" id="tracker" hidden aria-label="Golden Tracker">
 <h2>Golden Tracker · Mis pronósticos</h2>
@@ -219,6 +230,10 @@ h3{font:750 17px/1.3 Manrope,system-ui,sans-serif;letter-spacing:-.025em;margin:
 <input type="search" placeholder="Buscar equipo" aria-label="Buscar equipo" maxlength="100">
 <select aria-label="Fecha en Colombia"><option value="">Todas las fechas</option></select>
 <button id="clear">Limpiar filtros</button></div>
+{% if day_today is defined and day_tomorrow is defined %}<div class="dayFilters" role="group" aria-label="Elegir jornada">
+<button type="button" data-date-filter="{{ day_today }}" aria-pressed="false">Hoy · {{ day_today[:5] }}</button>
+<button type="button" data-date-filter="{{ day_tomorrow }}" aria-pressed="false">Mañana · {{ day_tomorrow[:5] }}</button>
+</div>{% endif %}
 <div class="modes" role="group" aria-label="Mostrar partidos">
 <button data-mode="all">Todos</button><button data-mode="next">Próximos</button>
 <button data-mode="done">Finalizados</button><button data-mode="prices">Con cuotas</button><button data-mode="mine">Mis pronósticos</button></div>
@@ -228,7 +243,7 @@ h3{font:750 17px/1.3 Manrope,system-ui,sans-serif;letter-spacing:-.025em;margin:
 {% for g in upcoming %}<article data-day="{{ g.when[:10] }}" data-sport-league="{{ league }}" data-kickoff="{{ g.start }}" data-track="{{ g.tracker_id|default('') }}" {% if g.score is defined %}data-final="{{ g.score[0] }},{{ g.score[1] }}"{% endif %}><details data-league="{{ league }}" class="gameCard" name="fixtures"><summary>
 <time>{{ g.when[13:] }}<small>{{ g.when[:5] }}</small></time>
 <span class="fixture"><span>{{ g.home }}</span><span>{{ g.away }}</span></span>
-<span class="moreOdds">H2H</span></summary>
+<span class="moreOdds">{{ "Previa" if league=="nba" else "H2H" }}</span></summary>
 <small>{{ g.when }} · Hora de Colombia{% if g.supplemental %} · <a href="https://sportscore.com/">SportScore</a>{% endif %}</small>
 <div class="pick">
 <h3>¿Quién ganará?</h3>
@@ -238,6 +253,27 @@ h3{font:750 17px/1.3 Manrope,system-ui,sans-serif;letter-spacing:-.025em;margin:
 {% endfor %}</div>
 <small class="vote" role="status">Elige tu resultado en este dispositivo.</small><button class="undoPick" type="button" hidden>Quitar elección</button>
 {% if g.market %}<small>Porcentajes del mercado sin margen · {{ 'Incluye prórroga' if league=='nba' else 'Tiempo reglamentario' }}</small>{% endif %}</div>
+{% if league=="nba" and golden_home|default('/') == '/signals/home/' %}
+<section class="nba-preview" aria-label="Estadísticas antes del partido">
+<h3>Previa NBA · Equipos y jugadores</h3>
+{% if g.player_preview %}
+<p>Fuente: <a href="https://sportscore.com/">SportScore</a> · Últimos 5 partidos observados por equipo o jugador. {% if g.preview_captured %}Captura UTC: {{ g.preview_captured }}.{% endif %}</p>
+<p>Histórico, no alineaciones confirmadas. Minutos jugados, no proyectados. Ausencias y zonas de triple solo cuando exista evidencia independiente.</p>
+{% for team in g.player_preview %}
+<details><summary>{{ team.team }} · {{ team.total }} jugadores observados</summary>
+{% if team.games %}<p>Equipo: {{ team.scored }} puntos a favor · {{ team.allowed }} en contra (n={{ team.games }}).</p>{% else %}<p>Sin resultados recientes verificables para calcular medias.</p>{% endif %}
+{% if team.players %}<p>Medias L5 por jugador · PTS / REB / AST / PRA · MIN y triples anotados.</p>
+{% if team.total > team.players|length %}<small>Mostrando {{ team.players|length }} de {{ team.total }}; ordenado por minutos medios históricos.</small>{% endif %}
+<ul class="players">{% for player in team.players %}<li>
+<a href="/signals/trends/?sport=nba&scope=nba-recent&vista=player&entity={{ player.entity }}&metric=pts&window=5">{{ player.name }}</a>
+<small>{{ player.pts }} PTS · {{ player.reb }} REB · {{ player.ast }} AST · {{ player.pra }} PRA</small>
+<small>{{ player.minutes }} MIN · {% if player.tpm is not none %}{{ player.tpm }} triples (n={{ player.tpm_n }}){% else %}triples sin datos{% endif %} · n={{ player.count }} · Último: {{ player.last }}</small>
+</li>{% endfor %}</ul>{% else %}<p>Sin box scores individuales recientes verificables.</p>{% endif %}
+</details>{% endfor %}
+{% else %}<p>No hay una captura reciente disponible para la previa individual. No se estiman estadísticas ni ausencias sin datos.</p>{% endif %}
+<a href="/signals/trends/?sport=nba&scope=nba-recent&vista=player">Abrir analítica individual →</a>
+</section>
+{% endif %}
 <div class="history" aria-live="polite">Cargando enfrentamientos…</div>
 <h3>Cuotas y movimientos</h3>
 {% if g.market %}<div class="price {{ 'two' if league=='nba' else '' }}">
@@ -265,5 +301,6 @@ h3{font:750 17px/1.3 Manrope,system-ui,sans-serif;letter-spacing:-.025em;margin:
 <a href="/jornada/?liga=nba" {% if league=='nba' %}aria-current="page"{% endif %}>NBA</a>
 <a href="/copas/">Copas</a><a href="/radar/">Radar</a>
 {% endif %}</nav></body></html>
+
 
 
