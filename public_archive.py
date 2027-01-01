@@ -60,7 +60,7 @@ def headers(response):
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; "
         "base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
-    if request.endpoint in ("cups","supplemental"):
+    if request.endpoint in ("cups","supplemental","open_history"):
         response.headers["Content-Security-Policy"] = response.headers["Content-Security-Policy"].replace(
             "form-action 'none'", "form-action 'self'")
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -96,3 +96,4 @@ archive.add_url_rule("/archivo/golden-data/seasons", view_func=seasons)
 archive.add_url_rule("/archivo/golden-data/season", view_func=season)
 
 archive.add_url_rule("/archivo/golden-data/references", view_func=reference_finals)
+

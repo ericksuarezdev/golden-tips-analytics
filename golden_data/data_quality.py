@@ -135,7 +135,7 @@ def _nba_coverage(target,now):
         result.append(item)
     return {"state":"available","seasons":result}
 
-def snapshot(target, now, *, available=True):
+def snapshot(target, now, *, available=True, nba_player_query=""):
     """Source-scoped aggregates; distinguish real zero from an unread ledger."""
     if now.tzinfo is None:
         raise ValueError("timezone required")
@@ -145,6 +145,7 @@ def snapshot(target, now, *, available=True):
     cache = [{"league": league, "label": label, "scores": {"state":"unavailable"},
               "odds": {"state":"unavailable"}} for league,label in JOURNEY_CACHE_LEAGUES]
     nba_coverage = {"state":"unavailable","seasons":[]}
+    season_pack = {"state":"unavailable"}
     ledger_readable = False
     props = _unknown()
     collectors = [{"label": label, "cadence": cadence, "state": "unavailable"}
@@ -194,6 +195,16 @@ def snapshot(target, now, *, available=True):
             LOG.warning("Golden Data prop summary unavailable: %s",type(exc).__name__)
 
         try:
+            from golden_data.nba_season_pack import summary,lookup
+            season_pack=summary(target)
+            if season_pack["state"]=="available":
+                season_pack["query"]=nba_player_query.strip()[:80]
+                if season_pack["query"]:
+                    season_pack["matches"]=lookup(target,season_pack["query"],season_pack)
+        except Exception as exc:
+            LOG.warning("Golden Data NBA season sample unavailable: %s",type(exc).__name__)
+            season_pack={"state":"unavailable"}
+        try:
             nba_coverage=_nba_coverage(target,now)
         except Exception as exc:
             LOG.warning("Golden Data NBA coverage unavailable: %s",type(exc).__name__)
@@ -216,6 +227,7 @@ def snapshot(target, now, *, available=True):
             LOG.warning("Golden Data run summary unavailable: %s",type(exc).__name__)
     return {"checked_local": now.astimezone(LOCAL).strftime("%Y-%m-%d %H:%M"),
             "day": cards, "ledger_readable": ledger_readable, "cache": cache,
-            "props": props, "collectors": collectors, "nba_coverage":nba_coverage}
+            "props": props, "collectors": collectors, "nba_coverage":nba_coverage,"nba_season_pack":season_pack}
+
 
 

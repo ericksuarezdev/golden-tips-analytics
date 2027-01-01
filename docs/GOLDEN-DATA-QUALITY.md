@@ -12,3 +12,7 @@ El histórico mantiene la ventana de tres temporadas NBA y cinco años en otros 
 
 
 - Cobertura persistente NBA DunkAPI: únicamente temporada actual y dos anteriores; partidos únicos registrados, partidos con al menos una fila individual, filas jugador-partido, jugadores únicos y fecha del último marcador/detalle. Cero solo si la lectura es exitosa, no equivale a temporada completa; sin consulta al proveedor. La prioridad de box scores conserva los marcadores en días avanzados y mantiene los límites existentes.
+
+
+### Muestra DunkAPI NBA 2025-26
+Fuente autorizada: https://sportsdatahq.com/data/dunkapi. Archivo descargado y validado por SHA256 (pin en `golden_data/nba_season_pack.py`); normalización de 1.322 finales, 661 filas jugador-equipo, 30 equipos y standings, 522 registros xPTS. Se mantiene separado del archivo de resultados previo y de los logs individuales. Se importó como 29 bloques privados de datos en `model_cache` y un manifiesto que se escribe solo tras comprobar tamaños y checksums de todos los bloques. No se redistribuye el CSV. Cruce 1.217/1.219 marcadores coincidentes con archivo previo por fecha/equipos; dos discrepancias no sobrescritas, 96 sin correspondencia exacta en fases comparables. La página privada permite consultar agregados individuales por nombre/equipo (máx. 20), con crédito, no exportación ni integración en L5/L10/L20.

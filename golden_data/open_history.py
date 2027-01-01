@@ -351,7 +351,7 @@ def detail_coverage(target, today):
 
 
 def page():
-    from flask import abort, render_template
+    from flask import abort, render_template, request
     from personal_access import personal_mode_enabled
     if not personal_mode_enabled():
         abort(404)
@@ -424,7 +424,8 @@ def page():
                            details=details,detail_error=detail_error,euroleague_count=euroleague_count,
                            euroleague_start=history_start(today,"euroleague"),
                            mlb_players=mlb_players,mlb_error=mlb_error,mlb_notice=mlb_notice,
-                           quality=snapshot(target,now,available=is_postgres(target)),
+                           quality=snapshot(target,now,available=is_postgres(target),nba_player_query=request.args.get("nba_player","")),
                            error=error,start=cutoff(today),nba_start=history_start(today,"nba"),end=today,credits=CREDITS,licenses=LICENSES)
+
 
 
