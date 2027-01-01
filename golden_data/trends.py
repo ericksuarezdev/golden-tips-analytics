@@ -521,24 +521,37 @@ def analyze(target,scope,mode,entity,metric,period,window,venue,opponent,season,
             "captured":cache["captured"] if cache else None,"partial":cache["partial"] if cache else src=="sportscore" or src in DETAIL_SOURCES or (src=="retrosheet" and mode=="player")}
 
 # Current normalized provider observations are deliberately a separate board.
-def current_props(target,now):
+def current_props(target,now,fixture=None):
+    # Fixture filtering is exact: no same-name guesses or cross-event prices.
+    expected=None
+    if fixture is not None:
+        if (not isinstance(fixture,(tuple,list)) or len(fixture)!=3
+                or any(not isinstance(v,str) or not v or len(v)>120 for v in fixture)):
+            raise ValueError("Partido de cuotas inválido")
+        home,away,kickoff=fixture
+        if home==away:
+            raise ValueError("Partido de cuotas inválido")
+        expected=(home,away,iso(kickoff))
+    where=" AND home_team=? AND away_team=?" if expected else ""
+    pair=expected[:2] if expected else ()
     low=(now-timedelta(hours=12)).isoformat()
     with db_session(target) as db:
         if is_postgres(target):
             # The service role can only read this narrow time-limited projection.
             rows=db.execute("""SELECT event_id,observed_at,start_time,home_team,away_team,metric,player,line,
                 oldest,book_count,over_price,under_price FROM golden_trends_current_props_v1
-                WHERE observed_at>=? AND start_time>? ORDER BY observed_at DESC LIMIT 500""",(low,now.isoformat())).fetchall()
+                WHERE observed_at>=? AND start_time>?"""+where+" ORDER BY observed_at DESC LIMIT 500",(low,now.isoformat(),*pair)).fetchall()
         else:
             rows=db.execute("""SELECT event_id,observed_at,start_time,home_team,away_team,metric,player,line,payload
                 FROM golden_player_prop_observations WHERE source=? AND observed_at>=? AND start_time>?
-                ORDER BY observed_at DESC LIMIT 500""",("the-odds-api",low,now.isoformat())).fetchall()
+                """+where+" ORDER BY observed_at DESC LIMIT 500",("the-odds-api",low,now.isoformat(),*pair)).fetchall()
     result=[]; seen=set()
     for r in rows:
         try:
             data=json.loads(r["payload"]) if "payload" in r.keys() else dict(r)
             seen_key=(r["event_id"],r["metric"],r["player"],r["line"])
             observed,oldest,start=map(iso,[r["observed_at"],data["oldest"],r["start_time"]])
+            if expected and (r["home_team"],r["away_team"],start)!=expected: continue
             if seen_key in seen or not (oldest<=observed<=now<start<=now+timedelta(days=2)) or now-oldest>timedelta(hours=12): continue
             if data["metric"]!=r["metric"] or data["player"]!=r["player"] or data["line"]!=r["line"] or data["book_count"]<2: continue
             over,under=map(num,[data["over_price"],data["under_price"]])
@@ -547,7 +560,7 @@ def current_props(target,now):
             result.append({k:r[k] for k in ("start_time","home_team","away_team","metric","player","line","observed_at")} |
                           {"over":over,"under":under,"book_count":data["book_count"],"oldest":data["oldest"]})
         except (TypeError,ValueError,KeyError,AttributeError): continue
-    return result[:60]
+    return result[:200 if expected else 60]
 
 def day_board(target,scope,mode,metric,period,line,direction,now,day_offset=0,venue="all",season=""):
     """Descriptive L5 board for today/tomorrow in one fresh source.
@@ -610,3 +623,4 @@ def day_board(target,scope,mode,metric,period,line,direction,now,day_offset=0,ve
     return {"day":today.isoformat(),"cards":visible,"total":len(cards),"captured":cache["captured"],
             "reason":"No hay próximos encuentros de esta fecha con datos históricos comparables." if not cards else "",
             "credit":CREDITS[src]}
+

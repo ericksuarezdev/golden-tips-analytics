@@ -808,10 +808,18 @@
  }
  async function loadProps(){
    const parent=$("props");parent.replaceChildren();node(parent,"p","Consultando observaciones…","muted");
-   try{const data=await get("props");parent.replaceChildren();if(!data.rows.length){node(parent,"p","No hay cuotas vigentes en la captura actual. No se muestran cuotas caducadas ni se inventan precios.","muted");return;}
+   const query=new URLSearchParams(location.search);
+   const fixture={home:query.get("prop_home")||"",away:query.get("prop_away")||"",start:query.get("prop_start")||""};
+   const filtered=Object.values(fixture).some(Boolean);
+   $("prop-fixture").hidden=!filtered;
+   $("prop-fixture-title").textContent=filtered?fixture.home+" — "+fixture.away+" · "+time(fixture.start):"";
+   if(filtered&&(!fixture.home||!fixture.away||!Number.isFinite(Date.parse(fixture.start)))){
+      parent.replaceChildren();node(parent,"p","No se identificó un partido válido para la consulta.","muted");return;
+   }
+   try{const data=await get("props",filtered?fixture:{});parent.replaceChildren();if(!data.rows.length){node(parent,"p",filtered?"Sin líneas ni cuotas vigentes que correspondan exactamente a este partido. Puedes explorar las estadísticas con una línea manual independiente de las cuotas.":"No hay cuotas vigentes en la captura actual. No se muestran cuotas caducadas ni se inventan precios.","muted");return;}
       for(const r of data.rows){const card=node(parent,"article",null,"prop");node(card,"h3",r.player);
          node(card,"small",r.home_team+" — "+r.away_team+" · "+time(r.start_time));
-         const labels={player_points:"Puntos",player_rebounds:"Rebotes",player_assists:"Asistencias",player_threes:"Triples",player_points_rebounds_assists:"PRA",player_points_q1:"Puntos Q1",player_rebounds_q1:"Rebotes Q1",player_assists_q1:"Asistencias Q1"};
+         const labels={player_points:"Puntos",player_rebounds:"Rebotes",player_assists:"Asistencias",player_threes:"Triples",player_points_rebounds_assists:"PRA",player_points_q1:"Puntos Q1",player_rebounds_q1:"Rebotes Q1",player_assists_q1:"Asistencias Q1",player_field_goals:"Tiros de campo anotados",player_frees_made:"Tiros libres anotados",player_frees_attempts:"Tiros libres intentados",player_points_rebounds:"Puntos + rebotes",player_points_assists:"Puntos + asistencias",player_rebounds_assists:"Rebotes + asistencias",player_blocks:"Tapones",player_steals:"Robos",player_blocks_steals:"Tapones + robos",player_turnovers:"Pérdidas"};
          const market=r.metric.replace(/_alternate$/,"");
          node(card,"p",(labels[market]||market.replace(/^player_/,"").replaceAll("_"," "))+" · "+fmt(r.line));
          const quotes=node(card,"div",null,"quotes");const a=node(quotes,"span","Más ");node(a,"b",fmt(r.over));const b=node(quotes,"span","Menos ");node(b,"b",fmt(r.under));
@@ -853,5 +861,6 @@
  showWorkspace();
  init();
 })();
+
 
 
