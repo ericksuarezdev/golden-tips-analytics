@@ -807,7 +807,7 @@
    const parent=$("board");parent.replaceChildren();$("board-photo-list").replaceChildren();$("board-photo-credits").hidden=true;
    const photoCredits=new Map();
    const visible=data.cards;
-   $("board-credit").textContent=(data.credit?data.credit+" · ":"")+visible.length+" de "+data.total+" fichas que cumplen"+(Number.isInteger(data.comparable)?" · "+data.comparable+" con historial en la jornada":"")+(data.total>visible.length?" · límite de 60":"")+" · "+date(data.day)+(data.captured?" · Captura "+time(data.captured):"");
+   $("board-credit").textContent=(data.credit?data.credit+" · ":"")+visible.length+" de "+data.total+" fichas que cumplen"+(Number.isInteger(data.comparable)?" · "+data.comparable+" con historial en la jornada":"")+(data.total>visible.length?" · límite de 60":"")+" · "+date(data.day)+(data.captured?" · Captura "+time(data.captured):"")+(data.coverage_basis==="team_fixtures"?" · NBA: "+data.coverage_unverified+" con cobertura incompleta hasta L20; solo califican ventanas sin huecos en el calendario capturado.":"");
    if(!visible.length){node(parent,"p",data.reason||"Sin cobertura para esta fecha.","muted");return;}
    const fixtures=new Map();
    for(const r of visible){

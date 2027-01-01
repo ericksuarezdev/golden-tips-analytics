@@ -600,6 +600,29 @@ def board_sample(history,line,direction,pattern):
     _,rows,stat,_=max(qualified,key=lambda x:x[0])
     return rows,stat,[x[3] for x in qualified]
 
+def nba_verified_board_history(history,team_games,entity,team):
+    """Align appearances to known team fixtures, preserving unverified gaps.
+
+    A missing box or missing player cannot prove non-participation. Only the
+    provider's explicit zero-minute entry can be skipped. A conflict is unknown.
+    This is scoped to the captured calendar, not proof of full league coverage.
+    """
+    recorded=defaultdict(list)
+    for game,_,player in history:
+        recorded[game["id"]].append(player)
+    aligned=[]
+    for game in team_games:
+        matches=recorded.get(game["id"],[])
+        zeros=game.get("box",{}).get("zero_minutes",[])
+        confirmed_zero=any(player_key(p)==entity for p in zeros
+                           if isinstance(p,dict) and "team_key" in p and "name" in p)
+        if not matches and confirmed_zero:
+            continue
+        player=matches[0] if len(matches)==1 and not confirmed_zero else None
+        aligned.append((game,team,player))
+    return aligned
+
+
 def day_board(target,scope,mode,metric,period,line,direction,now,day_offset=0,venue="all",season="",pattern="all"):
     """Descriptive board for today/tomorrow; filter before the card limit.
     Same user-entered threshold for all cards, not a prediction or lineup.
@@ -621,7 +644,7 @@ def day_board(target,scope,mode,metric,period,line,direction,now,day_offset=0,ve
         raise ValueError("Período sin cobertura")
     cache=cache_for(target,scope,now)
     if not cache: return {"day":today.isoformat(),"cards":[],"total":0,"reason":"No hay una captura vigente."}
-    upcoming={}; histories=defaultdict(list); names={}
+    upcoming={}; histories=defaultdict(list); names={}; team_games=defaultdict(list)
     for game in cache["games"]:
         start=iso(game["start"]); day=start.astimezone(BOG).date()
         if game["status"]=="upcoming" and now<start and day==today:
@@ -633,6 +656,9 @@ def day_board(target,scope,mode,metric,period,line,direction,now,day_offset=0,ve
             year=day.year if day.month>=7 else day.year-1
             item={**game,"day":day.isoformat(),"season":f"{year}-{str(year+1)[-2:]}"}
             if mode=="player":
+                if sport=="nba":
+                    for side in ("home","away"):
+                        team_games[game[side+"_key"]].append(item)
                 for player in game.get("box",{}).get("players",[]):
                     ident=player_key(player); names[ident]=(player["name"],player["team_key"])
                     histories[ident].append((item,player["team_key"],player))
@@ -640,14 +666,19 @@ def day_board(target,scope,mode,metric,period,line,direction,now,day_offset=0,ve
                 for side in ("home","away"):
                     ident=game[side+"_key"]; names[ident]=(game[side],ident)
                     histories[ident].append((item,ident,None))
-    cards=[]; comparable=0
+    cards=[]; comparable=0; unverified=0
     for ident,(name,team) in names.items():
         fixture=upcoming.get(team)
         if not fixture: continue
-        history=result_rows(histories[ident],metric,period,mode,sport)
+        raw=histories[ident]
+        if mode=="player" and sport=="nba":
+            raw=nba_verified_board_history(raw,team_games[team],ident,team)
+        history=result_rows(raw,metric,period,mode,sport)
         eligible=[r for r in history if (venue=="all" or r["venue"]==venue) and (not season or r["season"]==season)]
         if not any(r["value"] is not None for r in eligible[:20]): continue
         comparable+=1
+        if mode=="player" and sport=="nba" and (len(eligible)<20 or any(r["value"] is None for r in eligible[:20])):
+            unverified+=1
         sample=board_sample(eligible,line,direction,pattern)
         if sample is None: continue
         rows,stat,qualifications=sample
@@ -668,6 +699,7 @@ def day_board(target,scope,mode,metric,period,line,direction,now,day_offset=0,ve
             card["portrait"]=portrait(card["label"],sport)
     return {"day":today.isoformat(),"cards":visible,"total":len(cards),"captured":cache["captured"],
             "comparable":comparable,"pattern":pattern,
+            **({"coverage_unverified":unverified,"coverage_basis":"team_fixtures"} if mode=="player" and sport=="nba" else {}),
             "reason":("Ningún participante cumple el filtro con muestra completa." if comparable and pattern!="all" else "No hay próximos encuentros de esta fecha con datos históricos comparables.") if not cards else "",
             "credit":CREDITS[src]}
 

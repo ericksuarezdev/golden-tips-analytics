@@ -122,7 +122,7 @@ class TrendsTests(unittest.TestCase):
         self.assertEqual(cat["archive_state"],"empty")
         self.assertEqual(cat["entities"],[])
         self.assertTrue(cat["partial"])
-    def nba_cache(self,age=1,portrait_name=None,player_games=1):
+    def nba_cache(self,age=1,portrait_name=None,player_games=1,confirmed_zero=False):
         players=[{"name":"Player "+str(i),"team":"Team A","team_key":"a","pts":20,"ast":4,
                   "reb":5,"tpm":2,"fgm":8,"fga":15,"tpa":5,"minutes":32} for i in range(5)]
         players += [{"name":"Player "+str(i),"team":"Team B","team_key":"b","pts":18,"ast":3,
@@ -136,6 +136,8 @@ class TrendsTests(unittest.TestCase):
                 "start":"2026-12-25T23:00:00+00:00","score":[110,105],"status":"finished"},
                {"id":"g3","home":"Team A","away":"Team B","home_key":"a","away_key":"b",
                 "start":(NOW+timedelta(hours=2)).isoformat(),"status":"upcoming"}]
+        if confirmed_zero:
+            games[1]["box"]={"players":[],"zero_minutes":[{k:p[k] for k in ("name","team","team_key")} for p in players]}
         for i in range(player_games-1):
             games.append({**games[0],"id":f"extra-{i}",
                           "start":(NOW-timedelta(days=i+4)).isoformat()})
@@ -215,6 +217,42 @@ class TrendsTests(unittest.TestCase):
                              [(5,4,True),(10,8,True),(20,18,True)])
         with self.assertRaises(ValueError): t.day_board(*args,pattern="100/100")
 
+    def test_nba_board_does_not_skip_unknown_team_games(self):
+        args=(self.target,"nba-recent","player","pts","game",14.5,"over",NOW)
+        self.nba_cache(player_games=5)
+        result=t.day_board(*args,pattern="4/5")
+        self.assertEqual(result["total"],0)
+        self.assertEqual(result["coverage_unverified"],10)
+        # A box with some other players is not confirmation of DNP either.
+        with db_session(self.target) as db:
+            row=db.execute("SELECT data FROM model_cache").fetchone()
+            payload=json.loads(row["data"])
+            payload["games"][1]["box"]={"players":[payload["games"][0]["box"]["players"][0]]}
+            db.execute("UPDATE model_cache SET data=?",(json.dumps(payload),))
+        result=t.day_board(*args,pattern="4/5")
+        self.assertEqual([c["label"] for c in result["cards"]],["Player 0"])
+        # A source-confirmed zero-minute game is excluded, not counted as zero.
+        self.nba_cache(player_games=5,confirmed_zero=True)
+        result=t.day_board(*args,pattern="4/5")
+        self.assertEqual(result["total"],10)
+        self.assertTrue(all(c["summary"]["hits"]==5 and c["window"]==5 for c in result["cards"]))
+
+    def test_nba_board_gap_invalidates_only_windows_containing_it(self):
+        self.nba_cache(player_games=20,confirmed_zero=True)
+        with db_session(self.target) as db:
+            row=db.execute("SELECT data FROM model_cache").fetchone()
+            payload=json.loads(row["data"])
+            payload["games"][9].pop("box")
+            db.execute("UPDATE model_cache SET data=?",(json.dumps(payload),))
+        args=(self.target,"nba-recent","player","pts","game",14.5,"over",NOW)
+        result=t.day_board(*args,pattern="qualified")
+        self.assertEqual(result["total"],10)
+        for c in result["cards"]:
+            self.assertEqual(c["window"],5)
+            self.assertEqual([x["qualified"] for x in c["window_checks"]],[True,False,False])
+            self.assertIn(None,c["window_checks"][1]["values"])
+        self.assertEqual(t.day_board(*args,pattern="18/20")["total"],0)
+
     def test_editorial_portraits_are_attributed_and_sport_scoped(self):
         from golden_data.player_profiles import portrait
         for name, asset in (("Nikola Jokić", "art-jokic.jpg"), ("Cooper Flagg", "art-cooper-flagg.jpg")):
@@ -229,7 +267,7 @@ class TrendsTests(unittest.TestCase):
         self.assertIsNone(portrait("Unverified player", "nba"))
 
     def test_daily_board_reuses_attributed_local_player_portraits(self):
-        self.nba_cache(portrait_name="Stephen Curry",player_games=5)
+        self.nba_cache(portrait_name="Stephen Curry",player_games=5,confirmed_zero=True)
         r=t.day_board(self.target,"nba-recent","player","pts","game",14.5,"over",NOW)
         cards={c["label"]:c for c in r["cards"]}
         self.assertEqual(cards["Stephen Curry"]["portrait"]["url"],"/signals/portraits/curry.jpg")
