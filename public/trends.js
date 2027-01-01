@@ -184,7 +184,7 @@
    if(intent.window==="h2h"&&!intent.opponent)throw Error("Para H2H incluye «contra» y el rival.");
    return intent;
  }
- let pendingTeammate=null, rivalContext=null, quoteKey="", quoteToken=0, quoteIntent=null;
+ let pendingTeammate=null, queryCohort=null, rivalContext=null, quoteKey="", quoteToken=0, quoteIntent=null;
  function applyIntent(intent,data){
    if(intent.error)throw Error(intent.error);
    const selected=identify(data.entities,intent.name);if(!selected.item)throw Error(selected.error);
@@ -255,7 +255,7 @@
      b.onclick=async()=>{navigateWorkspace("#analysis");mode="team";pressed("modes",mode);await loadCatalog(event.home_key,event.away_key);$("analysis").scrollIntoView({behavior:"smooth",block:"start"});};}
  }
  async function loadCatalog(entity, opponent, useArchiveFallback=false, initial=null){
-   const t=++catToken; catalog=null;$("metric-shortcuts").replaceChildren();updateNavigation();boardToken++;lastBoardKey="";boardData=null;$("board").replaceChildren();$("board-credit").textContent="";$("board-photo-list").replaceChildren();$("board-photo-credits").hidden=true;$("credit").textContent="";invalidate("Consultando cobertura…");$("status").textContent="Cargando catálogo…";pendingTeammate=null;rivalContext=null;
+   const t=++catToken; catalog=null;$("metric-shortcuts").replaceChildren();updateNavigation();boardToken++;lastBoardKey="";boardData=null;$("board").replaceChildren();$("board-credit").textContent="";$("board-photo-list").replaceChildren();$("board-photo-credits").hidden=true;$("credit").textContent="";invalidate("Consultando cobertura…");$("status").textContent="Cargando catálogo…";pendingTeammate=null;queryCohort=null;rivalContext=null;
    for(const id of ["entity","opponent","season","metric","period"])$(id).disabled=true;
    $("search").value="";
    try{
@@ -466,16 +466,16 @@
    for(const [zone,n] of Object.entries(e.rebound_context)){const row=node(rebound,"div",null,"profile-event-row");node(row,"span",profileZone[zone]||zone);node(row,"b",n);}
    if(profileParams?.scope==="nba-dunk")node(rebound,"p","Jugadas DunkAPI limitadas por créditos; no hay coordenadas reales del rebote confirmadas.","profile-note");
  }
- async function loadProfile(params,reset=false){
+ async function loadProfile(params,reset=false,prepared=null){
    const token=++profileToken,section=$("player-profile"),active=params.mode==="player"&&["nba-recent","nba-dunk"].includes(params.scope);
    section.hidden=!active;$("profile-export").disabled=true;profileData=null;if(!active)return;
    const identity=params.scope+"|"+params.entity;
    if(reset||identity!==profileIdentity){profileIdentity=identity;$("profile-teammate").replaceChildren();node($("profile-teammate"),"option","Elegir jugador").value="";$("profile-min").value="0";fill("profile-teammate2",[],"Ninguno");$("profile-teammate2").disabled=true;}
-   const teammate=$("profile-teammate").value, teammate2=teammate?$("profile-teammate2").value:"", min_minutes=$("profile-min").value||"0";
+   const teammate=prepared?.selected??$("profile-teammate").value, teammate2=prepared?.selected2??(teammate?$("profile-teammate2").value:""), min_minutes=prepared?String(prepared.min_minutes):$("profile-min").value||"0";
    $("profile-status").textContent="Consultando perfil…";$("profile-cohorts").replaceChildren();$("profile-cohort-chart").hidden=true;$("profile-event-sample").textContent="";
    $("profile-kpis").replaceChildren();$("profile-role").replaceChildren();$("profile-events").replaceChildren();$("profile-photo").replaceChildren();$("profile-credit").replaceChildren();$("profile-name").textContent=chosen("entity");$("profile-team").textContent="";
    try{
-      const data=await get("player-profile",{...params,min_minutes,teammate,teammate2});
+      const data=prepared||await get("player-profile",{...params,min_minutes,teammate,teammate2});
       if(token!==profileToken||identity!==currentRequest().scope+"|"+currentRequest().entity)return;
       profileData=data;profileParams=params;
       $("profile-name").textContent=data.name||chosen("entity");$("profile-team").textContent=data.teams.join(" · ")||"Sin partidos en esta selección";
@@ -488,17 +488,10 @@
         const v=data.all.stats[k];stat($("profile-kpis"),label,fmt(v.mean),v.n+" partidos");
       }
       fill("profile-teammate",data.teammates.map(x=>({id:x.id,label:x.label+" · "+x.shared+" PJ juntos"})),"Elegir jugador",teammate);
-      if(pendingTeammate?.identity===identity){
-        const request=pendingTeammate;pendingTeammate=null;
-        const match=identify(data.teammates,request.name);
-        $("player-profile").querySelector("details").open=true;
-        if(!match.item){$("query-status").textContent+=" · "+match.error+" No se ha aplicado el filtro de compañero.";}
-        else{
-          $("profile-teammate").value=match.item.id;$("profile-teammate2").value="";$("profile-group").value=request.group;
-          $("query-status").textContent+=" · "+(request.group==="without"?"No jugó (confirmado): ":"Jugó: ")+match.item.label+(match.approx?" (verifica coincidencia)":"")+" · Consulta el grupo en Rendimiento con y sin compañero; el gráfico principal conserva la muestra general.";
-          return loadProfile(params);
-        }
-      }
+       if(prepared&&queryCohort?.identity===identity){
+         $("player-profile").querySelector("details").open=true;
+         $("profile-min").value=String(data.min_minutes);
+       }
       if(teammate&&!data.teammates.some(x=>x.id===teammate)){const opt=node($("profile-teammate"),"option","Compañero anterior · sin registro");opt.value=teammate;$("profile-teammate").value=teammate;}
       const options2=data.teammates.filter(x=>x.id!==teammate).map(x=>({id:x.id,label:x.label+" · "+x.shared+" PJ juntos"}));
       fill("profile-teammate2",options2,"Ninguno",teammate2);$("profile-teammate2").disabled=!teammate;
@@ -532,7 +525,7 @@
          for(const k of ["with","without","unknown"]){const g=data.groups[k].summary,td=node(rate,"td",pct(g.rate));node(td,"small",g.hits+"/"+g.resolved);}
          node($("profile-cohorts"),"p","A/I = anotados/intentos por partido; % sobre intentos observados; n = partidos válidos. Tasas por 36 minutos sobre los minutos de esa métrica; no prueban impacto causal.","profile-note");
          $("profile-cohort-chart").hidden=false;
-         const selectedGroup=$("profile-group").value;
+         const selectedGroup=prepared&&queryCohort?.identity===identity?queryCohort.group:$("profile-group").value;
          const groups=[{id:"with",label:teammate2?"Con ambos":"Con compañero"},
            {id:"without",label:teammate2?"Alguno no jugó (confirmado)":"No jugó (confirmado)"},
            {id:"unknown",label:"Sin registro"},{id:"all",label:"Toda la muestra"}];
@@ -633,29 +626,42 @@
  $("profile-teammate2").onchange=()=>{$("profile-group").value="with";loadProfile(currentRequest());};
  $("profile-min").onchange=()=>loadProfile(currentRequest());
  $("profile-group").onchange=()=>{paintProfileBars();paintProfileEvents();};
- function render(data,params){
-   const s=data.summary,line=Number(params.line),dir=params.direction,selection=chosen("entity"),metric=chosen("metric");
+ function render(data,params,cohort=null,prepared=null){
+    const group=cohort?prepared.groups[cohort.group]:null;
+    const s=group?group.summary:data.summary,line=Number(params.line),dir=params.direction,selection=chosen("entity"),metric=chosen("metric");
+    const cohortLabel=cohort?(cohort.group==="without"?"No jugó (confirmado): ":"Jugó: ")+cohort.label:"";
+    const windowLabel=params.window==="all"?"Historial":params.window==="h2h"?"H2H":"L"+params.window;
+    const sampleLabel=cohort?windowLabel+" · "+cohortLabel:"";
+    const scopedRows=group?group.series:data.rows;
+    const unknown=group?prepared.groups.unknown.games:0;
+    // The primary answer must precede the optional profile when a cohort was requested.
+    const profile=$("player-profile"),result=$("result");
+    if(cohort)result.append(profile);else result.prepend(profile);
    $("subject").textContent=selection;$("subject-mark").textContent=initials(selection);
-   $("subtitle").textContent=modeNames[mode]+" · "+metric+" · "+(dir==="over"?"Más de ":"Menos de ")+fmt(line)+" · "+chosen("period");
+   $("subtitle").textContent=modeNames[mode]+" · "+metric+" · "+(dir==="over"?"Más de ":"Menos de ")+fmt(line)+" · "+chosen("period")+(cohort?" · "+sampleLabel:"");
    $("analysis-source").textContent=chosen("scope");$("sc-link").hidden=!data.credit.includes("SportScore");
    $("credit").textContent=data.credit+captureCaption(catalog?.scope===params.scope&&catalog.capture_run?catalog:data);
    $("empty").hidden=true;$("result").hidden=false;
    const summary=$("summary");summary.replaceChildren();
-   stat(summary,"Frecuencia histórica",pct(s.rate),s.hits+"/"+s.resolved+" resueltos",true);
+   stat(summary,cohort?"Frecuencia del grupo confirmado":"Frecuencia histórica",pct(s.rate),s.hits+"/"+s.resolved+" resueltos"+(cohort?" · "+unknown+" desconocidos excluidos":""),true);
    stat(summary,"Promedio",fmt(s.mean),"Mediana "+fmt(s.median));
    stat(summary,"Rango",s.min===null?"—":fmt(s.min)+" – "+fmt(s.max),s.observed+" observaciones");
    stat(summary,s.minutes===null?"Partidos de muestra":"Minutos promedio",s.minutes===null?fmt(s.games):fmt(s.minutes),
       s.missing+" sin dato · "+s.pushes+" igual a línea");
-   const rates=$("rates");rates.replaceChildren();
-   for(const [label,v] of [["L5",data.windows["5"]],["L10",data.windows["10"]],["L20",data.windows["20"]],["H2H",data.h2h]]){
+   const rates=$("rates");rates.replaceChildren();rates.style.gridTemplateColumns=cohort?"repeat(2,minmax(0,1fr))":"";
+    if(cohort){
+       const g=prepared.all.summary;
+       stat(rates,"Muestra general (referencia)",pct(g.rate),g.hits+"/"+g.resolved+" resueltos · "+prepared.all.games+" partidos elegibles");
+       stat(rates,"Participación desconocida",String(unknown),"Fuera del grupo confirmado");
+    }else for(const [label,v] of [["L5",data.windows["5"]],["L10",data.windows["10"]],["L20",data.windows["20"]],["H2H",data.h2h]]){
       const b=node(rates,"div",null,"window");node(b,"small",label);node(b,"strong",pct(v?.rate));node(b,"small",v?v.hits+"/"+v.resolved+" válidos":"Elige rival");
    }
    const strip=$("streak-strip");strip.replaceChildren();
-   const a=node(strip,"span","Racha actual observada: ");node(a,"b",s.streak.current+" seguidos");
+   const a=node(strip,"span",cohort?"Racha observada en el grupo: ":"Racha actual observada: ");node(a,"b",s.streak.current+" seguidos");
    const b=node(strip,"span","Mayor en la ventana: ");node(b,"b",s.streak.longest+" seguidos");
-   renderShotMix(data.shooting);renderObservedInsights(data,params);paintRivalQuick(params);prepareContextQuotes(params);
-   loadProfile(params);
-   const rows=data.rows.slice(0,40).reverse(), chart=$("chart");chart.replaceChildren();chart.style.minWidth=rows.length?"max(100%, "+(rows.length*47+42)+"px)":"100%";
+   renderShotMix(cohort?null:data.shooting);renderObservedInsights(cohort?{...data,summary:s}:data,params);paintRivalQuick(params);prepareContextQuotes(params);
+    loadProfile(params,false,prepared);
+    const rows=scopedRows.slice(0,40).reverse(), chart=$("chart");chart.replaceChildren();chart.style.minWidth=rows.length?"max(100%, "+(rows.length*47+42)+"px)":"100%";
    $("chart-count").textContent=rows.length+" de "+s.games+" partidos · últimos registros";
    if(!rows.length){node(chart,"p","No hay encuentros con estos filtros.","muted");}
    else{
@@ -685,15 +691,15 @@
       }
    }
    const list=$("game-list");list.replaceChildren();
-   for(const r of data.rows.slice(0,40)){const row=node(list,"div",null,"listrow");
+   for(const r of scopedRows.slice(0,40)){const row=node(list,"div",null,"listrow");
       node(row,"span",date(r.day));node(row,"b",(r.venue==="home"?"L · ":"V · ")+r.opponent);
       node(row,"span",fmt(r.value));const kind=state(r.value,line,dir);node(row,"span",kind==="na"?"Sin dato":kind==="push"?"Igual":kind==="hit"?"Cumple":"No cumple","pill "+kind);
    }
-   $("context").textContent="Rachas sobre registros disponibles: un dato ausente, empate con la línea o incumplimiento corta la racha. "+(s.interval?"Intervalo descriptivo 95%: "+pct(s.interval[0])+" – "+pct(s.interval[1])+". ":"")+
+   $("context").textContent=(cohort?sampleLabel+": "+prepared.all.games+" partidos elegibles antes de separar por participación; "+unknown+" sin participación verificable, excluidos del grupo. Los filtros de la ficha inferior son independientes. ":"")+"Rachas sobre registros disponibles: un dato ausente, empate con la línea o incumplimiento corta la racha. "+(s.interval?"Intervalo descriptivo 95%: "+pct(s.interval[0])+" – "+pct(s.interval[1])+". ":"")+
       (mode==="match"?"Barra apilada cuando hay dos valores verificables: equipo seleccionado y rival. ":"")+"L = local · V = visitante. Se excluyen iguales a la línea del porcentaje.";
    $("warning").textContent=(s.resolved<5?"Muestra insuficiente: menos de 5 resultados resueltos. ":"")+(data.partial?"Captura parcial. ":"")+(data.truncated?"La consulta se limita a los últimos 1.000 encuentros. ":"")+"Frecuencia retrospectiva, no probabilidad estimada ni pronóstico. EV no disponible.";
    $("copy").disabled=!s.observed;
-   summaryText="Golden Tendencias · "+selection+" | "+metric+" | "+(dir==="over"?"Más de ":"Menos de ")+fmt(line)+
+   summaryText="Golden Tendencias · "+selection+" | "+metric+" | "+(dir==="over"?"Más de ":"Menos de ")+fmt(line)+(cohort?" | "+sampleLabel+" | "+unknown+" desconocidos excluidos":"")+
        "\n"+pct(s.rate)+" ("+s.hits+"/"+s.resolved+" resueltos), promedio "+fmt(s.mean)+", "+s.missing+" sin dato, "+s.pushes+" iguales. Racha observada "+s.streak.current+". "+
        "\n"+$("credit").textContent+"\nFrecuencia histórica, no pronóstico.";
  }
@@ -707,7 +713,34 @@
    if(!params.line.trim()||!Number.isFinite(Number(params.line))){invalidate("Introduce una línea numérica válida.");return;}
    $("status").textContent="Consultando muestra…";
    $("result").hidden=true;$("empty").hidden=false;$("empty").textContent="Consultando resultados…";
-   try{const data=await get("series",params);if(t!==seriesToken)return;render(data,params);$("status").textContent=data.summary.games+" partidos en la ventana.";}
+   try{
+       const data=await get("series",params);if(t!==seriesToken)return;
+       const identity=params.scope+"|"+params.entity;
+       if(queryCohort?.identity!==identity)queryCohort=null;
+       if(pendingTeammate&&pendingTeammate.identity!==identity)pendingTeammate=null;
+       if(pendingTeammate){
+          const request=pendingTeammate;
+          const candidates=await get("player-profile",{...params,min_minutes:"0",teammate:"",teammate2:""});
+          if(t!==seriesToken)return;
+          const match=identify(candidates.teammates,request.name);
+          if(!match.item){
+             $("query-status").textContent=match.error+" No se muestra una muestra general como respuesta a esta consulta.";
+             invalidate("Corrige el nombre del compañero para obtener un grupo verificable.");
+             return;
+          }
+          pendingTeammate=null;
+          queryCohort={identity,group:request.group,id:match.item.id,label:match.item.label,approx:match.approx};
+          $("query-status").textContent+=" · "+(request.group==="without"?"No jugó (confirmado): ":"Jugó: ")+match.item.label+(match.approx?" (verifica coincidencia)":"");
+       }
+       let prepared=null;
+       if(queryCohort){
+          prepared=await get("player-profile",{...params,min_minutes:"0",teammate:queryCohort.id,teammate2:""});
+          if(t!==seriesToken)return;
+          if(!prepared.groups?.[queryCohort.group])throw Error("No se pudo verificar el grupo de participación solicitado.");
+       }
+       render(data,params,queryCohort,prepared);
+       $("status").textContent=queryCohort?prepared.groups[queryCohort.group].games+" partidos en el grupo confirmado.":data.summary.games+" partidos en la ventana.";
+    }
    catch(e){if(t===seriesToken){invalidate(e.message);$("status").textContent="Consulta no disponible.";}}
  }
  function queue(){profileToken++;profileData=null;$("profile-export").disabled=true;seriesToken++;clearTimeout(requestTimer);$("copy").disabled=true;requestTimer=setTimeout(loadSeries,200);}

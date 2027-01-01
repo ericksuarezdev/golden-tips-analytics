@@ -127,6 +127,34 @@ class ProfileContextTests(unittest.TestCase):
             self.assertEqual(p.participation("a",{"a"},{"a"}),"u")
             self.assertEqual(p.participation("a",set(),set()),"u")
 
+    def test_query_window_before_partition_and_unknown_exclusion(self):
+        with TemporaryDirectory() as root:
+            target=str(Path(root)/"query.db")
+            today=NOW.astimezone(ZoneInfo("America/Bogota")).date()
+            # L5 is selected before cohort partitioning. The sixth game must
+            # not extend the "without" group, even though it has explicit DNP.
+            cases=(("with",28),("with",30),("without",12),("without",22),("unknown",40),("without",50))
+            for i,(status,points) in enumerate(cases):
+                key=f"cohort-{i}"
+                metrics={"home":{"pts":100},"away":{"pts":90}}
+                if status=="without":
+                    metrics["nba_dnp_v1"]=[{"id":"peer","name":"Peer Player","team":"Alpha"}]
+                game=d.game_record("dunkapi","nba",key,today-timedelta(days=i+1),"Alpha","Beta",100,90,metrics,
+                                   "https://dunkapi.com/docs/get-game","https://dunkapi.com/docs/usage-rights",key,NOW)
+                rows=[d.player_record(game,"star","Context Player","Alpha",{"pts":points,"minutes":30},NOW)]
+                if status=="with":
+                    rows.append(d.player_record(game,"peer","Peer Player","Alpha",{"minutes":20},NOW))
+                d.save(target,[game],rows)
+            result=p.profile(target,"nba-dunk","star","pts","5","all","","",0,"peer",18.5,"over",NOW)
+            self.assertEqual(result["all"]["summary"]["hits"],4)
+            self.assertEqual(result["all"]["summary"]["resolved"],5)
+            self.assertEqual(result["groups"]["unknown"]["games"],1)
+            group=result["groups"]["without"]
+            self.assertEqual((group["summary"]["hits"],group["summary"]["resolved"]),(1,2))
+            self.assertEqual(group["summary"]["median"],17)
+            self.assertEqual([r["value"] for r in group["series"]],[12,22])
+            self.assertTrue(all(r["venue"]=="home" and r["opponent"]=="Beta" for r in group["series"]))
+
     def test_missing_and_zero_shooting_are_distinct(self):
         vals=p.shooting_summary([({}, "A", {"fgm":0,"fga":0,"tpm":0,"tpa":0}),
                                  ({}, "A", {"fgm":2,"fga":1,"tpm":1,"tpa":1})])
