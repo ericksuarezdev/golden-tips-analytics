@@ -95,6 +95,27 @@ class MultiSources(unittest.TestCase):
             self.assertEqual([g["id"] for g in second["games"] if "box" in g],[game["id"]])
             self.assertFalse(any("detail_id" in g for g in second["games"]))
 
+    def test_recent_box_reserve_keeps_historical_backfill_and_total_budget(self):
+        def fixture(key,delay,native=False):
+            return {"id":key,"status":"finished","start":(NOW-timedelta(days=delay)).isoformat(),
+                    **({"detail_id":key} if native else {"detail_slug":key})}
+        older=[fixture("old-"+str(i),30+i%40,True) for i in range(100)]
+        recent=[fixture("recent-"+str(i),1+i%10) for i in range(20)]
+        # Even when all recent slugs were attempted, their limited reserve
+        # advances near-term coverage without consuming the historical budget.
+        previous={g["id"]:(NOW-timedelta(hours=6)).isoformat() for g in recent}
+        games={g["id"]:g for g in older+recent}
+        picked=m.prioritize_nba_boxes(games,previous,NOW)
+        self.assertEqual(len(picked),m.NBA_BOX_LIMIT)
+        self.assertEqual(len({g["id"] for g in picked}),m.NBA_BOX_LIMIT)
+        self.assertEqual(sum(g["id"].startswith("recent-") for g in picked),m.NBA_RECENT_RESERVE)
+        self.assertEqual(sum(g["id"].startswith("old-") for g in picked),60)
+        # Unused reserve is immediately filled by archive candidates.
+        games={g["id"]:g for g in older+recent[:3]}
+        picked=m.prioritize_nba_boxes(games,previous,NOW)
+        self.assertEqual(len(picked),75)
+        self.assertEqual(sum(g["id"].startswith("recent-") for g in picked),3)
+
     def test_older_fixtures_beyond_sixty_days_supported(self):
         row=nba_row(); row["time"]=(NOW-timedelta(days=69)).isoformat()
         self.assertIsNotNone(m.sportscore_game(row,"nba",NOW))
