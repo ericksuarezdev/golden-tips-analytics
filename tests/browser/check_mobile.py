@@ -29,6 +29,11 @@ def test_archive(browser, width):
         expect(page.locator("#more")).to_be_hidden()
     else:
         expect(page.locator(".dock")).to_be_hidden()
+    # Preserve the selected competition when opening supplemental Golden Data.
+    page.locator("#competition").select_option("bundesliga")
+    expect(page.locator('#more a[href="/datos/?liga=bundesliga"]')).to_have_count(1)
+    expect(page.locator('#more a[href="/datos/?liga=epl"]')).to_have_count(0)
+    no_overflow(page)
     page.locator(".sports button").filter(has_text="NBA").click()
     expect(page.locator("#competition")).to_have_value("nba", timeout=45_000)
     expect(page.locator(".sports button").filter(has_text="NBA")).to_have_attribute("aria-pressed","true")

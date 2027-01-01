@@ -66,3 +66,19 @@ class DataExpansion(unittest.TestCase):
         for days in (-61,16):
             row["time"]=(NOW+timedelta(days=days)).isoformat()
             self.assertIsNone(m.sportscore_game(row,"nba",NOW))
+
+    def test_compare_identity_and_missing_stats(self):
+        games=[self.game(day) for day in range(3)]
+        player=games[0]["box"]["players"][0]
+        games[0]["box"]["players"].append(dict(player,team_key="b",team="B",pts=23))
+        roster=m.trend_rows(games)
+        choices=m.comparison(roster,"","")["roster"]
+        a,b=[key for key,title in choices]
+        pair=m.comparison(roster[::-1],a,b)
+        self.assertEqual([p["count"] for p in pair["pair"]],[3,1])
+        self.assertEqual(pair["stats"][0][1:3],(12,23))
+        self.assertIsNone(pair["pair"][0]["shooting"][1]["pct"])
+        self.assertIsNone(m.comparison(roster,a,a)["pair"])
+        self.assertIsNone(m.comparison(roster,a,"unknown")["pair"])
+        self.assertEqual(m.comparison(roster+[dict(name="No stats",team="A",games=[])],"","")["roster"],choices)
+
