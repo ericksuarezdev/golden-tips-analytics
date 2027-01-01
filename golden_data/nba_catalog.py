@@ -92,6 +92,35 @@ def decorate(row, model):
     return dict(row, display_name=name, editorial=editorial_position(row) if model else None, initials="".join(x[0].upper() for x in name.split()[:2] if x), portrait=art)
 
 
+ARC = {
+    "2024-25": (569, "d273d34aa41b5e0ce1e2fc31d81e100b0d8f152e53c7bf4921c6e3ed63bebf31"),
+    "2025-26": (582, "3d35dd5d7e35bf8a91643cf7b24e744ad74464aaeeda7dbfee3d7226afc916c4"),
+}
+
+
+def decode_arc(raw, season):
+    count, digest = ARC[season]
+    if hashlib.sha256(raw.encode()).hexdigest() != digest:
+        raise ValueError("ARC checksum mismatch")
+    doc = json.loads(raw)
+    if doc["season"] != season or doc["window_years"] != 1 or doc["version"] != "ARC v3.1":
+        raise ValueError("ARC edition mismatch")
+    rows = [dict(zip(doc["columns"], values, strict=True)) for values in doc["rows"]]
+    if len(rows) != count or len({r["pid"] for r in rows}) != count:
+        raise ValueError("ARC identifiers")
+    return tuple(rows)
+
+
+@lru_cache(maxsize=4)
+def arc_rows(target, season):
+    from app.db import db_session
+    with db_session(target) as db:
+        row = db.execute("SELECT data FROM model_cache WHERE name=?", ("gd-luma-arc-v31-"+season,)).fetchone()
+    if not row:
+        raise ValueError("ARC unavailable")
+    return decode_arc(row["data"], season)
+
+
 def page():
     from flask import abort, render_template, request
     from personal_access import personal_mode_enabled
@@ -99,17 +128,22 @@ def page():
     from golden_data import nba_season_pack
     if not personal_mode_enabled():
         abort(404)
-    source = "history" if request.args.get("source") == "history" else "model"
-    model = source == "model"
+    source = request.args.get("source", "model")
+    if source not in ("model", "history", *ARC):
+        source = "model"
+    arc = source in ARC
+    model = source != "history"
     query = request.args.get("q", "")[:80]
-    only_played = request.args.get("played") == "1"
+    only_played = not arc and request.args.get("played") == "1"
     page_number = request.args.get("page", 1, type=int)
     target = os.getenv("GOLDEN_DAY_DATABASE_URL") or os.getenv("DATABASE_URL", "")
     rows, error = (), False
     try:
         if not is_postgres(target):
             raise ValueError("private persistent database required")
-        if model:
+        if arc:
+            rows = arc_rows(target, source)
+        elif model:
             rows = luma_rows(target)
         else:
             manifest = nba_season_pack.summary(target)
@@ -120,7 +154,7 @@ def page():
         LOG.warning("NBA player directory: %s", type(exc).__name__)
         error = True
     subset, count, number, pages = select_page(rows, query, page_number, only_played, model)
-    return render_template("nba_catalog.html", source=source, model=model, query=query, count=count,
+    return render_template("nba_catalog.html", source=source, arc=arc, model=model, query=query, count=count,
                            total=len(rows), number=number, pages=pages, played=only_played, error=error,
                            cards=[decorate(r, model) for r in subset], luma_source=SOURCE, license_url=LICENSE,
                            historical_source=nba_season_pack.SOURCE, historical_license=nba_season_pack.LICENSE,

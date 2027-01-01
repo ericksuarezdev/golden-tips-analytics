@@ -61,3 +61,19 @@ class CatalogTests(unittest.TestCase):
             self.assertIn("background-position:100% 0%",html)
             self.assertIn("ventana=20",html)
             self.assertIn("jugador=Stephen+Curry",html)
+
+    def test_arc_season_integrity(self):
+        for year in c.ARC:
+            with self.assertRaises(ValueError):
+                c.decode_arc("{}",year)
+
+    def test_historical_model_template(self):
+        from flask import Flask, render_template
+        app=Flask(__name__,template_folder=str(Path(__file__).resolve().parents[1]/"public"))
+        app.add_url_rule("/datos/", endpoint="supplemental",view_func=lambda: "")
+        with app.test_request_context():
+            html=render_template("nba_catalog.html",model=True,arc=True,source="2024-25",number=1,pages=1,
+                cards=[dict(display_name="Example",pid="123",net=1,offense=2,defense=-1,team="GSW")])
+            self.assertIn("Impacto ARC",html)
+            self.assertNotIn("Partidos al corte",html)
+            self.assertNotIn("posesiones al corte",html)
