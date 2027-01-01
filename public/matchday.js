@@ -77,14 +77,22 @@ const goldenTracker = (() => {
   const query = filters.querySelector("input");
   const date = filters.querySelector("select");
   const buttons = [...filters.querySelectorAll("[data-mode]")];
+  const dayButtons = [...filters.querySelectorAll("[data-date-filter]")];
   const sections = [...document.querySelectorAll("[data-phase]")];
   const games = [...document.querySelectorAll("[data-day]")];
   const normalize = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
   const names = games.map(g => normalize([...g.querySelectorAll(".fixture span")].map(s=>s.textContent).join(" ")));
-  const dates = [...new Set(games.map(g => g.dataset.day))];
+  const dates = [...new Set([...games.map(g => g.dataset.day),...dayButtons.map(b => b.dataset.dateFilter)])];
   dates.sort((a,b)=>a.split("/").reverse().join("").localeCompare(b.split("/").reverse().join("")));
   dates.forEach(day => date.add(new Option(day,day)));
   let mode = "all";
+  const requestedDay = new URLSearchParams(location.search).get("dia");
+  if (requestedDay === "manana" && dayButtons.length >= 2) {
+    date.value = dayButtons[1].dataset.dateFilter;
+    mode = "next";
+  } else if (requestedDay === "hoy" && dayButtons.length) {
+    date.value = dayButtons[0].dataset.dateFilter;
+  }
   function render() {
     const term = normalize(query.value);
     let count = 0;
@@ -101,10 +109,12 @@ const goldenTracker = (() => {
       section.querySelector("output").textContent = total;
     });
     buttons.forEach(b => b.setAttribute("aria-pressed",String(mode === b.dataset.mode)));
+    dayButtons.forEach(b => b.setAttribute("aria-pressed",String(date.value === b.dataset.dateFilter)));
     document.querySelector("#counter").textContent = count ? count+" de "+games.length+" partidos"  : mode==="mine" ? "No hay elecciones para estos filtros. Abre un próximo partido para elegir." : "Sin coincidencias. Prueba otra fecha o limpia los filtros.";
     document.querySelector(".columns").classList.toggle("single",sections.some(s=>s.hidden));
   }
   buttons.forEach(b => b.onclick = () => {mode = b.dataset.mode; render()});
+  dayButtons.forEach((b,i) => b.onclick = () => {date.value = b.dataset.dateFilter; mode = i===1 ? "next" : "all"; render()});
   query.oninput = date.onchange = render;
   filters.querySelector("#clear").onclick = () => {
     mode = "all"; query.value = date.value = ""; render(); query.focus();
@@ -817,4 +827,5 @@ const goldenTracker = (() => {
     });
   });
 })();
+
 
