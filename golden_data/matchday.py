@@ -230,13 +230,19 @@ def matchday():
     now=datetime.now(UTC)
     upcoming,finals=cards(scores,odds,now)
     supplemental_used = False
-    from golden_data.multi_source import schedule, get_snapshot, supplement_matchday
+    from golden_data.multi_source import schedule, get_snapshot, supplement_matchday, nba_fixture_previews
     if request.method == "GET":
         schedule(league)
+    snapshot=get_snapshot(league,now)
     upcoming, finals, supplemental_used = supplement_matchday(
-        league, now, upcoming, finals, get_snapshot(league,now))
+        league, now, upcoming, finals, snapshot)
+    if league=="nba" and os.getenv("GOLDEN_PERSONAL_MODE")=="1":
+        upcoming=nba_fixture_previews(upcoming,snapshot,now)
+    today=now.astimezone(BOG)
+    day_today=today.strftime("%d/%m/%Y")
+    day_tomorrow=(today+timedelta(days=1)).strftime("%d/%m/%Y")
     return render_template("matchday.html",league=league,leagues=LEAGUES,upcoming=upcoming,
-                           finals=finals,stamp=stamp,supplemental_used=supplemental_used,
+                           finals=finals,stamp=stamp,supplemental_used=supplemental_used,day_today=day_today,day_tomorrow=day_tomorrow,
                            odds_status=freshness(odds[0],now,12),scores_status=freshness(scores[0],now,24),odds_time=odds[0],scores_time=scores[0])
 
 
@@ -269,5 +275,6 @@ def sync_current():
             capture(target, secret, nba_games, datetime.now(UTC))
         except Exception as exc:
             log.warning("Golden daily props %s", type(exc).__name__)
+
 
 
