@@ -143,14 +143,13 @@ def summary(target):
         if {r["name"] for r in rows}!={PREFIX+"-manifest",*s["parts"]}: raise ValueError("sample chunks missing or unexpected")
     return dict(s,state="available",observed_at=m["updated"])
 
-def lookup(target, query, manifest):
-    """Private, bounded name search. Do not infer a stable cross-team identity."""
+def player_rows(target, query, manifest):
+    """Validated season records; never infer a cross-team identity."""
     import unicodedata
     from app.db import db_session
     def fold(s):
         return "".join(c for c in unicodedata.normalize("NFKD",s.casefold()) if not unicodedata.combining(c))
     query=query.strip()[:80]
-    if len(query)<2: return []
     wanted={k:v for k,v in manifest["parts"].items() if k.startswith(PREFIX+"-players-")}
     if not wanted: raise ValueError("missing player chunks")
     marks=",".join("?" for _ in wanted)
@@ -164,4 +163,10 @@ def lookup(target, query, manifest):
         for player in json.loads(r["data"]):
             if all(token in fold(player["player"]+" "+player["team"]) for token in fold(query).split()):
                 result.append({k:player[k] for k in ("player","team","position","games","minutes","ppg","rpg","apg","mpg","tpm","tpa","stl","blk","oreb","dreb","fgm","fga")})
-    return sorted(result,key=lambda x:(x["player"].casefold(),x["team"]))[:20]
+    return sorted(result,key=lambda x:(x["player"].casefold(),x["team"]))
+
+
+def lookup(target, query, manifest):
+    """Private legacy bounded search."""
+    if len(query.strip())<2: return []
+    return player_rows(target, query, manifest)[:20]
