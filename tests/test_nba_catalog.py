@@ -44,7 +44,7 @@ class CatalogTests(unittest.TestCase):
             c.luma_rows.cache_clear()
 
     def test_illustrations_require_id_and_name(self):
-        self.assertEqual(len(c.EDITORIAL),4)
+        self.assertEqual(len(c.EDITORIAL),12)
         for pid,(name,pos) in c.EDITORIAL.items():
             self.assertEqual(c.editorial_position(dict(pid=pid,name=name)),pos)
             self.assertIsNone(c.editorial_position(dict(pid=pid,name="wrong")))
@@ -77,3 +77,17 @@ class CatalogTests(unittest.TestCase):
             self.assertIn("Impacto ARC",html)
             self.assertNotIn("Partidos al corte",html)
             self.assertNotIn("posesiones al corte",html)
+
+    def test_recent_card(self):
+        from flask import Flask, render_template
+        app=Flask(__name__,template_folder=str(Path(__file__).resolve().parents[1]/"public"))
+        app.add_url_rule("/datos/", endpoint="supplemental",view_func=lambda: "")
+        with app.test_request_context():
+            row=dict(name="Example",team="Team",count=1,pts=0,reb=3,ast=4,minutes=15,
+                     games=[dict(day="30/12/2026",opponent="Opponent",pts=0,reb=3,ast=4,minutes=15)])
+            html=render_template("nba_catalog.html",model=True,recent=True,number=1,pages=1,
+                                 cards=[c.decorate(row,True)])
+            self.assertIn("0 pts · 3 reb · 4 ast",html)
+            self.assertIn("Opponent",html)
+            self.assertNotIn("Impacto neto proyectado",html)
+            self.assertNotIn("avatar art",html)
