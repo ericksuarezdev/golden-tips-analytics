@@ -8,6 +8,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 import hashlib
+from functools import lru_cache
 import json
 import logging
 import math
@@ -594,9 +595,143 @@ def display(scope,now,snapshot,window=5,venue="all"):
                 box_count=sum(bool(g.get("box")) for g in games),partial=data.get("partial",True),
                 captured=data.get("captured"),teams_read=data.get("teams_read"),teams_expected=data.get("teams_expected"))
 
+@lru_cache(maxsize=1)
+def nba_team_names():
+    """Use only the existing 30-franchise registry; do not fuzzy-match clubs."""
+    try:
+        names = json.loads((Path(__file__).resolve().parents[1] / "tools" / "teams.json").read_text())
+        if not isinstance(names, list) or len(names) != 30:
+            return {}
+        values = {x.casefold(): x for x in names}
+        values["la clippers"] = values["los angeles clippers"]
+        values["la lakers"] = values["los angeles lakers"]
+        return values
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return {}
+
+
+def nba_team_name(value):
+    return nba_team_names().get(" ".join(value.casefold().split())) if isinstance(value, str) else None
+
+
+def nba_schedule_signature(game):
+    return (dt(game["start"]), nba_team_name(game.get("home")), nba_team_name(game.get("away")))
+
+
+def same_nba_slot(a, b):
+    return (a.astimezone(BOG).date() == b.astimezone(BOG).date()
+            or abs(a-b) <= timedelta(hours=6))
+
+
+def missing_nba_fixtures(primary, candidates):
+    """Display-only union with known identities and conservative conflict handling.
+
+    Primary keeps its own time, prices, and tracker. Never merge stats or odds
+    across providers. A second record involving either franchise in the same
+    slot is ambiguous; do not display it as an additional event.
+    """
+    try:
+        existing = [nba_schedule_signature(g) for g in primary]
+        alternate = [(g, nba_schedule_signature(g)) for g in candidates]
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return []
+    verified = [(g, (t,h,a)) for g,(t,h,a) in alternate if h and a and h != a]
+    missing = []
+    for i, (game, (t,h,a)) in enumerate(verified):
+        teams = {h,a}
+        if any(same_nba_slot(t,pt) and (not ph or not pa or teams & {ph,pa})
+               for pt,ph,pa in existing):
+            continue
+        if any(j != i and same_nba_slot(t,pt) and teams & {ph,pa}
+               for j,(_, (pt,ph,pa)) in enumerate(verified)):
+            continue
+        missing.append(game)
+    return missing
+
+
+def nba_fixture_previews(upcoming, snapshot, now):
+    """Historical sample in the existing source-separated temporary cache.
+
+    Nothing here establishes an active roster or a confirmed injury. Only
+    completed games with a verified team identity enter the sample.
+    """
+    if not snapshot or not upcoming:
+        return upcoming
+    games = []
+    team_keys = {}
+    for g in snapshot.get("games", []):
+        if g.get("status") != "finished" or dt(g["start"]) >= now:
+            continue
+        h,a = nba_team_name(g.get("home")),nba_team_name(g.get("away"))
+        if not h or not a or h == a:
+            continue
+        games.append(g)
+        for side, team in (("home",h), ("away",a)):
+            key = g.get(side+"_key")
+            if key:
+                team_keys.setdefault(key,set()).add(team)
+
+    # Exclude historical same-franchise/same-day conflicts before computing
+    # player averages, even if a provider's kickoff time was corrected.
+    appearances = {}
+    for index,g in enumerate(games):
+        day=dt(g["start"]).astimezone(BOG).date()
+        for side in ("home","away"):
+            appearances.setdefault((day,nba_team_name(g[side])),[]).append(index)
+    rejected=set()
+    for indexes in appearances.values():
+        if len(indexes)>1 and any(games[i]!=games[indexes[0]] for i in indexes[1:]):
+            rejected.update(indexes)
+    games=[g for i,g in enumerate(games) if i not in rejected]
+
+    grouped = {}
+    for row in trend_rows(games,5,"all",now):
+        team = nba_team_name(row.get("team"))
+        key = row["games"][0]["team_key"]
+        if not team or team_keys.get(key) != {team}:
+            continue
+        # Reject box rows with unknown/wrong home-away assignment.
+        if any(g.get("venue") not in ("home","away") or nba_team_name(g.get("team")) != team
+               for g in row["games"]):
+            continue
+        triples = next((x for x in row["shooting"] if x["label"]=="Triples"),{})
+        n = triples.get("n",0)
+        player = {k:row[k] for k in ("name","pts","reb","ast","pra","minutes","count")}
+        player.update(tpm=round(triples["hits"]/n,1) if n else None, tpm_n=n,
+                      last=row["games"][0]["day"],
+                      entity=hashlib.sha256(json.dumps([key,row["name"].casefold()],ensure_ascii=False).encode()).hexdigest()[:24])
+        grouped.setdefault(team,[]).append(player)
+
+    team_games = {}
+    for g in games:
+        h,a = nba_team_name(g["home"]),nba_team_name(g["away"])
+        score = g.get("score")
+        if not isinstance(score,list) or len(score)!=2 or any(type(v)!=int or not 0<=v<=400 for v in score):
+            continue
+        t = dt(g["start"])
+        for team,other,own,allowed in ((h,a,score[0],score[1]),(a,h,score[1],score[0])):
+            team_games.setdefault(team,[]).append((t,other,own,allowed))
+
+    def team_preview(value):
+        team = nba_team_name(value)
+        rows = sorted(grouped.get(team,[]),key=lambda p:(-p["minutes"],-p["count"],p["name"]))
+        # Treat differing scores/times for the same local day as a conflict.
+        daily = {}
+        for t,other,own,allowed in team_games.get(team,[]):
+            daily.setdefault(t.astimezone(BOG).date(),set()).add((t,other,own,allowed))
+        recent = sorted((next(iter(items)) for items in daily.values() if len(items)==1),reverse=True)[:5]
+        n = len(recent)
+        return dict(team=value,players=rows[:20],total=len(rows),games=n,
+                    scored=round(sum(r[2] for r in recent)/n,1) if n else None,
+                    allowed=round(sum(r[3] for r in recent)/n,1) if n else None)
+
+    return [dict(g,player_preview=[team_preview(g["home"]),team_preview(g["away"])],
+                 preview_captured=snapshot.get("captured")) for g in upcoming]
+
+
 def supplement_matchday(scope,now,upcoming,finals,snapshot):
-    """Fallback per empty phase, not union: prevent cross-provider duplicate events.
-    Primary odds/score data remain untouched; a fallback never fabricates prices.
+    """NBA conservative upcoming union; other scopes/finals retain empty-phase fallback.
+    Primary odds/score data remain untouched; supplemental records have no prices.
     """
     if not snapshot or scope not in SCOPES:
         return upcoming,finals,False
@@ -614,6 +749,11 @@ def supplement_matchday(scope,now,upcoming,finals,snapshot):
     if not upcoming and view["upcoming"]:
         upcoming=[card(g) for g in view["upcoming"]]
         used=True
+    elif scope == "nba" and view["upcoming"]:
+        extra = missing_nba_fixtures(upcoming, view["upcoming"])
+        if extra:
+            upcoming = sorted([*upcoming, *(card(g) for g in extra)], key=lambda g:dt(g["start"]))
+            used = True
     if not finals and view["finals"]:
         finals=[card(g) for g in view["finals"]]
         used=True
@@ -681,4 +821,5 @@ if __name__=="__main__":
         data=refresh(args.database,scope)
         info=display(scope,datetime.now(UTC),data)
         print(scope, json.dumps({key:info[key] for key in ("game_count","final_count","box_count","captured","partial","teams_read","teams_expected")},ensure_ascii=False))
+
 
