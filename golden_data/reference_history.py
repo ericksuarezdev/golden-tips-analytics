@@ -16,8 +16,12 @@ from golden_data.history_window import history_start
 ROOT = Path(__file__).resolve().parent
 PIN = "d2e7f3a19cc33c927bc094a6206e6251475cfa20"
 BASE = "https://raw.githubusercontent.com/openfootball/football.json/"
-LEAGUES = {"laliga":"es.1", "eredivisie":"nl.1", "primeira":"pt.1", "epl":"en.1",
+PINNED_LEAGUES = {"laliga":"es.1", "eredivisie":"nl.1", "primeira":"pt.1", "epl":"en.1",
            "championship":"en.2", "bundesliga":"de.1", "serie-a":"it.1", "ligue-1":"fr.1"}
+# Calendar seasons and supplementary files reviewed separately from the legacy pin.
+EXTRA = {"brasileirao":"br.1", "segunda":"es.2", "bundesliga-2":"de.2",
+         "belgium":"be.1", "turkey":"tr.1"}
+LEAGUES = {**PINNED_LEAGUES, **EXTRA}
 CC0 = "https://creativecommons.org/publicdomain/zero/1.0/"
 CCBYSA = "https://creativecommons.org/licenses/by-sa/4.0/"
 FOOT_CREDIT = "OpenFootball · CC0 1.0 · marcadores y fechas normalizados"
@@ -66,10 +70,11 @@ def build(source, competition, season, raw, url, revisions, now):
         raise ValueError("unapproved source")
     if sport=="football" and competition not in LEAGUES or sport=="nba" and competition not in ("nba","nba-playoffs"):
         raise ValueError("unapproved competition")
-    if not re.fullmatch(r"20\d\d-\d\d",season):
+    calendar = competition == "brasileirao"
+    if not re.fullmatch(r"20\d\d-\d\d" if not calendar else r"20\d\d",season):
         raise ValueError("invalid season")
     year=int(season[:4])
-    if season[-2:]!=str(year+1)[-2:]:
+    if not calendar and season[-2:]!=str(year+1)[-2:]:
         raise ValueError("invalid season")
     payload=json.loads(raw)
     matches=payload["matches"] if isinstance(payload,dict) else payload
@@ -82,7 +87,9 @@ def build(source, competition, season, raw, url, revisions, now):
         if not isinstance(item,dict):
             raise ValueError("invalid match")
         d=date.fromisoformat(item["date"])
-        if not date(year,7,1)<=d<date(year+1,9,1):
+        if calendar and d.year != year:
+            raise ValueError("calendar season mismatch")
+        if not calendar and not date(year,7,1)<=d<date(year+1,9,1):
             raise ValueError("season/date mismatch")
         if not history_start(today, sport)<=d<=today or not item.get("score"):
             continue
@@ -117,7 +124,7 @@ def build(source, competition, season, raw, url, revisions, now):
 
 def local_batches(directory, now):
     for season in seasons(today_local(now)):
-        for comp, filename in LEAGUES.items():
+        for comp, filename in PINNED_LEAGUES.items():
             path=Path(directory)/season/(filename+".json")
             if path.exists():
                 url=BASE+PIN+"/"+season+"/"+filename+".json"
@@ -258,9 +265,15 @@ def update_football(target, now, read):
     with db_session(target) as db:
         stored={(r["competition"],r["season"]) for r in db.execute(
             "SELECT DISTINCT competition,season FROM golden_reference_imports WHERE source='openfootball-json'").fetchall()}
-    for season in all_seasons:
-        for comp,filename in LEAGUES.items():
-            if season!=all_seasons[-1] and (comp,season) in stored:
+    today = today_local(now)
+    for comp,filename in LEAGUES.items():
+        years = all_seasons
+        if comp == "brasileirao":
+            years = [str(y) for y in range(max(2025,cutoff(today).year),today.year+1)]
+        elif comp in EXTRA and comp != "bundesliga-2":
+            years = [s for s in all_seasons if s >= "2024-25"]
+        for season in years:
+            if season != years[-1] and (comp,season) in stored:
                 continue
             url=BASE+rev+"/"+season+"/"+filename+".json"
             try:
