@@ -2,6 +2,7 @@
 
 Only normalized over/under comparisons; no provider feed, API key, or public raw export.
 The free-tier budget permits two event-market credits per UTC day, if available.
+Reserve one for the next-day preview and one for matchday; never raise the cap.
 """
 import json
 import math
@@ -30,6 +31,12 @@ MARKETS = (
 # Keep requested markets at two per day, within the existing shared quota.
 _ROTATING = MARKETS + ("player_points",)
 ROTATION = tuple(zip(_ROTATING[::2], _ROTATING[1::2]))
+BOG = timezone(timedelta(hours=-5))
+# Frequent user-requested core markets. Rotate the broader authorized catalog
+# periodically as well; no market is removed from MARKETS.
+CORE = ("player_rebounds", "player_assists", "player_threes",
+        "player_points_rebounds_assists", "player_field_goals")
+SECONDARY = tuple(m for m in MARKETS if m != "player_points")
 
 def parse_time(value):
     from datetime import datetime
@@ -39,16 +46,34 @@ def parse_time(value):
     return dt.astimezone(timezone.utc)
 
 def market_keys(now):
-    return ROTATION[now.astimezone(timezone.utc).date().toordinal() % len(ROTATION)]
+    day=now.astimezone(timezone.utc).date().toordinal()
+    # Every fourth day, explore a broader market. Points get the pregame
+    # slot every day; the afternoon slot rotates the second metric.
+    second=SECONDARY[(day//4) % len(SECONDARY)] if day%4==0 else CORE[day % len(CORE)]
+    return ("player_points",second)
+
+
+def capture_slot(now):
+    local=now.astimezone(BOG)
+    # UTC resets at 19:00 in Colombia. That credit belongs to tomorrow,
+    # not the last match tonight. Preserve a second credit for matchday.
+    if local.hour>=19:
+        return "preview",local.date()+timedelta(days=1)
+    if local.hour<12:
+        return "preview",local.date()
+    return "matchday",local.date()
+
 
 def choose_event(games, now):
+    slot,day=capture_slot(now)
     verified=[]
     for event_id,game in games.items():
         try:
             if not re.fullmatch(r"[a-f0-9]{32}",event_id):
                 continue
             start=parse_time(game["start"])
-            if now+timedelta(minutes=30) <= start <= now+timedelta(hours=24):
+            if (start.astimezone(BOG).date()==day
+                    and now+timedelta(minutes=30) <= start <= now+timedelta(hours=30)):
                 verified.append((start,event_id,game))
         except (KeyError,TypeError,ValueError,AttributeError):
             continue
@@ -132,7 +157,11 @@ def store(target,event_id,game,now,rows):
         return count
 
 def capture(target,secret,games,now):
-    """Select one upcoming NBA event and rotate two props under the existing quota."""
+    """One market per slot. Preserve the existing daily/monthly shared caps.
+
+    The two slots provide separate pregame opportunities without consuming
+    both credits for yesterday's game at the UTC rollover.
+    """
     from app.v4data import quota
     import requests
     chosen=choose_event(games,now)
@@ -150,9 +179,12 @@ def capture(target,secret,games,now):
         if not ready["writable"]:
             raise RuntimeError("Player prop storage unavailable")
     day=now.astimezone(timezone.utc).date().isoformat()
-    markets=market_keys(now)
+    slot,_=capture_slot(now)
+    daily=market_keys(now)
+    markets=(daily[0] if slot=="preview" else daily[1],)
     try:
-        quota(target,[(f"golden-props-{day}",2),(f"golden-props-{day[:7]}",62),
+        quota(target,[(f"golden-props-slot-{day}-{slot}",1),
+                      (f"golden-props-{day}",2),(f"golden-props-{day[:7]}",62),
                       ("odds-"+day,15),("odds-"+day[:7],450)],len(markets))
     except ValueError:
         return 0
@@ -163,3 +195,4 @@ def capture(target,secret,games,now):
         return 0
     rows=aggregate(response.json(),event_id,game,markets,now)
     return store(target,event_id,game,now,rows)
+
