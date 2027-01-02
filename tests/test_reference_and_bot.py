@@ -26,8 +26,8 @@ def batch(rows):
     return ref.build("openfootball-json","epl","2026-27",raw(rows),"https://example.invalid",{},NOW)
 
 def records():
-    start=date(2024,7,1)
-    return [("wiki-nba","nba","nba",str(i),(start+timedelta(days=i//2)).isoformat(),
+    start=date(2025,7,1)
+    return [("wiki-nba","nba","nba",str(i),(start+timedelta(days=i//3)).isoformat(),
         ("A" if i%2 else "C"),("B" if i%2 else "D"),100+i%3,101)
         for i in range(1300)]
 
