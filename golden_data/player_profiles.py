@@ -395,6 +395,13 @@ def profile(target,scope,entity,metric,window,venue,opponent,season,min_minutes,
             pid==teammate and stats.get("starter") is True
             for pid,_,stats in rosters[row[0]["id"],row[1]])]
         overall["peer_starts"]=t.summary(t.result_rows(started,metric,"game","player","nba"),line,direction)
+    if scope=="nba-dunk" and player_name:
+        from golden_data import nba_logs
+        try:
+            overall["player_log"]=nba_logs.read(target,entity,t.date_local(now))
+        except Exception:
+            # Optional log storage must not disable ordinary box-score analysis.
+            overall["player_log"]=None
     return {"name":player_name,"teams":sorted(teams),"portrait":portrait(player_name) if player_name else None,
             "all":overall,"teammates":options,"suggested_teammate":suggested,
             "cohort_min_games":COHORT_MIN_GAMES,"selected":teammate,"selected2":teammate2,
