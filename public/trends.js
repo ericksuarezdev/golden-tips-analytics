@@ -433,6 +433,38 @@
    input.oninput=draw;draw();
    node(section,"p","Sensibilidad = tasa observada por 36 min × minutos hipotéticos ÷ 36. Supone ritmo constante; no estima el tiempo real de juego, el resultado futuro ni su probabilidad.","profile-note");
  }
+ function paintExtraLog(panel,log){
+   if(!log?.games?.length)return;
+   const toggle=node(panel,"button","Historial individual · "+log.games.length+" actuaciones");
+   toggle.type="button";
+   const box=node(panel,"div");box.hidden=true;
+   toggle.setAttribute("aria-expanded","false");
+   toggle.onclick=()=>{box.hidden=!box.hidden;toggle.setAttribute("aria-expanded",String(!box.hidden));};
+   node(box,"p","DunkAPI · Corte "+date(log.through)+". Muestra independiente de hasta 100 registros, sin combinar con el grupo ni sus filtros. Solo actuaciones con minutos, puntos, rebotes y asistencias.","profile-note");
+   const label=node(box,"label","Temporada ");
+   const select=node(label,"select");
+   const season=g=>Number(g.day.slice(0,4))-(Number(g.day.slice(5,7))<7?1:0);
+   const years=[...new Set(log.games.map(season))].sort((a,b)=>b-a);
+   select.add(new Option("Todas",""));
+   for(const y of years)select.add(new Option(y+"–"+String(y+1).slice(-2),String(y)));
+   const body=node(box,"div");
+   function draw(){
+     const rows=log.games.filter(g=>!select.value||season(g)===Number(select.value));
+     body.replaceChildren();
+     const avg=k=>fmt(rows.reduce((sum,g)=>sum+g[k],0)/rows.length);
+     node(body,"p",rows.length+" PJ · Medias "+avg("minutes")+" MIN · "+avg("pts")+" PTS · "+avg("reb")+" REB · "+avg("ast")+" AST");
+     const scroll=node(body,"div");scroll.style.cssText="max-height:340px;overflow:auto";
+     const table=node(scroll,"table",null,"profile-table"),head=node(node(table,"thead"),"tr");
+     for(const title of ["Fecha y rival","MIN","PTS","REB","AST","3P"])node(head,"th",title);
+     const tb=node(table,"tbody");
+     for(const g of rows){
+       const tr=node(tb,"tr"),cell=node(tr,"th",date(g.day));
+       node(cell,"small",(g.home?"vs. ":"en ")+g.opponent);
+       for(const k of ["minutes","pts","reb","ast","tpm"])node(tr,"td",fmt(g[k]));
+     }
+   }
+   select.onchange=draw;draw();
+ }
  function paintPatterns(panel,group){
    const v=group.patterns,s=group.summary;
    if(!v||!s)return;
@@ -490,6 +522,7 @@
  function paintProfileRates(group){
    const panel=$("profile-role");panel.replaceChildren();
    if(!group)return;
+   paintExtraLog(panel,group.player_log);
    paintPatterns(panel,group);
    node(panel,"h4","Productividad por 36 minutos");
    const labels=[["pts","Puntos"],["reb","Rebotes"],["ast","Asistencias"],["tpm","Triples"],

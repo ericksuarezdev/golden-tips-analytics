@@ -294,6 +294,10 @@ def request_json(target,source,endpoint,args,cost,now):
         from golden_data.nba_live import reserve_live
         if cost!=2: raise ValueError("unsupported live budget")
         reserve_live(target,now)
+    elif source=="dunkapi" and endpoint=="get_player_games":
+        from golden_data.nba_logs import reserve as reserve_log
+        if cost!=5: raise ValueError("unsupported player budget")
+        reserve_log(target,now)
     else:
         reserve(target,source,now,cost)
     # Do not log responses / exceptions containing credentials or raw odds.
@@ -499,6 +503,11 @@ def sync():
     if not target or not is_postgres(target): return
     now=datetime.now(UTC)
     open_sync(target,now)
+    try:
+        from golden_data.nba_logs import daily as player_log
+        player_log(target,now)
+    except Exception as exc:
+        LOG.warning("NBA log unavailable: %s",type(exc).__name__)
     # One football competition per day; share budget across all competitions.
     league=tuple(FOOT_LEAGUES)[now.date().toordinal()%len(FOOT_LEAGUES)]
     for source,league in (("dunkapi","nba"),("strikerapi",league),("puckapi","nhl")):
