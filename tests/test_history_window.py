@@ -18,12 +18,12 @@ NOW = datetime(2026, 12, 29, 12, tzinfo=timezone.utc)
 
 class HistoryWindowTests(unittest.TestCase):
     def test_season_rollover_and_other_sports(self):
-        self.assertEqual(history_start(date(2026, 12, 29), "nba"), date(2024, 7, 1))
-        self.assertEqual(history_start(date(2027, 6, 30), "nba"), date(2024, 7, 1))
-        self.assertEqual(history_start(date(2027, 7, 1), "nba"), date(2025, 7, 1))
-        self.assertEqual(nba_seasons(date(2026,12,29)),["2026-27","2025-26","2024-25"])
-        self.assertEqual(nba_seasons(date(2027,6,30)),["2026-27","2025-26","2024-25"])
-        self.assertEqual(nba_seasons(date(2027,7,1)),["2027-28","2026-27","2025-26"])
+        self.assertEqual(history_start(date(2026, 12, 29), "nba"), date(2025, 7, 1))
+        self.assertEqual(history_start(date(2027, 6, 30), "nba"), date(2025, 7, 1))
+        self.assertEqual(history_start(date(2027, 7, 1), "nba"), date(2026, 7, 1))
+        self.assertEqual(nba_seasons(date(2026,12,29)),["2026-27","2025-26"])
+        self.assertEqual(nba_seasons(date(2027,6,30)),["2026-27","2025-26"])
+        self.assertEqual(nba_seasons(date(2027,7,1)),["2027-28","2026-27"])
         self.assertEqual(history_start(date(2028, 2, 29), "football"), date(2023, 2, 28))
         self.assertEqual(history_start(date(2026, 12, 29), "football"), date(2021, 12, 29))
         for sport in ("nhl", "nfl", "euroleague"):
@@ -35,28 +35,28 @@ class HistoryWindowTests(unittest.TestCase):
             self.assertEqual(history_start(date(2027, 1, 1), sport), date(2025, 1, 1))
         # July 1 UTC is still June 30 in Colombia until 05:00 UTC.
         before = datetime(2027, 7, 1, 4, 59, tzinfo=timezone.utc)
-        self.assertEqual(history_start(ref.today_local(before), "nba"), date(2024, 7, 1))
-        self.assertEqual(detail.checked_day("2024-07-01", before, "nba"), date(2024, 7, 1))
+        self.assertEqual(history_start(ref.today_local(before), "nba"), date(2025, 7, 1))
+        self.assertEqual(detail.checked_day("2025-07-01", before, "nba"), date(2025, 7, 1))
         after = datetime(2027, 7, 1, 5, 0, tzinfo=timezone.utc)
         with self.assertRaises(ValueError):
-            detail.checked_day("2024-07-01", after, "nba")
+            detail.checked_day("2025-07-01", after, "nba")
 
     def test_reference_import_and_model_training(self):
         def batch(day, season):
             payload = {"matches": [{"date": day, "team1": "A", "team2": "B", "score": [100, 90]}]}
             return ref.build("wiki-nba", "nba", season, json.dumps(payload).encode(),
                              "https://example.invalid", {}, NOW)
-        self.assertEqual(batch("2024-06-30", "2023-24"), (None, []))
-        self.assertEqual(len(batch("2024-07-01", "2024-25")[1]), 1)
+        self.assertEqual(batch("2025-06-30", "2024-25"), (None, []))
+        self.assertEqual(len(batch("2025-07-01", "2025-26")[1]), 1)
         records = [
-            ("wiki-nba", "nba", "nba", "old", "2024-06-30", "A", "B", 100, 90),
-            ("wiki-nba", "nba", "nba", "new", "2024-07-01", "A", "B", 100, 90),
+            ("wiki-nba", "nba", "nba", "old", "2025-06-30", "A", "B", 100, 90),
+            ("wiki-nba", "nba", "nba", "new", "2025-07-01", "A", "B", 100, 90),
             ("openfootball-json", "football", "epl", "foot", "2023-05-01", "A", "B", 2, 1),
         ]
         report = bot.train(records, NOW)
         counts = {s["sport"]: s["games"] for s in report["scopes"]}
         self.assertEqual(counts, {"nba": 1, "football": 1})
-        self.assertEqual(report["nba_window_start"], "2024-07-01")
+        self.assertEqual(report["nba_window_start"], "2025-07-01")
         self.assertEqual(report["window_start"], "2021-12-29")
         self.assertEqual(bot.project_report(report, NOW)["games"], 2)
         report["nba_window_start"] = "2021-12-29"
@@ -85,8 +85,8 @@ class HistoryWindowTests(unittest.TestCase):
                         if stmt.strip():
                             db.execute(stmt)
                 for day, season, home, source, sport, comp in (
-                    ("2024-06-30", "2023-24", "Old team", "wiki-nba", "nba", "nba"),
-                    ("2024-07-01", "2024-25", "A", "wiki-nba", "nba", "nba"),
+                    ("2025-06-30", "2024-25", "Old team", "wiki-nba", "nba", "nba"),
+                    ("2025-07-01", "2025-26", "A", "wiki-nba", "nba", "nba"),
                     ("2023-05-01", "2022-23", "Old football", "openfootball-json", "football", "epl"),
                 ):
                     db.execute("INSERT INTO golden_reference_imports VALUES (?,?,?,?,?,?,?,?,?,?)",
@@ -94,7 +94,7 @@ class HistoryWindowTests(unittest.TestCase):
                     db.execute("INSERT INTO golden_reference_finals VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                                (source, comp, season, sport, day, home, "B", 100, 90, None, None, day, NOW.isoformat()))
             cat = trends.catalog(target, "nba-history", "team", NOW)
-            self.assertEqual(cat["seasons"], ["2024-25"])
+            self.assertEqual(cat["seasons"], ["2025-26"])
             self.assertNotIn("Old team", {item["id"] for item in cat["entities"]})
             self.assertEqual(trends.base_rows(target, "nba-history", "team", "Old team", NOW), [])
             self.assertEqual(len(trends.base_rows(target, "epl-history", "team", "Old football", NOW)), 1)
@@ -130,7 +130,7 @@ class HistoryWindowTests(unittest.TestCase):
     def test_cached_report_not_reused_at_nba_rollover(self):
         before = datetime(2027, 6, 30, 20, tzinfo=timezone.utc)
         after = datetime(2027, 7, 1, 6, tzinfo=timezone.utc)
-        record = ("wiki-nba", "nba", "nba", "old", "2024-07-01", "A", "B", 100, 90)
+        record = ("wiki-nba", "nba", "nba", "old", "2025-07-01", "A", "B", 100, 90)
         with tempfile.TemporaryDirectory() as td:
             target = str(Path(td) / "db.sqlite")
             with db_session(target) as db:
