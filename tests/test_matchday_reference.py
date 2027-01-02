@@ -57,8 +57,8 @@ class ReferenceHistoryTest(unittest.TestCase):
         self.game("2026-12-26", "2026-27", scores=(100, 100))
         result = read_references(self.db, "nba", self.today, self.today)
         self.assertEqual([g["day"] for g in result["matches"]],
-                         ["2026-12-27", "2025-12-27", "2024-12-27"])
-        self.assertEqual(result["window"]["seasons"], ["2026-27", "2025-26", "2024-25"])
+                         ["2026-12-27", "2025-12-27"])
+        self.assertEqual(result["window"]["seasons"], ["2026-27", "2025-26"])
         self.assertIn("Reviewed source", result["credits"][0])
         self.assertEqual(result["status"], "available")
 

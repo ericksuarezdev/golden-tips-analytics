@@ -874,7 +874,7 @@ const goldenTracker = (() => {
     box.prepend(links);
     const source=node(box,"details");
     node(source,"summary","Fuentes y criterios");
-    node(source,"p",(nba?"Hasta 10 cruces finalizados antes de la fecha del partido, en la ventana NBA de tres temporadas activas, sin sustituir faltantes por temporadas anteriores.":"Hasta 10 cruces finalizados antes de la fecha del partido, en la ventana de referencia de hasta cinco años; el archivo local aporta hasta tres temporadas.")+" La cobertura puede ser parcial. Se marca la forma como desactualizada tras 45 días sin resultados. Las cuotas provienen de The Odds API.");
+    node(source,"p",(nba?"Hasta 10 cruces finalizados antes de la fecha del partido, en la ventana NBA de dos temporadas activas, sin sustituir faltantes por temporadas anteriores.":"Hasta 10 cruces finalizados antes de la fecha del partido, en la ventana de referencia de hasta cinco años; el archivo local aporta hasta tres temporadas.")+" La cobertura puede ser parcial. Se marca la forma como desactualizada tras 45 días sin resultados. Las cuotas provienen de The Odds API.");
     credits.forEach(c=>node(source,"p",c));
     node(source,"a","Consultar archivo y fuentes ↗").href=nba?"/?sport=nba":"/";
   }

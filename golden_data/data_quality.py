@@ -113,7 +113,7 @@ def _nba_coverage(target,now):
             FROM golden_detail_games g LEFT JOIN golden_detail_players p
               ON g.source=p.source AND g.competition=p.competition AND g.external_id=p.external_id
             WHERE g.source='dunkapi' AND g.competition='nba' AND g.game_date BETWEEN ? AND ?
-              AND g.season IN (?,?,?) GROUP BY g.season""",(start,end,*seasons)).fetchall()
+              AND g.season IN (?,?) GROUP BY g.season""",(start,end,*seasons)).fetchall()
     by_season={r["season"]:r for r in rows}
     result=[]
     for season in seasons:

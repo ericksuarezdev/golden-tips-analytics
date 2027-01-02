@@ -161,7 +161,7 @@
       const {seasons,nba_window}=await get("seasons");
       const active=nba_window?.seasons;
       if(!Array.isArray(active)){status="Ventana activa no verificada; se conserva solo la ficha seleccionada.";return;}
-      if(!active.includes(year)){status="Archivo anterior, fuera de las tres temporadas activas; no se combina con rendimientos actuales.";return;}
+      if(!active.includes(year)){status="Archivo anterior, fuera de las dos temporadas activas; no se combina con rendimientos actuales.";return;}
       const years=seasons.filter(s=>s.competition_id===league&&active.includes(s.season)&&s.season!==year);
       const results=await Promise.allSettled(years.map(async s=>{
         const data=await get("season?"+new URLSearchParams({league,season:s.season}));

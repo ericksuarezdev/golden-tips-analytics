@@ -97,7 +97,7 @@ def main():
                                 expect(page.locator('[data-cache-league="nba"]')).to_contain_text("Registro reciente")
                                 expect(page.locator('[data-cache-league="epl"]')).to_contain_text("Sin consulta registrada")
                                 expect(page.locator("#collector-status")).to_contain_text("Ciclo parcial")
-                                expect(page.locator("#nba-data-coverage .capture-card")).to_have_count(3)
+                                expect(page.locator("#nba-data-coverage .capture-card")).to_have_count(2)
                                 expect(page.locator("#nba-data-coverage .capture-card").first).to_contain_text("1 / 2")
                                 expect(page.locator("#nba-data-coverage .capture-card").first).to_contain_text("Filas jugador-partido")
                                 expect(page.locator("#nba-data-coverage .capture-card").nth(1)).to_contain_text("0 / 0")
