@@ -440,30 +440,61 @@
    const box=node(panel,"div");box.hidden=true;
    toggle.setAttribute("aria-expanded","false");
    toggle.onclick=()=>{box.hidden=!box.hidden;toggle.setAttribute("aria-expanded",String(!box.hidden));};
-   node(box,"p","DunkAPI · Corte "+date(log.through)+". Muestra independiente de hasta 100 registros, sin combinar con el grupo ni sus filtros. Solo actuaciones con minutos, puntos, rebotes y asistencias.","profile-note");
+   node(box,"p","DunkAPI · Último partido guardado "+date(log.through)+". Historial parcial con filtros propios. Cada actuación se cuenta una sola vez.","profile-note");
+   if(log.conflicts)node(box,"p","Partidos excluidos por diferencias entre registros · "+log.conflicts,"profile-note");
    const label=node(box,"label","Temporada ");
    const select=node(label,"select");
    const season=g=>Number(g.day.slice(0,4))-(Number(g.day.slice(5,7))<7?1:0);
    const years=[...new Set(log.games.map(season))].sort((a,b)=>b-a);
    select.add(new Option("Todas",""));
    for(const y of years)select.add(new Option(y+"–"+String(y+1).slice(-2),String(y)));
+   const span=node(node(box,"label"," Muestra "),"select");
+   for(const n of [0,5,10,20])span.add(new Option(n?"Últimos "+n:"Todos",String(n)));
+   const venue=node(node(box,"label"," Sede "),"select");
+   for(const [v,title] of [["","Todas"],["home","Local"],["away","Visitante"]])venue.add(new Option(title,v));
+   const metric=profileParams.metric, caption=metricNames[metric]||metric;
+   const line=node(node(box,"label"," Línea de "+caption+" "),"input");
+   line.type="number";line.step="0.5";line.min="0";line.value=profileParams.line??"";line.style.width="6em";
+   const value=g=>{
+     const keys=({pra:["pts","reb","ast"],pr:["pts","reb"],pa:["pts","ast"],ra:["reb","ast"],
+                  "2pm":["fgm","tpm"],"2pa":["fga","tpa"]})[metric]||[metric];
+     if(!keys.every(k=>Number.isFinite(g[k])))return null;
+     return keys.reduce((a,k,i)=>a+(i&&metric.startsWith("2")?-g[k]:g[k]),0);
+   };
    const body=node(box,"div");
    function draw(){
-     const rows=log.games.filter(g=>!select.value||season(g)===Number(select.value));
+     const rows=log.games.filter(g=>(!select.value||season(g)===Number(select.value))
+       &&(!venue.value||g.home===(venue.value==="home"))).slice(0,Number(span.value)||undefined);
      body.replaceChildren();
+     if(!rows.length){node(body,"p","Sin actuaciones para estos filtros.");return;}
+     const values=rows.map(value).filter(Number.isFinite);
+     if(values.length){
+       const mean=values.reduce((a,b)=>a+b,0)/values.length;
+       const sd=Math.sqrt(values.reduce((a,b)=>a+(b-mean)**2,0)/values.length);
+       node(body,"p",caption+" · Media "+fmt(mean)+" · Desviación "+fmt(values.length>1?sd:null)+" · Con dato "+values.length+"/"+rows.length);
+       if(Number.isFinite(line.valueAsNumber)&&line.valueAsNumber>=0){
+         const cut=line.valueAsNumber,over=profileParams.direction==="over";
+         const hits=values.filter(v=>over?v>cut:v<cut).length;
+         const decisions=values.filter(v=>v!==cut).length;
+         node(body,"p",(over?"Más de ":"Menos de ")+fmt(cut)+" · "+hits+"/"+decisions+" · "+pct(decisions?hits/decisions:null)+" · Empates excluidos "+(values.length-decisions));
+       }
+     }else node(body,"p","Sin datos de "+caption);
      const avg=k=>fmt(rows.reduce((sum,g)=>sum+g[k],0)/rows.length);
      node(body,"p",rows.length+" PJ · Medias "+avg("minutes")+" MIN · "+avg("pts")+" PTS · "+avg("reb")+" REB · "+avg("ast")+" AST");
      const scroll=node(body,"div");scroll.style.cssText="max-height:340px;overflow:auto";
      const table=node(scroll,"table",null,"profile-table"),head=node(node(table,"thead"),"tr");
-     for(const title of ["Fecha y rival","MIN","PTS","REB","AST","3P"])node(head,"th",title);
+     const columns=[...new Set([metric,"minutes","pts","reb","ast","tpm"])];
+     node(head,"th","Fecha y rival");
+     for(const k of columns)node(head,"th",metricNames[k]||k);
      const tb=node(table,"tbody");
      for(const g of rows){
        const tr=node(tb,"tr"),cell=node(tr,"th",date(g.day));
        node(cell,"small",(g.home?"vs. ":"en ")+g.opponent);
-       for(const k of ["minutes","pts","reb","ast","tpm"])node(tr,"td",fmt(g[k]));
+       node(cell,"small",({box:"Ficha",log:"Historial",both:"Ambos"})[g.origin]||"DunkAPI");
+       for(const k of columns)node(tr,"td",fmt(k===metric?value(g):g[k]));
      }
    }
-   select.onchange=draw;draw();
+   select.onchange=span.onchange=venue.onchange=line.oninput=draw;draw();
  }
  function paintPatterns(panel,group){
    const v=group.patterns,s=group.summary;
