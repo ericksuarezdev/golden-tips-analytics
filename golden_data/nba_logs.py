@@ -120,15 +120,44 @@ def daily(target,now):
 
 
 def read(target,pid,today):
+    """Combine stored finals on demand. Never cache a second copy or infer teammates."""
     if not re.fullmatch("[0-9]{1,18}",pid):
         return None
+    start,end=history_start(today,"nba").isoformat(),today.isoformat()
     with db_session(target) as db:
+        boxes=db.execute("""SELECT g.external_id,g.game_date,g.home_team,g.away_team,p.team,p.metrics
+            FROM golden_detail_players p JOIN golden_detail_games g
+            USING(source,competition,external_id)
+            WHERE p.source='dunkapi' AND p.competition='nba' AND p.player_id=?
+            AND g.game_date>=? AND g.game_date<?""",(pid,start,end)).fetchall()
         row=db.execute("SELECT data FROM model_cache WHERE name=?",(PREFIX+pid,)).fetchone()
-    if not row:
+    record=json.loads(row["data"]) if row else {}
+    games={}
+    if record.get("player_id")==pid and record.get("source")==SOURCE:
+        games={g["id"]:dict(g,origin="log") for g in record["games"] if start<=g["day"]<end}
+    conflicts=0
+    for box in boxes:
+        home,away=box["home_team"],box["away_team"]
+        if box["team"] not in (home,away):
+            continue
+        stats=json.loads(box["metrics"])
+        if not stats.get("minutes") or any(stats.get(k) is None for k in ("pts","reb","ast")):
+            continue
+        gid=box["external_id"]
+        local=box["team"]==home
+        old=games.get(gid)
+        if old:
+            if (old["day"]!=box["game_date"] or old["home"]!=local or
+                    any(old[k]!=stats[k] for k in d.NBA.keys() & stats.keys() & old.keys())):
+                del games[gid]
+                conflicts+=1
+                continue
+            old["origin"]="both"
+            continue
+        games[gid]=dict(stats,id=gid,day=box["game_date"],home=local,
+                        opponent=away if local else home,origin="box")
+    if not games:
         return None
-    record=json.loads(row["data"])
-    if record["player_id"]!=pid or record["source"]!=SOURCE:
-        return None
-    start=history_start(today,"nba").isoformat()
-    record["games"]=[g for g in record["games"] if start<=g["day"]<today.isoformat()]
-    return record if record["games"] else None
+    rows=sorted(games.values(),key=lambda g:(g["day"],g["id"]),reverse=True)
+    return dict(player_id=pid,source=SOURCE,through=rows[0]["day"],games=rows,
+                conflicts=conflicts,partial=True)

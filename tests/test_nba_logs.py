@@ -58,3 +58,25 @@ class Logs(TestCase):
         self.assertNotIn("private",str(n.read(self.db,"17",NOW.date())))
         self.assertEqual(n.read(self.db,"17",NOW.date())["games"][0]["pts"],12)
         self.assertIsNone(n.read(self.db,"17",date(2031,1,1)))
+
+    def test_reuse_saved_finals(self):
+        def save(gid,day,points):
+            g=n.d.game_record("dunkapi","nba",gid,date(2026,12,day),"AAA","Boston Celtics",
+                              100,90,{},"u","l","r",NOW)
+            n.d.save(self.db,[g],[n.d.player_record(g,"17","Player","AAA",
+                     dict(minutes=28,pts=points,ast=0,reb=6),NOW)])
+        save("123",28,12)
+        save("125",29,0)
+        save("126",30,3)
+        self.assertEqual(len(n.read(self.db,"17",NOW.date())["games"]),3)
+        self.assertIsNone(n.read(self.db,"18",NOW.date()))
+        games=n.normalize(DATA,"17",date(2024,7,1),NOW.date())
+        games+=[dict(games[0],id="126",day="2026-12-30"),dict(games[0],id="127",day="2026-12-27")]
+        with db_session(self.db) as db:
+            db.execute("INSERT INTO model_cache(name,updated,data) VALUES(?,?,?)",
+                       (n.PREFIX+"17",NOW.isoformat(),json.dumps(dict(source=n.SOURCE,player_id="17",games=games))))
+        log=n.read(self.db,"17",NOW.date())
+        self.assertEqual(log["conflicts"],1)
+        self.assertEqual([g["origin"] for g in log["games"]],["box","both","log"])
+        self.assertEqual(log["games"][0]["pts"],0)
+        self.assertEqual(len(n.read(self.db,"17",date(2026,12,29))["games"]),2)
