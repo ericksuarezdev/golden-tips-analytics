@@ -71,13 +71,13 @@ class DataQualityTests(unittest.TestCase):
             ]: db.execute("INSERT INTO golden_detail_players VALUES(?,?,?,?)",row)
         report=quality.snapshot(self.target,NOW)["nba_coverage"]
         self.assertEqual(report["state"],"available")
-        self.assertEqual([r["season"] for r in report["seasons"]],["2026-27","2025-26","2024-25"])
+        self.assertEqual([r["season"] for r in report["seasons"]],["2026-27","2025-26"])
         first=report["seasons"][0]
         self.assertEqual(tuple(first[k] for k in ("games","detailed","player_rows","players")),(3,2,3,2))
         self.assertEqual(first["newest_game"],"2026-12-28")
         self.assertEqual(first["newest_player_game"],"2026-12-27")
         self.assertEqual(report["seasons"][1]["players"],1)
-        self.assertEqual(report["seasons"][2]["games"],0)
+        self.assertNotIn("2024-25", [r["season"] for r in report["seasons"]])
         with db_session(self.target) as db: db.execute("DROP TABLE golden_detail_players")
         self.assertEqual(quality.snapshot(self.target,NOW)["nba_coverage"],{"state":"unavailable","seasons":[]})
 
